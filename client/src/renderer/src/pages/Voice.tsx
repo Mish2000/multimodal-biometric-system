@@ -8,6 +8,7 @@ import { VoiceIdentification } from '../voice/VoiceIdentification'
 import { VoiceResult } from '../voice/VoiceResult'
 import { VoiceVerification } from '../voice/VoiceVerification'
 import { errorText } from '../texts'
+import { cardThreshold } from '../thresholdOrigin'
 import { useSession } from '../session'
 import { Notice } from '../ui/Notice'
 
@@ -172,7 +173,7 @@ export function Voice() {
           <div className="setting method-card">
             <h2>ECAPA-TDNN</h2>
             <p>{v.methodText}</p>
-            <p className="aside">{v.methodThreshold(method.threshold)}</p>
+            <p className="aside">{cardThreshold(method, v, t)}</p>
             <p className="aside">{v.methodAccuracy}</p>
           </div>
           <p className="aside">{v.nextSteps}</p>

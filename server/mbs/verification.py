@@ -21,7 +21,7 @@ from . import keys as keyring
 from .db import Databases
 from .engines import EngineError, ScannerError, ScannerRun
 from .keys import Keys
-from .models import Algorithm, Attempt, Enrolment, Sample, Template, sealed_data, threshold_of
+from .models import Algorithm, Attempt, Enrolment, Sample, Template, sealed_data, threshold_changed, threshold_of
 
 logger = logging.getLogger("mbs.verification")
 
@@ -39,6 +39,7 @@ class Reference:
     templates: list[tuple[int, bytes]]  # original placement numbers, native templates
     algorithm: str = fp.OPENCV_SIFT
     provisional: bool = False
+    changed_at: str | None = None  # H63: when an administrator set the threshold, read with it
     pending: list[tuple[uuid.UUID, int, bytes]] = field(default_factory=list)
     pore_sources: dict[uuid.UUID, bytes] = field(default_factory=dict)
 
@@ -60,7 +61,8 @@ def _load(databases: Databases, keys: Keys, subject: uuid.UUID, finger: int,
         if any(template is not None and template.version != algorithm.version for _, template in rows):
             raise VerificationError("template_version_mismatch")
         reference = Reference(enrolment.id, threshold_of(algorithm), algorithm.threshold_origin, algorithm.version, [],
-                              algorithm=code, provisional=algorithm.threshold_provisional)
+                              algorithm=code, provisional=algorithm.threshold_provisional,
+                              changed_at=threshold_changed(algorithm))
         for sample, template in rows:
             if template is None:
                 if code not in (fp.PORE_SIFT, fp.LEARNED_PORE):
@@ -282,7 +284,8 @@ async def _verify(service, databases, keys, subject, finger, run, algorithm,
     yield {"type": "verified", "attempt_id": str(attempt.id), "at": attempt.at.isoformat(),
            "finger": finger, "algorithm": algorithm, "score": score, "threshold": attempt.threshold,
            "threshold_provisional": reference.provisional,
-           "threshold_origin": reference.origin, "accepted": attempt.accepted, "duration_ms": duration_ms,
+           "threshold_origin": reference.origin, "threshold_changed_at": reference.changed_at,
+           "accepted": attempt.accepted, "duration_ms": duration_ms,
            "comparisons": comparisons, "match_view": match_view,
            # H59: the capture this attempt compared: taken now, or an earlier attempt's compared again.
            "capture": {"attempt_id": str(capture_attempt_id or attempt.id), "at": captured_at.isoformat(),

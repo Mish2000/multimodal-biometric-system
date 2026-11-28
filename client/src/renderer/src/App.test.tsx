@@ -2,9 +2,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { MemoryRouter } from 'react-router'
+import { MotionGlobalConfig } from 'motion/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Account, ApiResult, DisplayState, FaceIdentificationResult, FaceVerificationResult, EnrolmentEvent, HistoryCombined, HistoryCursor, HistoryFilters, HistoryPage, HistoryRow, Language, MbsBridge, OpenedLink, MethodReport, Report, ReportBar, ReportFilters, ReportMode, ReportsAnswer, RouteName, Theme, VerificationEvent, FingerprintAlgorithm, FusionEvent, FusionSamples, IdentificationEvent, VoiceEnrolmentAnswer, VoiceIdentificationResult, VoiceMethod, VoiceSaved, VoiceVerificationResult } from '../../shared/bridge'
 import { App } from './App'
+import { TEXTS } from './texts'
 import { FaceIdentificationView } from './face/FaceIdentification'
 import { FaceVerificationView } from './face/FaceVerification'
 import { Fusion } from './pages/Fusion'
@@ -15,6 +17,9 @@ import { VoiceIdentification, VoiceIdentificationView } from './voice/VoiceIdent
 import { VoiceResult } from './voice/VoiceResult'
 import { VoiceVerification } from './voice/VoiceVerification'
 import { base64Of, wavBytes } from './voice/wav'
+
+// Light Table 3's motion completes at once in the tests; what it shows at its end is what is checked.
+MotionGlobalConfig.skipAnimations = true
 
 interface Stored extends Account {
   password: string
@@ -35,6 +40,14 @@ class FakeServer implements MbsBridge {
   // H62: what the reports were asked, and what they answer.
   reportsAsked: ReportFilters[] = []
   reports: (ask: ReportFilters) => ReportsAnswer = () => reportsAnswer()
+  // H63: the thresholds' previews asked and the changes saved; the audit log and the face card's threshold.
+  thresholdPreviews: Array<{ code: string | undefined; threshold: number }> = []
+  thresholdChanges: Array<Record<string, unknown>> = []
+  thresholdTaken = false // H63: another administrator changed the threshold first
+  auditEntries: Array<Record<string, unknown>> = [
+    { at: '2026-10-22T09:00:00+00:00', administrator: 'admin', action: 'first_administrator', target: 'admin' }]
+  faceThreshold: { threshold: number; threshold_origin: string; threshold_changed_at: string | null } = {
+    threshold: 0.363, threshold_origin: "OpenCV's SFace sample, cosine similarity", threshold_changed_at: null }
   accounts: Stored[] = []
   current: Stored | null = null
   up = true
@@ -289,7 +302,7 @@ class FakeServer implements MbsBridge {
         return ok({ account: view(me), modalities: me.role === 'user' ? modalities : null })
       }
       case 'faceMethod':
-        return ok({ code: 'sface', threshold: 0.363, threshold_provisional: false, threshold_origin: "OpenCV's SFace sample, cosine similarity",
+        return ok({ code: 'sface', ...this.faceThreshold, threshold_provisional: false,
           available: this.faceAvailable, images: 3, most_kept: 6, score_minimum: 0.9, width_minimum: 112, embedding_length: 128 })
       case 'verifyFace':
       case 'identifyFace': {
@@ -379,7 +392,27 @@ class FakeServer implements MbsBridge {
           })),
         })
       case 'audit':
-        return ok({ entries: [{ at: '2026-10-22T09:00:00+00:00', administrator: 'admin', action: 'first_administrator', target: 'admin' }] })
+        return ok({ entries: this.auditEntries })
+      case 'thresholdPreview': { // H63: OpenCV SIFT's synthetic attempts, as the key screens count them
+        const value = Number((body as unknown as { threshold: number }).threshold)
+        this.thresholdPreviews.push({ code: id, threshold: value })
+        const above = value > 57
+        return ok({ code: id, threshold: value, n: 126, verify: { n: 104, to_rejected: above ? 3 : 0, to_accepted: above ? 0 : 2 },
+          identify: { n: 22, to_rejected: above ? 1 : 0, to_accepted: 0 } })
+      }
+      case 'changeThreshold': {
+        if (body.password !== me.password) return no(403, 'wrong_password')
+        if (this.thresholdTaken) return no(409, 'threshold_changed')
+        const change = body as unknown as { threshold: number; origin: string; provisional: boolean }
+        this.thresholdChanges.push({ code: id, ...body })
+        const at = '2026-11-27T10:00:00+00:00'
+        this.reports = () => reportsAnswer({ threshold: change.threshold, origin: change.origin, changed_at: at,
+          provisional: change.provisional, earlier: [{ threshold: 57, n: 126 }] })
+        this.auditEntries = [{ at, administrator: 'admin', action: 'change_threshold', target: id,
+          detail: { from: 57, to: change.threshold, provisional: change.provisional, origin: change.origin } }, ...this.auditEntries]
+        return ok({ method: { code: id, threshold: change.threshold, threshold_provisional: change.provisional,
+          threshold_origin: change.origin, threshold_changed_at: at } })
+      }
       case 'attempts': // H61
         this.historyAsked.push(body as unknown as HistoryAsk)
         return ok(this.history(body as unknown as HistoryAsk))
@@ -907,7 +940,8 @@ describe('the administration area', () => {
     expect(await screen.findByText('נוצר המנהל הראשון')).toBeTruthy()
   })
 
-  // H62: the reports, as the server answers them (synthetic sums near the key screens' figures).
+  // H62: the reports, as the server answers them (synthetic sums near the key screens' figures), in Light Table 3:
+  // names and numbers on the screen, the rest behind each info control.
   const readout = () => {
     const plot = screen.getByRole('group', { name: /Scores against the threshold|הציונים מול הסף/ })
     return document.getElementById(plot.getAttribute('aria-describedby') ?? '')?.textContent
@@ -919,17 +953,24 @@ describe('the administration area', () => {
     expect(await screen.findByRole('heading', { name: 'OpenCV SIFT', level: 1 })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Reports' }).getAttribute('aria-current')).toBe('page')
     expect(server.reportsAsked.at(-1)).toEqual({ zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
-    expect(screen.getByText('Match above 57 pairs, from SD302: plain against plain, 0.1% false accepts.')).toBeTruthy()
-    expect(screen.getByText('Since the first attempt: 6 to 24 November 2026')).toBeTruthy()
+    // Without dates the pill says since when the reports count.
+    expect(screen.getByRole('button', { name: 'Since 6 November' })).toBeTruthy()
     expect(screen.getByText('110')).toBeTruthy()
-    expect(screen.getByText('of 126')).toBeTruthy()
-    expect(screen.getByText('12 rejected')).toBeTruthy()
-    expect(screen.getAllByText('9 of 10 within 0.80 s')).toHaveLength(2)
-    expect(screen.getByText('another registered user: 1')).toBeTruthy()
-    expect(screen.getByText('Attempts per day')).toBeTruthy()
+    expect(screen.getByText('above the threshold')).toBeTruthy()
+    expect(screen.getByText('Per day')).toBeTruthy()
+    expect([...document.querySelectorAll('.rfig__label')].map((label) => label.textContent)).toEqual(['accepted in 1:1', 'found in 1:N'])
+    expect(screen.getByText('another user 1')).toBeTruthy()
+    const report = await about('About this report')
+    expect(report).toContain('Match above 57 pairs')
+    expect(report).toContain('From SD302: plain against plain, 0.1% false accepts.')
+    expect(report).toContain('another registered user led')
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    const details = await about('Details')
+    expect(details).toContain('Rejected12')
+    expect(details).toContain('9 of 10 within0.80 s')
     expect(within(screen.getByRole('navigation', { name: 'Reports' })).getAllByRole('button').map((b) => b.textContent)).toEqual(
       ['OpenCV SIFT126', 'Pore SIFT31', 'Pore CNN44', 'SFace58', 'ECAPA-TDNN37', 'Combined test24'])
-    expect(readout()).toBe('Point at a bar, or use the arrow keys, to see its numbers.')
+    expect(readout()).toBe('')
     const plot = screen.getByRole('group', { name: 'Scores against the threshold, in pairs' })
     fireEvent.keyDown(plot, { key: 'ArrowRight' })
     expect(readout()).toBe('7 to 13 pairs: 7 not above it')
@@ -938,26 +979,31 @@ describe('the administration area', () => {
     fireEvent.keyDown(plot, { key: 'ArrowLeft' })
     expect(readout()).toBe('232 to 463 pairs: 47 above the threshold, 1 of them led by another registered user')
     fireEvent.keyDown(plot, { key: 'Escape' })
-    expect(readout()).toBe('Point at a bar, or use the arrow keys, to see its numbers.')
+    expect(readout()).toBe('')
+    // The list moves with the arrow keys too, at once.
+    fireEvent.keyDown(screen.getByRole('button', { name: 'OpenCV SIFT, 126 attempts' }), { key: 'ArrowDown' })
+    expect(await screen.findByRole('heading', { name: 'Pore SIFT', level: 1 })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Pore CNN, 44 attempts' }))
     expect(await screen.findByRole('heading', { name: 'Pore CNN', level: 1 })).toBeTruthy()
-    expect(screen.getByText('provisional threshold')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Pore CNN, 44 attempts' }).getAttribute('aria-current')).toBe('true')
+    expect(await about('About this report')).toContain('ProvisionalNot from a measured false-accept rate.')
   })
 
   it('asks the reports again with each filter, and shows a report’s own attempts in the history', async () => {
     server.current = server.add('admin', 'admin')
     open('/admin/reports')
     await screen.findByRole('heading', { name: 'OpenCV SIFT', level: 1 })
-    fireEvent.click(screen.getByRole('button', { name: 'Dates' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Since 6 November' }))
     fireEvent.click(screen.getByRole('option', { name: 'Last 7 days' }))
     await waitFor(() => expect(server.reportsAsked.at(-1)).toMatchObject({ dates: 'week' }))
-    fireEvent.click(screen.getByRole('button', { name: '1:1 or 1:N' }))
+    fireEvent.click(screen.getByRole('button', { name: '1:1 and 1:N' }))
     fireEvent.click(screen.getByRole('option', { name: 'Identify (1:N)' }))
     await waitFor(() => expect(server.reportsAsked.at(-1)).toMatchObject({ dates: 'week', mode: 'identify' }))
     await waitFor(() => expect(document.querySelector('.reports')?.getAttribute('aria-busy')).toBe('false'))
     const labels = () => [...document.querySelectorAll('.rfig__label')].map((label) => label.textContent)
-    expect(labels()).toEqual(['found in identification (1:N)'])
+    expect(labels()).toEqual(['found in 1:N'])
+    // Two filters set offer to clear them both.
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Show in the history (126)' }))
     expect(await screen.findByRole('heading', { name: 'Attempt history', level: 1 })).toBeTruthy()
     await waitFor(() => expect(server.historyAsked.at(-1)).toMatchObject({ type: 'fingerprint', method: 'opencv-sift', mode: 'identify' }))
@@ -970,17 +1016,21 @@ describe('the administration area', () => {
     server.current = server.add('admin', 'admin', { language: 'he' })
     open('/admin/reports')
     expect(await screen.findByRole('heading', { name: 'OpenCV SIFT', level: 1 })).toBeTruthy()
-    expect(screen.getByText('מהניסיון הראשון: 6 עד 24 בנובמבר 2026')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'מאז 6 בנובמבר' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'הבדיקה המשולבת, 24 בדיקות' }))
     expect(await screen.findByRole('heading', { name: 'הבדיקה המשולבת', level: 1 })).toBeTruthy()
-    expect(screen.getByText('מאושר מעל 75 נקודות מתוך 100 (מדיניות 1: משקלות 55, 25 ו־20), יחס משולב גבוה מפי 1,000.')).toBeTruthy()
-    expect(screen.getByText('סולם זמני לפנים ולקול')).toBeTruthy()
-    expect(screen.getByText('בדיקות מעל 75')).toBeTruthy()
+    const report = await about('על הדוח הזה')
+    expect(report).toContain('מאושר מעל 75 נקודות')
+    expect(report).toContain('מדיניות 1: משקלות 55, 25 ו־20; יחס משולב גבוה מפי 1,000.')
+    expect(report).toContain('סולם זמני לפנים ולקול')
+    expect(report).toContain('נספרות רק בדיקות שהסתיימו, וההשוואות שלהן נספרות כאן ולא בדוחות של השיטות.')
+    fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(screen.getByText('הציל')).toBeTruthy()
-    expect(screen.getByText('טביעת האצבע לבדה לא עברה את 57, והבדיקה עברה.')).toBeTruthy()
     expect(screen.getByText('עצר')).toBeTruthy()
-    expect(screen.getByText('בדיקות ליום')).toBeTruthy()
-    expect(screen.getByText('נספרות רק בדיקות שהסתיימו, וההשוואות שלהן נספרות כאן ולא בדוחות של השיטות.')).toBeTruthy()
+    expect(screen.getByText('ליום')).toBeTruthy()
+    const rescued = screen.getByText('הציל').closest('.rfig') as HTMLElement
+    fireEvent.click(within(rescued).getByRole('button', { name: 'פרטים' }))
+    expect((await screen.findByRole('dialog', { name: 'פרטים' })).textContent).toBe('טביעת האצבע לבדה לא עברה את 57, והבדיקה עברה.')
     fireEvent.keyDown(screen.getByRole('group', { name: 'הציונים מול הסף, בנקודות' }), { key: 'Home' })
     expect(readout()).toBe('עד 75: 5 לא מעל הסף')
   })
@@ -991,13 +1041,16 @@ describe('the administration area', () => {
       ? reportsAnswer({ n: 0, verify: reportMode(0, 0), identify: reportMode(0, 0) }, { from: '2026-11-24', to: '2026-11-24', unit: 'hour', slots: 24 })
       : reportsAnswer({ earlier: [{ threshold: 50, n: 3 }] }))
     open('/admin/reports')
-    expect(await screen.findByText('3 of these attempts were decided by an earlier threshold (50) and each keeps its own decision.')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Dates' }))
+    expect(await screen.findByText('3 decided by an earlier threshold')).toBeTruthy()
+    expect(await about('About this report')).toContain(
+      'Earlier thresholds3 of these attempts were decided by an earlier threshold (50) and each keeps its own decision.')
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: 'Since 6 November' }))
     fireEvent.click(screen.getByRole('option', { name: 'Today' }))
     expect(await screen.findByRole('heading', { name: 'No attempts match these filters.' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'OpenCV SIFT', level: 1 })).toBeTruthy()
-    expect(screen.getByText('24 November 2026')).toBeTruthy()
-    fireEvent.click(within(document.querySelector('.report-empty') as HTMLElement).getByRole('button', { name: 'Clear filters' }))
+    expect(screen.getByRole('button', { name: 'Today' })).toBeTruthy()
+    fireEvent.click(within(document.querySelector('.chart__empty') as HTMLElement).getByRole('button', { name: 'Clear filters' }))
     await waitFor(() => expect(server.reportsAsked.at(-1)).toEqual({ zone: Intl.DateTimeFormat().resolvedOptions().timeZone }))
   })
 })
@@ -1022,6 +1075,172 @@ function twoBars(threshold: number, step: number, accepted: number, rejected: nu
     { k: 0, low: threshold - step, high: threshold, accepted: 0, other: 0, rejected },
     { k: 1, low: threshold, high: threshold + step, accepted, other: 0, rejected: 0 },
   ]
+}
+
+// H63: a chart's box as the window lays it out (jsdom has no layout), so the rail and its knob are drawn.
+function withBoxes(width = 800, height = 260): () => void {
+  const before = globalThis.ResizeObserver
+  globalThis.ResizeObserver = class {
+    constructor(private readonly report: ResizeObserverCallback) {}
+    observe() {
+      this.report([{ contentRect: { width, height } } as ResizeObserverEntry], this as unknown as ResizeObserver)
+    }
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver
+  return () => {
+    globalThis.ResizeObserver = before
+  }
+}
+
+describe('a method’s threshold (H63)', () => {
+  let restore: () => void = () => {}
+  beforeEach(() => {
+    restore = withBoxes()
+  })
+  afterEach(() => restore())
+  const origin = 'Calibrated on HiScan PRO captures of 24 people'
+  const preview = () => document.querySelector('.tedit__preview p')?.textContent ?? ''
+
+  it('is changed on its rail: the knob and the field move together, the preview counts, and the password confirms', async () => {
+    server.current = server.add('admin', 'admin')
+    open('/admin/reports')
+    await screen.findByRole('heading', { name: 'OpenCV SIFT', level: 1 })
+    fireEvent.click(screen.getByRole('button', { name: 'Since 6 November' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Last 7 days' }))
+    await waitFor(() => expect(server.reportsAsked.at(-1)).toMatchObject({ dates: 'week' }))
+    // The threshold is a handle on the rail; its edit icon grows it into the editor.
+    expect((await screen.findByRole('slider', { name: 'Threshold of OpenCV SIFT' })).getAttribute('aria-valuetext')).toBe('Match above 57 pairs')
+    fireEvent.click(await screen.findByRole('button', { name: 'Change the threshold of OpenCV SIFT' }))
+    // The filters are cleared while the threshold is changed, and wait with the list until it is done.
+    await waitFor(() => expect(server.reportsAsked.at(-1)).toEqual({ zone: Intl.DateTimeFormat().resolvedOptions().timeZone }))
+    expect(document.querySelector('.filters')?.hasAttribute('inert')).toBe(true)
+    expect(document.querySelector('.report-list')?.hasAttribute('inert')).toBe(true)
+    expect(screen.getByRole('dialog', { name: 'Threshold of OpenCV SIFT' })).toBeTruthy()
+    const knob = screen.getByRole('slider', { name: 'New threshold, on the rail' })
+    const field = screen.getByLabelText('New threshold') as HTMLInputElement
+    expect([knob.getAttribute('aria-valuenow'), field.value]).toEqual(['57', '57'])
+    fireEvent.keyDown(knob, { key: 'ArrowRight', shiftKey: true })
+    expect([knob.getAttribute('aria-valuenow'), field.value]).toEqual(['67', '67'])
+    await waitFor(() => expect(server.thresholdPreviews.at(-1)).toEqual({ code: 'opencv-sift', threshold: 67 }))
+    fireEvent.click(screen.getByRole('button', { name: 'Raise' }))
+    expect(field.value).toBe('68')
+    fireEvent.change(field, { target: { value: '100' } })
+    expect(knob.getAttribute('aria-valuenow')).toBe('100')
+    expect(knob.getAttribute('aria-valuetext')).toBe('Match above 100 pairs')
+    fireEvent.change(field, { target: { value: '10,000' } }) // a thousands separator is never taken for a decimal
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    expect(knob.getAttribute('aria-valuenow')).toBe('100')
+    fireEvent.blur(field)
+    await waitFor(() => expect(server.thresholdPreviews.at(-1)).toEqual({ code: 'opencv-sift', threshold: 100 }))
+    await waitFor(() => expect(preview()).toContain('of 126 would have been decided otherwise'))
+    fireEvent.click(screen.getByRole('button', { name: 'What would change' }))
+    const changes = (await screen.findByRole('dialog', { name: 'What would change' })).textContent
+    expect(changes).toContain('3 accepted in verification (1:1) would be rejected')
+    expect(changes).toContain('1 found in identification (1:N) would not be found')
+    expect(changes).toContain('Each keeps its own decision.')
+    const next = screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement
+    expect(next.disabled).toBe(true) // where the value comes from is still missing
+    fireEvent.click(screen.getByRole('button', { name: 'Other' }))
+    type('Where the new value comes from', origin)
+    expect(next.disabled).toBe(false)
+    fireEvent.click(next)
+    // The password's step takes the editor's place, with the change in one line; the knob stays.
+    await waitFor(() => expect(document.querySelector('.tedit--confirm .tedit__title')?.textContent).toBe('Confirm with your password'))
+    expect(document.querySelector('.tedit__summary')?.textContent).toBe('OpenCV SIFT: from 57 to 100 pairs')
+    expect(document.querySelector('.tedit__origin-line')?.textContent).toBe(origin)
+    expect(knob.getAttribute('aria-disabled')).toBe('true')
+    type('Your password, to confirm', 'not the right one')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('The password is wrong.')).toBeTruthy()
+    type('Your password, to confirm', 'admin password 1')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect((await screen.findByText('Threshold saved: match above 100 pairs')).closest('[role=status]')).toBeTruthy()
+    expect(server.thresholdChanges).toEqual([{ code: 'opencv-sift', password: 'admin password 1', expected: 57, threshold: 100,
+      origin, provisional: false }])
+    expect(await screen.findByText('126 decided by an earlier threshold')).toBeTruthy()
+    expect(await about('About this report')).toContain(`Match above 100 pairsSet on 27 November 2026: ${origin}`)
+    expect(document.querySelector('.filters')?.hasAttribute('inert')).toBe(false)
+    // The audit log names the method, with what changed under it.
+    fireEvent.click(screen.getByRole('link', { name: 'Audit log' }))
+    expect(await screen.findByText('Threshold changed')).toBeTruthy()
+    expect(screen.getByText(`From 57 to 100 pairs, not provisional. Origin: ${origin}.`)).toBeTruthy()
+  })
+
+  it('is dragged on the rail, and a cancelled change leaves the report as it was', async () => {
+    server.current = server.add('admin', 'admin')
+    open('/admin/reports')
+    await screen.findByRole('heading', { name: 'OpenCV SIFT', level: 1 })
+    // Dragging the handle starts the change; letting go grows the editor out of it.
+    const handle = await screen.findByRole('slider', { name: 'Threshold of OpenCV SIFT' })
+    fireEvent.pointerDown(handle, { clientX: 300, button: 0, pointerId: 1 })
+    fireEvent.pointerMove(handle, { clientX: 520, pointerId: 1 })
+    expect(Number(handle.getAttribute('aria-valuenow'))).toBeGreaterThan(57)
+    fireEvent.pointerUp(handle, { pointerId: 1 })
+    const knob = await screen.findByRole('slider', { name: 'New threshold, on the rail' })
+    const plot = screen.getByRole('group', { name: 'Scores against the threshold, in pairs' })
+    // The rail runs over 800 pixels of ln(1 + pairs); a press at its end sets the highest value it shows.
+    fireEvent.pointerDown(plot, { clientX: 798, button: 0, pointerId: 2 })
+    const far = Number(knob.getAttribute('aria-valuenow'))
+    expect(far).toBeGreaterThan(900)
+    fireEvent.pointerMove(plot, { clientX: 400, pointerId: 2 })
+    fireEvent.pointerUp(plot, { pointerId: 2 })
+    expect(Number(knob.getAttribute('aria-valuenow'))).toBeLessThan(far)
+    // Escape ends the change as Cancel does.
+    fireEvent.keyDown(screen.getByLabelText('New threshold'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Threshold of OpenCV SIFT' })).toBeNull())
+    expect(screen.getByRole('slider', { name: 'Threshold of OpenCV SIFT' }).getAttribute('aria-valuenow')).toBe('57')
+    expect(server.thresholdChanges).toEqual([])
+  })
+
+  it('says so when another administrator changed the threshold first', async () => {
+    server.current = server.add('admin', 'admin')
+    server.thresholdTaken = true
+    open('/admin/reports')
+    await screen.findByRole('heading', { name: 'OpenCV SIFT', level: 1 })
+    fireEvent.click(await screen.findByRole('button', { name: 'Change the threshold of OpenCV SIFT' }))
+    fireEvent.change(await screen.findByLabelText('New threshold'), { target: { value: '60' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Measured on this system' }))
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    type('Your password, to confirm', 'admin password 1')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    const notice = await screen.findByRole('alert')
+    expect(notice.textContent).toContain(TEXTS.en.errors.threshold_changed)
+    expect(screen.queryByRole('dialog', { name: 'Threshold of OpenCV SIFT' })).toBeNull()
+    fireEvent.click(within(notice).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+
+  it('reads in Hebrew, with the face card naming a changed threshold’s origin and day', async () => {
+    server.current = server.add('admin', 'admin', { language: 'he' })
+    open('/admin/reports')
+    await screen.findByRole('heading', { name: 'OpenCV SIFT', level: 1 })
+    fireEvent.click(await screen.findByRole('button', { name: 'שינוי הסף של OpenCV SIFT' }))
+    const field = await screen.findByLabelText('הסף החדש')
+    fireEvent.change(field, { target: { value: '100' } })
+    await waitFor(() => expect(preview()).toContain('מתוך 126 היו מוחלטים אחרת'))
+    fireEvent.click(screen.getByRole('button', { name: 'מה היה משתנה' }))
+    const changes = (await screen.findByRole('dialog', { name: 'מה היה משתנה' })).textContent
+    expect(changes).toContain('3 שהתקבלו באימות (1:1) היו נדחים')
+    expect(changes).toContain('אחד שנמצא בזיהוי (1:N) לא היה נמצא')
+    fireEvent.click(screen.getByRole('button', { name: 'אחר' }))
+    type('מאיפה הערך החדש', 'כויל על לכידות של 24 אנשים')
+    fireEvent.click(screen.getByRole('button', { name: 'המשך' }))
+    await waitFor(() => expect(document.querySelector('.tedit--confirm .tedit__title')?.textContent).toBe('אישור בסיסמה'))
+    expect(document.querySelector('.tedit__summary')?.textContent).toBe('OpenCV SIFT: מ־57 ל־100 זוגות')
+    cleanup()
+    server.faceThreshold = { threshold: 0.4, threshold_origin: 'נמוך יותר למצלמה של המשרד', threshold_changed_at: '2026-11-27T10:00:00+00:00' }
+    server.current = server.add('noa', 'user', { language: 'he' })
+    open('/face')
+    expect(await screen.findByText('מקבל מעל 0.4, נקבע ב־27 בנובמבר 2026: נמוך יותר למצלמה של המשרד.')).toBeTruthy()
+  })
+})
+
+// Light Table 3: a report's details, behind its info control.
+async function about(label: string | RegExp) {
+  fireEvent.click(screen.getAllByRole('button', { name: label })[0]!)
+  return (await screen.findByRole('dialog', { name: label })).textContent
 }
 
 function reportsAnswer(sift: Partial<MethodReport> = {}, range: ReportsAnswer['range'] = { from: '2026-11-06', to: '2026-11-24', unit: 'day', slots: 19 }): ReportsAnswer {

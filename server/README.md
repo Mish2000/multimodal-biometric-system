@@ -7,8 +7,8 @@ and 1:1 verification with OpenCV SIFT, Pore SIFT and Pore CNN
 (H35, H38, H39) and 1:N identification (H41, H42) with all three methods, and face enrolment (H48),
 1:1 verification (H49) and 1:N identification (H50), also from image files (H51), and voice enrolment
 (H54), 1:1 verification (H55) and 1:N identification (H56), also from recording files (H57), the
-combined test of every enrolled modality (H60) and the administration's attempt history (H61) and reports
-(H62). It runs
+combined test of every enrolled modality (H60) and the administration's attempt history (H61), reports
+(H62) and the methods' thresholds (H63). It runs
 with the `multimodal-server` environment and
 starts PostgreSQL from the `multimodal-postgres` environment (`environments/`); the face engine runs in
 `multimodal-face` and the voice engine in `multimodal-voice`.
@@ -24,7 +24,7 @@ $python = '<conda envs>\multimodal-server\python.exe'
 & $python -m mbs create-admin --username <name> --email <address>   # prints a one-time password
 & $python -m mbs serve        # the API on 127.0.0.1; starts and stops PostgreSQL with it
 & $python -m mbs db status    # or start / stop
-& $python -m pytest           # 404 tests against a throwaway cluster (four need MBS_LIVE_CAPTURES)
+& $python -m pytest           # 425 tests against a throwaway cluster (four need MBS_LIVE_CAPTURES)
 & $python -m mypy             # type checks of mbs/ and tests/ (pyproject.toml)
 & '<conda envs>\multimodal-server\Library\bin\ruff.exe' check ..   # lint of all the system's Python (../ruff.toml)
 ```
@@ -140,6 +140,8 @@ checked on every request by `mbs/routes/policy.py`, the application's own depend
 | `POST /api/admin/administrators`, `GET /api/admin/audit` | administrator | a new administrator; the audit log |
 | `POST /api/admin/attempts/search` | administrator | the attempt history: filters in the body, 50 rows a page after the last one read (H61) |
 | `POST /api/admin/reports` | administrator | the six reports, each method's and the combined test's (H62): the dates, 1:1 or 1:N, the source and the PC's time zone in the body (400 `unknown_time_zone` for a zone PostgreSQL does not know); sums only, counted in one snapshot, each equal to the history's total under the same filters |
+| `POST /api/admin/thresholds/{code}/preview` | administrator | how many of the method's stored comparisons of their own a new threshold would have decided otherwise, in each mode and direction, each by its own decision (H63); 400 `invalid_threshold` off the method's scale, 404 `unknown_method`; changes nothing and is not audited |
+| `POST /api/admin/thresholds/{code}` | administrator | sets the method's threshold with where it comes from and whether it is provisional, the password asked again and the threshold the administrator saw (H63): 403 `wrong_password`, 409 `threshold_changed` when another administrator changed it since, 400 `nothing_changed`, `invalid_threshold` or `invalid_origin`; the audit entry with its details is committed first; answers the method's new state |
 
 Errors answer `{"error": "<code>"}`; the client turns codes into English or Hebrew text.
 Before any route (H58, `mbs/guard.py`), a request addressed to a host other than 127.0.0.1 or

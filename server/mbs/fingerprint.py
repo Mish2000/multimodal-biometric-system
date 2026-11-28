@@ -39,7 +39,7 @@ from .config import REPOSITORY, Config, learned_python, pore_python, research_py
 from .db import Databases
 from .engines import Engine, EngineError, Scanner, ScannerError, ScannerRun, conda_environment
 from .keys import Keys
-from .models import Algorithm, Attempt, Enrolment, Sample, Template, sealed_data, threshold_of
+from .models import Algorithm, Attempt, Enrolment, Sample, Template, sealed_data, threshold_changed
 
 logger = logging.getLogger("mbs.fingerprint")
 FINGERPRINT = "fingerprint"
@@ -161,6 +161,7 @@ def methods(databases: Databases, service: FingerprintService | None) -> list[di
                 catalog.append({"code": code, "threshold": algorithm.threshold,
                                 "threshold_provisional": algorithm.threshold_provisional,
                                 "threshold_origin": algorithm.threshold_origin,
+                                "threshold_changed_at": threshold_changed(algorithm),  # H63
                                 "available": service is not None and engine_for(service, code) is not None})
         return catalog
 
@@ -368,8 +369,10 @@ async def capture_new(service: FingerprintService, run: ScannerRun, capture: New
 
 
 async def _enrol(service, databases, keys, subject, finger, run) -> AsyncGenerator[dict, None]:
-    threshold = await run_in_threadpool(_threshold, databases)
+    # The thresholds are read once, at the start: an administrator's change (H63) applies to the next enrolment.
     catalog = {method["code"]: method for method in await run_in_threadpool(methods, databases, service)}
+    referee = catalog[OPENCV_SIFT]
+    threshold = referee["threshold"]
     yield {"type": "started", "finger": finger, "placements": PLACEMENTS, "quality_minimum": service.quality_minimum,
            "threshold": threshold, "most_kept": MOST_KEPT}
     try:
@@ -463,7 +466,8 @@ async def _enrol(service, databases, keys, subject, finger, run) -> AsyncGenerat
                             return
                     saved = await run_in_threadpool(_save, databases, keys, subject, finger, chosen, version,
                                                     extra.get(PORE_SIFT), extra.get(LEARNED_PORE))
-                    yield _saved_event(saved, chosen, kept, scores, trio, threshold, comparisons)
+                    yield _saved_event(saved, chosen, kept, scores, trio, threshold, comparisons,
+                                       referee["threshold_provisional"])
                     return
                 if len(kept) >= MOST_KEPT:
                     yield {"type": "failed", "error": "placements_do_not_match"}
@@ -475,11 +479,6 @@ async def _enrol(service, databases, keys, subject, finger, run) -> AsyncGenerat
         except ScannerError as error:
             yield {"type": "failed", "error": error.code}
             return
-
-
-def _threshold(databases: Databases) -> float:
-    with _db(databases.biometric) as db:
-        return threshold_of(db.get_one(Algorithm, OPENCV_SIFT))
 
 
 @dataclass
@@ -538,7 +537,7 @@ def _sealed_parts(sealed: bytes) -> dict:
 
 
 def _saved_event(saved: Saved, chosen: list[Kept], kept: list[Kept], scores: dict, trio: tuple, threshold: float,
-                 comparisons: list[dict] | None = None) -> dict:
+                 comparisons: list[dict] | None = None, provisional: bool = False) -> dict:
     pairs = []
     for a, b in itertools.combinations(trio, 2):
         score = scores.get((a, b))
@@ -563,7 +562,7 @@ def _saved_event(saved: Saved, chosen: list[Kept], kept: list[Kept], scores: dic
         "prepared_methods": prepared,
         "referee": OPENCV_SIFT,
         "method_comparisons": [{"algorithm": OPENCV_SIFT, "threshold": threshold,
-                                "threshold_provisional": False, "pairs": pairs}, *(comparisons or [])],
+                                "threshold_provisional": provisional, "pairs": pairs}, *(comparisons or [])],
         "not_kept": [k.placement for i, k in enumerate(kept) if i not in trio],
     }
 

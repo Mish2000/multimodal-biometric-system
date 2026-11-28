@@ -1,7 +1,7 @@
 // Requests to the local server on behalf of the page (H11, H26). The session token is kept here and is
 // never handed to the page, so a script running in the page cannot read or send it elsewhere. The token of
 // a link that opened the client to reset a password stays here in the same way (H32).
-import { ROUTES, FINGERPRINT_ALGORITHMS, type ApiResult, type OpenedLink, type RouteName, type FingerprintAlgorithm } from '../shared/bridge'
+import { ROUTES, FINGERPRINT_ALGORITHMS, THRESHOLD_METHODS, type ApiResult, type OpenedLink, type RouteName, type FingerprintAlgorithm } from '../shared/bridge'
 import type { ResetLink } from './links'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -48,6 +48,10 @@ export class ServerClient {
     if (template.includes('{finger}')) {
       if (typeof id !== 'string' || !FINGER.test(id)) return refused('unknown_route')
       path = template.replace('{finger}', id)
+    }
+    if (template.includes('{method}')) {
+      if (typeof id !== 'string' || !(THRESHOLD_METHODS as readonly string[]).includes(id)) return refused('unknown_route')
+      path = template.replace('{method}', id)
     }
     if (WITH_RESET_TOKEN.includes(route as RouteName)) {
       if (this.resetToken === null) return refused('invalid_reset_link')

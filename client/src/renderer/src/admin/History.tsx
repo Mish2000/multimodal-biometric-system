@@ -10,6 +10,7 @@ import { errorText, type Texts } from '../texts'
 import { Icon } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
 import { Tag } from '../ui/Tag'
+import { AdminHead } from './AdminHead'
 import { FilterPill, type Choice } from './FilterPill'
 
 export const METHODS = {
@@ -193,10 +194,7 @@ export function AttemptHistory() {
 
   return (
     <div className="history">
-      <div className="admin-head">
-        <h1>{h.title}</h1>
-        <p className="lead">{h.lead}</p>
-      </div>
+      <AdminHead title={h.title} line={h.line} about={{ label: t.aboutSection, text: h.lead }} />
       <div className="filters" role="group" aria-label={h.filters}>
         <div className={`filter-search${user ? ' filter-search--set' : ''}`}>
           <Icon name="search" />

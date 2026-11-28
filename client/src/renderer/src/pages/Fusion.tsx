@@ -450,7 +450,8 @@ function FusionResultView({ mode, result, image, onAgain, onLeave }: {
                 <span className="contrib__pts"><b>{format(part.points, t)}</b> {r.of('', part.weight).trim()}</span>
                 <span className="contrib__track" style={{ '--fill': part.points / part.weight } as CSSProperties}><span /></span>
                 <span className="contrib__detail">
-                  {r.own[part.modality]!(part.modality === 'fingerprint' ? format(part.score, t, 0) : format(part.score, t, 2), part.accepted)}
+                  {r.own[part.modality]!(part.modality === 'fingerprint' ? format(part.score, t, 0) : format(part.score, t, 2), part.accepted,
+                    part.threshold.toLocaleString(t.dateLocale, { maximumFractionDigits: 3 }))}
                   {' · '}{r.factor(factorText(part.evidence, t))}
                 </span>
               </li>

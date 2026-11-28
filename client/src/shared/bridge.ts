@@ -20,6 +20,9 @@ export const ROUTES = {
   audit: ['GET', '/api/admin/audit'],
   attempts: ['POST', '/api/admin/attempts/search'], // H61: the filters travel in the body
   reports: ['POST', '/api/admin/reports'], // H62: the filters and the PC's time zone in the body
+  // H63: a method's threshold, one of THRESHOLD_METHODS in place of {method}: its preview, then the change.
+  thresholdPreview: ['POST', '/api/admin/thresholds/{method}/preview'],
+  changeThreshold: ['POST', '/api/admin/thresholds/{method}'],
   // H34: a finger's position, 1 to 10, in place of {finger}.
   deleteFingerprint: ['DELETE', '/api/fingerprint/fingers/{finger}'],
   fingerprintMethods: ['GET', '/api/fingerprint/methods'],
@@ -135,6 +138,27 @@ export interface HistoryFilters {
 // H62: the reports, one per method and one for the combined test. Sums only, counted by the server: no attempt,
 // sample or name ever comes, and the leader of a 1:N search is told apart as in the history.
 export type ReportMethod = NonNullable<HistoryFilters['method']>
+// H63: the methods whose threshold an administrator sets, each on its scale.
+export const THRESHOLD_METHODS = ['opencv-sift', 'pore-sift', 'learned-pore', 'sface', 'ecapa-voxceleb'] as const satisfies readonly ReportMethod[]
+export interface ThresholdPreviewMode {
+  n: number
+  to_rejected: number // accepted (found, in 1:N) and no longer above the new value
+  to_accepted: number // rejected (not found) and above it
+}
+export interface ThresholdPreview {
+  code: ReportMethod
+  threshold: number
+  n: number
+  verify: ThresholdPreviewMode
+  identify: ThresholdPreviewMode
+}
+export interface ThresholdState {
+  code: ReportMethod
+  threshold: number
+  threshold_provisional: boolean
+  threshold_origin: string
+  threshold_changed_at: string | null
+}
 export type ReportCode = ReportMethod | 'combined'
 export type ReportDates = 'today' | 'week' | 'month'
 export interface ReportFilters {
@@ -178,6 +202,8 @@ export interface MethodReport extends ReportBase {
   modality: HistoryModality
   scale: 'pairs' | 'similarity'
   provisional: boolean
+  origin?: string // H63: where the threshold comes from, as stored
+  changed_at?: string | null // when an administrator set it; null while it is the installed one
   earlier: Array<{ threshold: number; n: number }>
 }
 export interface CombinedReport extends ReportBase {
@@ -232,6 +258,7 @@ export interface FingerprintMethod {
   threshold: number
   threshold_provisional: boolean
   threshold_origin: string
+  threshold_changed_at?: string | null // H63: when an administrator set the threshold; null while it is the installed one
   available: boolean
 }
 
@@ -316,6 +343,7 @@ export interface VerificationResult {
   score: number
   threshold: number
   threshold_origin: string
+  threshold_changed_at?: string | null // H63: when an administrator set the threshold; null while it is the installed one
   threshold_provisional?: boolean
   accepted: boolean
   duration_ms: number
@@ -345,6 +373,7 @@ export interface IdentificationResult {
   score: number
   threshold: number
   threshold_origin: string
+  threshold_changed_at?: string | null // H63: when an administrator set the threshold; null while it is the installed one
   threshold_provisional: boolean
   accepted: boolean
   duration_ms: number
@@ -412,6 +441,7 @@ export interface FaceMethod {
   threshold: number
   threshold_provisional: boolean
   threshold_origin: string
+  threshold_changed_at?: string | null // H63: when an administrator set the threshold; null while it is the installed one
   available: boolean
   images: number
   most_kept: number
@@ -451,6 +481,7 @@ export interface FaceVerificationResult {
   score: number
   threshold: number
   threshold_origin: string
+  threshold_changed_at?: string | null // H63: when an administrator set the threshold; null while it is the installed one
   threshold_provisional: boolean
   accepted: boolean
   duration_ms: number
@@ -471,6 +502,7 @@ export interface FaceIdentificationResult {
   score: number
   threshold: number
   threshold_origin: string
+  threshold_changed_at?: string | null // H63: when an administrator set the threshold; null while it is the installed one
   threshold_provisional: boolean
   accepted: boolean
   duration_ms: number
@@ -511,6 +543,7 @@ export interface VoiceMethod {
   threshold: number
   threshold_provisional: boolean
   threshold_origin: string
+  threshold_changed_at?: string | null // H63: when an administrator set the threshold; null while it is the installed one
   available: boolean
   recordings: number
   most_kept: number
@@ -570,6 +603,7 @@ export interface VoiceVerificationResult extends VoiceOrigin {
   score: number
   threshold: number
   threshold_origin: string
+  threshold_changed_at?: string | null // H63: when an administrator set the threshold; null while it is the installed one
   threshold_provisional: boolean
   accepted: boolean
   duration_ms: number
@@ -589,6 +623,7 @@ export interface VoiceIdentificationResult extends VoiceOrigin {
   score: number
   threshold: number
   threshold_origin: string
+  threshold_changed_at?: string | null // H63: when an administrator set the threshold; null while it is the installed one
   threshold_provisional: boolean
   accepted: boolean
   duration_ms: number

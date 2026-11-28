@@ -93,7 +93,7 @@ def test_the_method_card_comes_from_the_algorithm_table(face_client, client):
     token = user(face_client)
     card = face_client.get("/api/face/method", headers=auth(token)).json()
     assert card == {"code": "sface", "threshold": 0.363, "threshold_provisional": False,
-                    "threshold_origin": "OpenCV's SFace sample, cosine similarity", "available": True,
+                    "threshold_origin": "OpenCV's SFace sample, cosine similarity", "threshold_changed_at": None, "available": True,
                     "images": 3, "most_kept": 6, "score_minimum": 0.9, "width_minimum": 112, "embedding_length": 128}
     assert client.get("/api/face/method", headers=auth(sign_in(client))).json()["available"] is False
 

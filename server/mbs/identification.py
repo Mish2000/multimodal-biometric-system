@@ -29,7 +29,19 @@ from . import keys as keyring
 from .db import Databases
 from .engines import MAX_DATA, Engine, EngineError, ScannerError, ScannerRun
 from .keys import Keys
-from .models import ACTIVE, USER, Account, Algorithm, Attempt, Enrolment, IdentityLink, Sample, Template, threshold_of
+from .models import (
+    ACTIVE,
+    USER,
+    Account,
+    Algorithm,
+    Attempt,
+    Enrolment,
+    IdentityLink,
+    Sample,
+    Template,
+    threshold_changed,
+    threshold_of,
+)
 
 logger = logging.getLogger("mbs.identification")
 SHOWN_CANDIDATES = 5  # the leading enrolments an answer shows, for every modality (H41, H50, H56)
@@ -73,6 +85,7 @@ class Gallery:
     provisional: bool
     version: str
     algorithm: str = fp.OPENCV_SIFT
+    changed_at: str | None = None  # H63: when an administrator set the threshold, read with it
 
 
 def _reference_rows(db: Session, enrolments: list[uuid.UUID], algorithm: str = fp.OPENCV_SIFT) -> list[Reference]:
@@ -132,7 +145,7 @@ def _load_gallery(databases: Databases, keys: Keys, subject: uuid.UUID, code: st
         participating = {candidate.subject_id for candidate in candidates}
         return Gallery([owner for owner in owners if owner.subject_id in participating], candidates, references,
                        threshold_of(algorithm), algorithm.threshold_origin, algorithm.threshold_provisional,
-                       algorithm.version, code)
+                       algorithm.version, code, threshold_changed(algorithm))
 
 
 def _open_reference(databases: Databases, keys: Keys, candidate: Candidate, reference: Reference,
@@ -454,6 +467,7 @@ async def _identify(service, databases, keys, subject, run, algorithm, capture_f
                        "reused": capture_attempt_id is not None},
            "algorithm": algorithm, "score": score, "threshold": attempt.threshold,
            "threshold_origin": gallery.origin, "threshold_provisional": gallery.provisional,
+           "threshold_changed_at": gallery.changed_at,
            "accepted": attempt.accepted, "duration_ms": duration_ms, "gallery_size": total,
            "enrolments": len(ranked), "tied_leaders": sum(scores[c.id] == score for c in ranked),
            "candidates": [{"rank": rank, "own": candidate.subject_id == subject,

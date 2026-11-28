@@ -2380,3 +2380,114 @@ filters.
 The manual check in the client passed on 2026-11-25, on the steps asked for: the server and the client restarted,
 the reports of the real attempts since H35, each report with a bar read out by the pointer and the arrow keys, the
 filters, the history opened from a report with the same total, Hebrew and the dark theme.
+
+## 2026-11-27: the methods' thresholds as administrator settings
+
+- **H63** Approved on 2026-11-25, with its key screens on 2026-11-27: each method's threshold (OpenCV SIFT, Pore SIFT,
+  Pore CNN, SFace, ECAPA-TDNN) becomes a setting of the administration area, changed in the method's own report (H62)
+  rather than in a fifth section, where its scores stand against it. The combined test's threshold and weights are a
+  policy of their own (H60), set by a later decision.
+  - The threshold is a handle on its rail, in Light Table 3 (the entry of 2026-11-28): dragged, or moved by the arrow
+    keys (Shift, or Page Up and Page Down, move ten steps). Its edit icon, Enter, or letting go of a drag grows it into
+    its editor, which opens beside the threshold's line. While the threshold is changed, the report's filters are
+    cleared, so the rail counts every attempt, and the filters, the list of reports and the figures under the rail
+    wait. In the editor the new value is typed, stepped by its two buttons, or set by dragging anywhere on the chart,
+    where a knob carries it and the band between the two thresholds is shaded; where it comes from is one of a few
+    answers or the administrator's own words; whether it is provisional is a chip; the preview says how many stored
+    decisions would change, with the details behind its info control. A method without attempts has the same handle
+    over its empty rail.
+  - The scales: whole pairs from 1 to 10,000 for the fingerprint methods; a similarity from 0.001 to 0.999, in
+    thousandths, for the face and the voice. Where the new value comes from is required, 1 to 120 characters on one
+    line, kept and shown as typed (an answer chosen is kept in its own words); whether it is provisional starts as
+    it is.
+  - The preview counts the method's stored comparisons of their own that the new value would have decided otherwise,
+    in each mode and each direction (accepted or found and no longer above it; rejected or not found and now above
+    it), each by its own decision, so an attempt decided by an earlier threshold counts by its own; a comparison inside
+    a combined test is left out, as the method's report leaves it out. It follows the knob within 0.15 s, changes
+    nothing and is not audited.
+  - Saving asks for the administrator's password again, in a step that slides into the same editor, with the change
+    in one line (from where to where, or that the value stays) and its origin, marked if provisional. The knob stays
+    while the password is asked, and Escape or the close button ends the change at any step. The server refuses the change when another administrator changed the threshold since
+    it was read (409 `threshold_changed`), when it changes nothing (400 `nothing_changed`), or when the value or the
+    origin is out of bounds; the method's row is locked meanwhile, and the audit entry is committed before the change
+    takes effect, so no change is unaudited.
+  - New attempts and new enrolments follow the new value; OpenCV SIFT's also decides every fingerprint enrolment, as
+    H33's referee. An attempt or an enrolment already running keeps the value it started with, and every stored
+    attempt keeps its own threshold and decision. In a combined test each method's own decision follows its threshold
+    as the test starts, while its points and the test's decision come from the policy's calibration.
+  - The audit log records `change_threshold` with the method as its target and, in a new `detail` column (migration
+    `accounts_0004`), the earlier and the new value, whether it is provisional and the origin; its section shows the
+    method's name with these details in words ("From 57 to 100 pairs, not provisional. Origin: ...").
+  - After a change, the screens name where the threshold comes from, as typed, and the day it was set, in place of
+    the texts written for the installed thresholds: the face's and the voice's method cards, the report's details and
+    the fingerprint results' provisional notice. The combined test's result names each comparison's own threshold
+    instead of 57, 0.363 and 0.25 written in. A toast says the change was saved, and a line under the report counts the
+    attempts decided by an earlier threshold (H62), which its details name.
+  - Server: `POST /api/admin/thresholds/{code}/preview` and `POST /api/admin/thresholds/{code}`, administrators only
+    (`mbs/thresholds.py`); the method routes, the results and the reports carry `threshold_changed_at`, the reports
+    also the origin. Client: the handle, the knob and the band on the rail (`admin/ReportCharts.tsx`), the editor and
+    its password step (`admin/ThresholdEditor.tsx`), both languages and themes. Nothing was downloaded beyond the
+    motion library of the entry of 2026-11-28.
+  - Checks: the server's tests (21 new in `test_thresholds.py`: who may preview and change; each scale's bounds; the
+    preview's counts by each stored decision, an earlier threshold's and without the combined test's comparisons; the
+    password, a threshold changed meanwhile, a change of nothing, the origin's bounds; the audit entry and its details;
+    stored attempts unchanged; the new value in the report, the method cards and the next face verification), ruff and
+    mypy; the client's 258 tests (4 new: the knob and the field together, the preview, the password, the saved report
+    and the audit log's details; a drag of the handle and on the rail, and a change ended by Escape; a threshold that
+    another administrator changed first; Hebrew, and the face card naming a changed threshold's origin and day), type
+    checks, lint and build.
+  The offscreen check has a new step that changes SFace's threshold through the screen: the handle's edit icon, the
+  field and the knob's keys, where the value comes from, the preview, the password, the toast, the report's details
+  and the audit log's details; then it sets it back, a second entry. It also counts a report's words at rest and
+  times the frames while another report is chosen. In Light Table 3: without engines 56 of 56 (108 screenshots in
+  both themes and both window sizes, without layout findings), with the face and the voice 100 of 100 (248
+  screenshots, without layout findings), and with the fingerprint on synthetic prints 101 of 101 (244 screenshots,
+  without layout findings); a report showed at most 58 words at rest, and no frame took over 33 ms while the report
+  changed. Before Light Table 3 the same step found two faults, both fixed: the field kept its typed text while the
+  knob moved, and an empty report hid the saved line. The server's full run passed 425 tests, none skipped (the local
+  checks included).
+The manual check in the client passed on 2026-11-29, in Light Table 3 (the entry below).
+
+## 2026-11-28: Light Table 3, calm and motion
+
+Under H22. The threshold editor of H63 worked on 2026-11-27 but did not pass on design: too many words for the window,
+an underlined action, and no motion where modern clients move. The design system gained a third version, approved on
+2026-11-28 after a live catalog of its parts (local, synthetic data only). It is one language for the user screens and
+the administration area; its first part in the client is the administration area's reports with the threshold editor
+of H63 (the entry above).
+- Words: an area says what it is with an eyebrow, one light headline and at most one line. Explanations, origins,
+  notes and timings are behind an info control that opens a glass popover, and no hint stands on the screen. At most
+  60 words at rest, at most 15 of them under 14 px; values in tables and charts are not counted.
+- Controls: every action is a real control: pills, chips that draw their check, round icon buttons with a tooltip,
+  filter pills that open their own menu, and handles on the object they change. Underlined text is never an action.
+- Glass only for what floats (menus, popovers, tooltips, the threshold's editor, toasts): a translucent surface with a
+  16 px backdrop blur, opening from what it acts on and closing faster than it opened.
+- Motion: a press scales to 0.97 in 100 ms; colours change in 150 ms; menus open in 180 ms from 0.96 and close in
+  120 ms; words change in place, 120 ms out and 240 ms in with a 4 px blur; a change of section moves the old one
+  12 px away in 120 ms and brings the new one 16 px in over 220 ms (React's view transitions); a distribution on the
+  same scale reshapes with a 0.35 s spring, and on a new scale its bars sink in 180 ms, the threshold moves in 420 ms
+  and the new bars rise in 340 ms outward from it; digits roll with a 0.5 s spring; a toast stays 3.2 s. Springs: a
+  selection 0.3 s, a highlight following the pointer 0.18 s, a change of size 0.35 s, a control growing into its
+  editor 0.28 s with a small bounce, a handle let go 0.32 s. One thing leads and the rest follow within 40 to 120 ms;
+  a keyboard action is instant; every motion can be interrupted. With Windows' animation effects off, only fades of
+  150 to 200 ms and colour changes remain. Hebrew mirrors the layout and the directions of motion; numbers, charts and
+  samples stay left to right (H43).
+- The library: motion 14.14.0 (MIT), with framer-motion 14.14.0, motion-dom 14.14.0, motion-utils 14.7.0 (MIT) and
+  tslib 2.9.1 (0BSD), the newest versions published at least 14 days earlier (H23): 3,910,733 bytes of tarballs,
+  14.9 MB unpacked, no install script, installed on 2026-11-27 with exact versions and scripts ignored. It gives the
+  springs, the exits, the moves between places and the rolling digits; React's own view transitions change the
+  sections. A development build runs every animation four times slower with Ctrl+Alt+S.
+- In the client: `client/src/renderer/src/motion/` (the tokens and the shared parts); the administration area's tabs
+  with their sliding underline and view transition; the sections' heads; the filter pills, which the attempt history
+  shares; and the reports, where the list's highlight slides, the report's words change softly, its figures roll and
+  its chart reshapes, with the threshold as a handle on the rail. The inner content of the accounts, the attempt
+  history and the audit log follows as a step of its own, then the user flows one by one.
+- Found while building: motion resets a motion value bound to an element when the element mounts again, which React's
+  strict mode does in development, so the threshold's positions are CSS variables written from motion values; the
+  list's highlight hid the words of the rows it passed, until they stood above it; the editor's glass let the chart's
+  colours through its chips, until it was made more opaque.
+- Checks: the client's 258 tests, type checks, lint and build; the offscreen check, which now also counts a report's
+  words at rest and times the frames while another report is chosen, in both themes and both window sizes.
+The manual check in the client passed on 2026-11-29, with its look and motion seen live on 2026-11-28 (the
+reports, the threshold's handle and editor, the tabs, the filters, both themes and Hebrew). The rest of the client is
+still in the earlier look until its own steps.

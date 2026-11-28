@@ -93,6 +93,7 @@ erDiagram
         uuid administrator_id FK
         varchar action
         varchar target
+        jsonb detail
     }
 ```
 
@@ -153,6 +154,7 @@ Insert-only: a trigger refuses updates, deletes and truncation.
 | `administrator_id` | `uuid` | references `account.id` |
 | `action` | `varchar(40)` | `first_administrator`, `create_administrator`, `disable_account`, `enable_account`; `change_threshold` from increment 6 |
 | `target` | `varchar(200)` | the account's username, or the algorithm's code |
+| `detail` | `jsonb` | null, except for `change_threshold` (H63): `from` and `to` (the earlier and the new threshold), `provisional` and `origin` as set |
 
 ## Biometric database (`mbs_biometric`)
 
@@ -376,6 +378,12 @@ the score's bar against the current threshold of `algorithm` or of the latest
 the PC's time zone for the days, and for a combined test its fingerprint
 comparison's own `accepted`; they read no identity link and add no table,
 column or index.
+A method's threshold changed by an administrator (H63) is written to its
+`algorithm` row (`threshold`, `threshold_provisional`, `threshold_origin`,
+`threshold_changed_at`) after its `audit_log` entry, which keeps the change in
+`detail`. Its preview counts the method's own attempts (`fused_attempt_id` is
+null) whose `accepted` differs from `score > new value`; stored attempts keep
+their `threshold` and `accepted`.
 
 Fingerprint verification stores one row for every completed comparison,
 including a non-match (H35). Quality rejection, cancellation or a technical

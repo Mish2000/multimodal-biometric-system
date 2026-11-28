@@ -39,7 +39,17 @@ from .engines import Engine, EngineError
 from .fingerprint import best_three
 from .identification import SHOWN_CANDIDATES, Owner, active_owners, owners_unchanged
 from .keys import Keys
-from .models import Algorithm, Attempt, Enrolment, Sample, Template, threshold_of, vector_text, vector_values
+from .models import (
+    Algorithm,
+    Attempt,
+    Enrolment,
+    Sample,
+    Template,
+    threshold_changed,
+    threshold_of,
+    vector_text,
+    vector_values,
+)
 
 CAPTURE_AGE = timedelta(minutes=30)  # an enrolment's images or recordings were taken in the last half hour
 CLOCK_SKEW = timedelta(minutes=1)
@@ -134,7 +144,8 @@ def card(databases: Databases, algorithm: str, service: EngineService | None) ->
     with _db(databases.biometric) as db:
         row = db.get_one(Algorithm, algorithm)
     return {"code": algorithm, "threshold": row.threshold, "threshold_provisional": row.threshold_provisional,
-            "threshold_origin": row.threshold_origin, "available": service is not None}
+            "threshold_origin": row.threshold_origin, "threshold_changed_at": threshold_changed(row),  # H63
+            "available": service is not None}
 
 
 def _algorithm(databases: Databases, code: str) -> Algorithm:
@@ -281,6 +292,7 @@ def verify(modality: Modality, service: EngineService, databases: Databases, key
     algorithm = _algorithm(databases, modality.algorithm)
     version, threshold = algorithm.version, threshold_of(algorithm)
     origin, provisional = algorithm.threshold_origin, algorithm.threshold_provisional
+    changed = threshold_changed(algorithm)  # H63: read with the threshold, which a running attempt keeps
     enrolment = current_enrolment(databases, subject, modality.name)
     if enrolment is None:
         raise modality.refusal("not_enrolled", 409)  # H15: the client offers the enrolment
@@ -315,6 +327,7 @@ def verify(modality: Modality, service: EngineService, databases: Databases, key
         db.add(attempt)
     return {"status": "verified", "attempt_id": str(attempt.id), "at": at.isoformat(), "score": score,
             "threshold": threshold, "threshold_origin": origin, "threshold_provisional": provisional,
+            "threshold_changed_at": changed,
             "accepted": attempt.accepted, "duration_ms": duration_ms, "comparisons": comparisons,
             **modality.origin(probe, source), "view": {"placement": best.placement, **modality.view(probe, reference)}}
 
@@ -331,6 +344,7 @@ def identify(modality: Modality, service: EngineService, databases: Databases, k
     algorithm = _algorithm(databases, modality.algorithm)
     version, threshold = algorithm.version, threshold_of(algorithm)
     origin, provisional = algorithm.threshold_origin, algorithm.threshold_provisional
+    changed = threshold_changed(algorithm)  # H63: read with the threshold, which a running attempt keeps
     search = modality.search
     gallery = search.gallery(databases, keys, subject, version)
     if service.engine.start().get(modality.version_key) != version:
@@ -354,6 +368,7 @@ def identify(modality: Modality, service: EngineService, databases: Databases, k
     search.save(databases, gallery, attempt)
     return {"status": "identified", "attempt_id": str(attempt.id), "at": at.isoformat(), "score": ranked.score,
             "threshold": threshold, "threshold_origin": origin, "threshold_provisional": provisional,
+            "threshold_changed_at": changed,
             "accepted": attempt.accepted, "duration_ms": duration_ms, "gallery_size": len(gallery.rows),
             "enrolments": len(ranked.rows), "tied_leaders": ranked.tied_leaders(), **modality.origin(probe, source),
             "candidates": ranked.candidates(subject, threshold),

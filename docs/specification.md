@@ -2,7 +2,7 @@
 
 Approved on 2026-10-20 (H11–H20 in `docs/decisions.md`),
 from the draft of 2026-10-19 as revised on 2026-10-20, and amended with his
-approval since (H24 to H62). Every decision is cited by its ID; a change needs
+approval since (H24 to H63). Every decision is cited by its ID; a change needs
 the researcher's approval and a new entry in the decision record.
 
 ## 1. Purpose and scope
@@ -46,8 +46,8 @@ cameras itself (H48), and between the microphones (H54). The server listens on 1
   server directly.
 - **Re-authentication and audit:** every administrative change (accounts,
   thresholds) asks for the administrator's password again and is written to
-  an audit log (time, administrator, action, target) that the client can read
-  but not change.
+  an audit log (time, administrator, action, target, and for a threshold what
+  changed, H63) that the client can read but not change.
 
 ## 3. Architecture (H4)
 
@@ -457,7 +457,7 @@ SHA-256.
 | Voice capture | the sentence to read in the interface's language, a level meter and a timer; the microphone chosen by the client, with a selector when more than one can be used; after an enrolment, the three recordings as waveforms with playback, their checks and their pair scores (H54) |
 | 1:1 result | the new print beside the enrolled one with lines between matched points or pores, the new aligned face beside the closest enrolled one (H49), or the new recording beside the closest enrolled one as waveforms that can be played (H55), a score gauge marked with the threshold, the decision and the time it took |
 | 1:N result | an animated pass over the enrolled gallery, the ranked candidates with their scores, the top one marked when it passes the threshold; for the face the search takes milliseconds, so the pass plays once, for about 0.6 s, when the answer arrives (skipped when Windows' animation effects are off), and the caller's own closest enrolled face is shown beside the new one when it is among the five candidates (H50); the voice does the same, with its own closest enrolled recording beside the new one as waveforms that can be played (H56) |
-| Administration area (H12) | its sections as tabs under the bar (H61): accounts with role and status, new administrators, disabling and enabling; the attempt history with filters (H61); the reports per method and for the combined test (H62); thresholds; the audit log; never national IDs or samples |
+| Administration area (H12) | its sections as tabs under the bar (H61): accounts with role and status, new administrators, disabling and enabling; the attempt history with filters (H61); the reports per method and for the combined test (H62); each method's threshold, changed in its own report (H63); the audit log; never national IDs or samples |
 
 OpenCV SIFT comes first because its threshold is the only one that is not
 provisional on the HiScan PRO, it did best there (28 of 30 same-finger pairs,
@@ -536,7 +536,8 @@ makes no attempt.
 
 Administrative changes are stored in the audit log of the accounts database:
 time, administrator, action and target (an account, or the algorithm whose
-threshold changed).
+threshold changed); a threshold's change also keeps what changed: the earlier
+and the new value, whether it is provisional, and where it comes from (H63).
 
 The attempt history (H61) shows administrators every comparison by every
 user, newest first, 50 rows at a time, read on after the last row by its time
@@ -580,6 +581,29 @@ and only sums leave it: no sample, probe, template, embedding or identity link
 is read. The days start at the PC's own midnight, in the time zone the client
 names, which the server checks against PostgreSQL's list. Reading the reports
 is not a change, so it is not audited.
+
+A method's threshold (H63) is an administrator's setting, changed in the
+method's own report, on its rail: the threshold is a handle there, and the
+new value is set by dragging it, by the arrow keys or typed in the editor
+that grows out of it (Light Table 3, H22), on the method's scale (whole
+pairs from 1 to 10,000; a similarity from 0.001 to 0.999 in thousandths),
+with where the new value comes from (1 to 120 characters, kept as typed) and
+whether it is provisional. While it is changed the report's filters are
+cleared, and a preview counts the method's stored comparisons of their own
+that the new value would have decided otherwise, in each mode and each
+direction, each by its own decision; a comparison inside a combined test is
+left out, as in the report. Saving asks for the administrator's password
+again; it is refused when another administrator changed the threshold since
+it was read, or when it changes nothing. The audit entry is committed before
+the change takes effect, so no change is unaudited. New attempts and new
+enrolments follow the new value (OpenCV SIFT's also decides every fingerprint
+enrolment, as H33's referee); an attempt or an enrolment already running
+keeps the value it started with, and stored attempts keep their own threshold
+and decision. In a combined test each method's own decision follows its
+threshold as the test starts, while its points and the test's decision come
+from the policy's calibration. Once an administrator set a threshold, the
+screens name where it comes from, as typed, and the day it was set, in place
+of the texts written for the installed thresholds.
 
 ## 8. Repository and environments
 
@@ -763,3 +787,7 @@ themes during that work.
   scores over the results' rail against the current threshold, the processing
   times and the attempts per day, summed in PostgreSQL under the history's
   filters and equal to its totals (6, 7).
+- **H63** The methods' thresholds as administrator settings, changed in each
+  method's report with a preview of the stored decisions they would change,
+  the password again and an audit entry with what changed; stored attempts
+  keep their own threshold and decision (6, 7).

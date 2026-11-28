@@ -8,6 +8,7 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'rea
 import { useNavigate } from 'react-router'
 import type { FaceCheck, FaceDetection, FaceMethod, FaceSize, FaceSource, RouteName } from '../../../shared/bridge'
 import { errorText } from '../texts'
+import { cardThreshold } from '../thresholdOrigin'
 import { useSession } from '../session'
 import { Icon } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
@@ -48,7 +49,7 @@ export function FaceChoice({ title, lead, method, notes, live, onLive, onFile, o
       <div className="setting method-card">
         <h2>SFace</h2>
         <p>{f.methodText}</p>
-        <p className="aside">{f.methodThreshold(method.threshold)}</p>
+        <p className="aside">{cardThreshold(method, f, t)}</p>
         <p className="aside">{f.methodAccuracy}</p>
         {notes.map((note) => <p key={note} className="aside">{note}</p>)}
       </div>

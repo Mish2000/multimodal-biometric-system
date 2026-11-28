@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { NavLink, Outlet } from 'react-router'
-import { withRatios } from '../admin/History'
+import { motion } from 'motion/react'
+import { useCallback, useEffect, useState, ViewTransition, type FormEvent } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router'
+import { METHODS, withRatios } from '../admin/History'
+import { AdminHead } from '../admin/AdminHead'
+import { aimTabs, TABS } from '../admin/tabs'
 import { Field } from '../Field'
+import { spring } from '../motion/time'
 import { PasswordField, RevealInput } from '../PasswordField'
 import { useSession } from '../session'
 import { errorText, type Texts } from '../texts'
@@ -23,26 +27,58 @@ interface AuditRow {
   administrator: string
   action: string
   target: string
+  detail?: { from: number; to: number; provisional: boolean; origin: string } | null // H63: a threshold's change
+}
+
+const PAIRS = new Set(['opencv-sift', 'pore-sift', 'learned-pore'])
+
+// H63: a threshold's change names its method, with what changed under it in words.
+function AuditTarget({ entry }: { entry: AuditRow }) {
+  const { t } = useSession()
+  const detail = entry.action === 'change_threshold' ? entry.detail : null
+  if (detail === null || detail === undefined) return <bdi>{entry.target}</bdi>
+  const value = (n: number) => n.toLocaleString(t.dateLocale, { maximumFractionDigits: 3 })
+  const name = (METHODS as Record<string, string>)[entry.target] ?? entry.target
+  return (
+    <>
+      <bdi className="latin">{name}</bdi>
+      <span className="sub audit__detail">
+        {t.auditDetail(value(detail.from), value(detail.to), PAIRS.has(entry.target) ? t.auditPairs : '', detail.provisional, detail.origin)}
+      </span>
+    </>
+  )
 }
 
 const when = (iso: string, t: Texts) =>
   new Date(iso).toLocaleString(t.dateLocale, { dateStyle: 'short', timeStyle: 'short' })
 
 // The administration area (H12): its sections as tabs under the bar (H61), each on one screen that keeps the page
-// still; every change asks for the administrator's own password again and enters the audit log.
+// still; every change asks for the administrator's own password again and enters the audit log. In Light Table 3
+// (H22, 2026-11-28) the tabs' underline slides to the chosen one, and the sections change as one view transition:
+// the old one leaves toward its own side, the new one arrives from its side (aimTabs).
 export function Admin() {
   const { t } = useSession()
+  const location = useLocation()
+  const labels = [t.accounts, t.history.title, t.reports.tab, t.auditLog]
   return (
     <div className="admin">
       <nav className="admin-tabs" aria-label={t.administration}>
-        <NavLink to="/admin" end>
-          {t.accounts}
-        </NavLink>
-        <NavLink to="/admin/history">{t.history.title}</NavLink>
-        <NavLink to="/admin/reports">{t.reports.tab}</NavLink>
-        <NavLink to="/admin/audit">{t.auditLog}</NavLink>
+        {TABS.map((to, index) => (
+          <NavLink key={to} to={to} end onClick={() => aimTabs(location.pathname, to)}>
+            {({ isActive }) => (
+              <>
+                <span>{labels[index]}</span>
+                {isActive && <motion.span className="admin-tabs__line" layoutId="admin-tab-line" transition={spring('slide')} />}
+              </>
+            )}
+          </NavLink>
+        ))}
       </nav>
-      <Outlet />
+      <ViewTransition key={location.pathname} enter="vt-tab-in" exit="vt-tab-out" default="none">
+        <div className="admin-pane">
+          <Outlet />
+        </div>
+      </ViewTransition>
     </div>
   )
 }
@@ -69,10 +105,7 @@ export function AdminAccounts() {
 
   return (
     <section className="admin-section">
-      <div className="admin-head">
-        <h1>{t.accounts}</h1>
-        <p className="lead">{withRatios(t.accountsLead)}</p>
-      </div>
+      <AdminHead title={t.accounts} line={t.accountsLine} about={{ label: t.aboutSection, text: withRatios(t.accountsLead) }} />
       {error && (
         <Notice tone="alert" role="alert">
           {errorText(error, t)}
@@ -119,10 +152,7 @@ export function AdminAudit() {
 
   return (
     <section className="admin-section">
-      <div className="admin-head">
-        <h1>{t.auditLog}</h1>
-        <p className="lead">{t.auditLead}</p>
-      </div>
+      <AdminHead title={t.auditLog} line={t.auditLine} about={{ label: t.aboutSection, text: t.auditLead }} />
       {error && (
         <Notice tone="alert" role="alert">
           {errorText(error, t)}
@@ -149,7 +179,7 @@ export function AdminAudit() {
                 </td>
                 <td>{t.auditActions[entry.action] ?? entry.action}</td>
                 <td>
-                  <bdi>{entry.target}</bdi>
+                  <AuditTarget entry={entry} />
                 </td>
               </tr>
             ))}
@@ -202,7 +232,7 @@ function AccountLine({ row, self, changed }: { row: AccountRow; self: boolean; c
             <button type="submit" className="primary small" disabled={!password}>
               {next === 'disabled' ? t.disable : t.enable}
             </button>
-            <button type="button" className="link" onClick={() => setAsking(false)}>
+            <button type="button" className="quiet small" onClick={() => setAsking(false)}>
               {t.cancel}
             </button>
             {error && (

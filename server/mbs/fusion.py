@@ -189,8 +189,8 @@ def _take(modality: Modality, service: EngineService, databases: Databases, data
     return modality.take(service, data, "device")
 
 
-def _compare(modality: Modality, databases: Databases, enrolment_id: uuid.UUID, embedding: list[float]) -> tuple[float, float]:
-    """The best of the enrolment's comparisons and the method's threshold, as verification compares (H49, H55)."""
+def _compare(modality: Modality, databases: Databases, enrolment_id: uuid.UUID, embedding: list[float]) -> float:
+    """The best of the enrolment's comparisons, as verification compares (H49, H55)."""
     with Session(databases.biometric) as db:
         algorithm = db.get_one(Algorithm, modality.algorithm)
         rows = db.execute(COMPARISONS, {"probe": vector_text(embedding), "enrolment": enrolment_id,
@@ -199,7 +199,7 @@ def _compare(modality: Modality, databases: Databases, enrolment_id: uuid.UUID, 
         raise FusionError("enrolment_changed")
     if any(row.version != algorithm.version for row in rows):
         raise modality.refusal("method_version_differs", 503)
-    return max(float(row.score) for row in rows), threshold_of(algorithm)
+    return max(float(row.score) for row in rows)
 
 
 async def _samples(services: dict[str, EngineService | None], databases: Databases, names: list[str],
@@ -265,6 +265,8 @@ async def _verify(fingerprints, services, databases, keys, subject, finger, samp
     reference = await run_in_threadpool(verification._load, databases, keys, subject, finger, fp.OPENCV_SIFT)
     enrolled = await run_in_threadpool(_others, databases, subject)
     names = _check_samples(enrolled, samples)
+    # Each method's own decision follows its threshold as the test starts (H63), as the fingerprint's reference does.
+    thresholds = await run_in_threadpool(_thresholds, databases, names)
     ids = {name: found.id for name, found in enrolled.items() if found is not None}
     yield {"type": "started", "mode": "verify", "finger": finger, "modalities": ["fingerprint", *names],
            "weights": policy.weights, "threshold": policy.threshold, "quality_minimum": fingerprints.quality_minimum}
@@ -291,8 +293,8 @@ async def _verify(fingerprints, services, databases, keys, subject, finger, samp
     parts = [part(policy, "fingerprint", fp.OPENCV_SIFT, max(scores), reference.threshold, len(scores))]
     for name in names:
         modality = OTHERS[name]
-        best, threshold = await run_in_threadpool(_compare, modality, databases, ids[name], probes[name].embedding)
-        parts.append(part(policy, name, modality.algorithm, best, threshold, modality.per_enrolment))
+        best = await run_in_threadpool(_compare, modality, databases, ids[name], probes[name].embedding)
+        parts.append(part(policy, name, modality.algorithm, best, thresholds[name], modality.per_enrolment))
     values = {piece.modality: piece.evidence for piece in parts}
     score = score_of(policy, values)
     duration_ms = round((time.perf_counter() - capture.started) * 1000)
@@ -372,6 +374,7 @@ async def _identify(fingerprints, services, databases, keys, subject, samples, r
     policy = await run_in_threadpool(current_policy, databases)
     enrolled = await run_in_threadpool(_others, databases, subject)
     names = _check_samples(enrolled, samples)
+    thresholds = await run_in_threadpool(_thresholds, databases, names)  # as the test starts (H63)
     galleries = await run_in_threadpool(_galleries, databases, keys, subject, names)
     prints = galleries.fingerprint
     yield {"type": "started", "mode": "identify", "modalities": ["fingerprint", *names], "weights": policy.weights,
@@ -405,7 +408,6 @@ async def _identify(fingerprints, services, databases, keys, subject, samples, r
         modality = OTHERS[name]
         ranked = await run_in_threadpool(modality.search.rank, databases, galleries.others[name], probes[name].embedding)
         ranked_others[name] = {ranked.owner_of[row.enrolment_id]: row for row in ranked.rows}
-    thresholds = await run_in_threadpool(_thresholds, databases, names)
     people = []
     for person in galleries.people:
         fingers = sorted((c for c in prints.candidates if c.subject_id == person),

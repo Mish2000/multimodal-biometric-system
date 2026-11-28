@@ -2,7 +2,8 @@
 // Each one stands beside words that say the same, so it is hidden from assistive technology.
 import type { ReactElement } from 'react'
 
-export type IconName = 'check' | 'ring' | 'info' | 'alert' | 'eye' | 'eye-off' | 'chevron' | 'close' | 'search'
+export type IconName =
+  | 'check' | 'ring' | 'info' | 'alert' | 'eye' | 'eye-off' | 'chevron' | 'close' | 'search' | 'edit' | 'minus' | 'plus' | 'grip'
 
 const EYE = 'M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z'
 
@@ -16,11 +17,16 @@ const SHAPES: Record<IconName, ReactElement> = {
   alert: <><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5" /><path d="M12 16.5h.01" /></>,
   eye: <><path d={EYE} /><circle cx="12" cy="12" r="3" /></>,
   'eye-off': <><path d={EYE} /><circle cx="12" cy="12" r="3" /><path d="M4 4l16 16" /></>,
+  // Light Table 3: a threshold's handle (its grip and its edit icon) and the editor's steps.
+  edit: <><path d="M5 19h3.2L18.6 8.6a2.2 2.2 0 0 0-3.2-3.2L5 15.8Z" /><path d="m14 7 3 3" /></>,
+  minus: <path d="M6.5 12h11" />,
+  plus: <><path d="M6.5 12h11" /><path d="M12 6.5v11" /></>,
+  grip: <><path d="M10 8v8" /><path d="M14 8v8" /></>,
 }
 
-export function Icon({ name }: { name: IconName }) {
+export function Icon({ name, className }: { name: IconName; className?: string }) {
   return (
-    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <svg className={className === undefined ? 'icon' : `icon ${className}`} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       {SHAPES[name]}
     </svg>
   )

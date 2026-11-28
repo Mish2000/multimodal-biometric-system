@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import struct
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import (
     BigInteger,
@@ -156,6 +156,9 @@ class AuditEntry(AccountsBase):
     administrator_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("account.id"))
     action: Mapped[str] = mapped_column(String(40))
     target: Mapped[str] = mapped_column(String(200))
+    # H63: what a change changed, when its target alone does not say it: a threshold's earlier and new values, whether
+    # it is provisional, and where it comes from. Null for the other actions.
+    detail: Mapped[dict | None] = mapped_column(JSONB)
 
 
 class Subject(BiometricBase):
@@ -186,6 +189,12 @@ class Algorithm(BiometricBase):
 def threshold_of(algorithm: Algorithm) -> float:
     """The threshold a method decides by (H16); since H60 every method has one."""
     return algorithm.threshold
+
+
+def threshold_changed(algorithm: Algorithm) -> str | None:
+    """When an administrator last set the method's threshold (H63), in UTC; null while it is the one installed with it."""
+    changed = algorithm.threshold_changed_at
+    return None if changed is None else changed.astimezone(UTC).isoformat()
 
 
 class Enrolment(BiometricBase):

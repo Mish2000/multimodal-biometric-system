@@ -44,7 +44,7 @@ from sqlalchemy.sql import column, table
 
 from .db import Databases
 from .fusion import policy_of
-from .models import Algorithm, Attempt, Enrolment, FusedAttempt, FusionPolicy
+from .models import Algorithm, Attempt, Enrolment, FusedAttempt, FusionPolicy, threshold_changed
 
 METHODS = ("opencv-sift", "pore-sift", "learned-pore", "sface", "ecapa-voxceleb")
 COMBINED = "combined"
@@ -316,6 +316,8 @@ def reports(databases: Databases, filters: Filters, zone: str, now: datetime | N
             rows = _method_rows(code, scale, filters, zone, period)
             report = _report(db, code, algorithm.modality, scale, rows)
             report["provisional"] = algorithm.threshold_provisional
+            # H63: where the threshold comes from and, once an administrator set it, when.
+            report["origin"], report["changed_at"] = algorithm.threshold_origin, threshold_changed(algorithm)
             report["slots"] = _slots(db, rows, period)
             # Attempts decided with another threshold than today's keep their own decision (H63 may change one).
             report["earlier"] = [{"threshold": row.threshold, "n": row.n} for row in db.execute(

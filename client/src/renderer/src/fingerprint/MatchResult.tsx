@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 import type { MatchViewData, VerificationResult } from '../../../shared/bridge'
 import { useSession } from '../session'
 import { Notice } from '../ui/Notice'
+import { provisionalText } from '../thresholdOrigin'
 import { ScoreMeter } from '../ui/ScoreMeter'
 import { MatchView } from './MatchView'
 import { decodeMatchPairs } from './match-data'
@@ -143,7 +144,7 @@ export function MatchResult({ result, view, image, tilted = false }: {
         <div>
           <h2 className={shown.verdict ? 'shown' : undefined}>{verdict}</h2>
           <p className={later()}>{explanation}</p>
-          {result.threshold_provisional && <Notice className={later('match-note')}>{t.fingerprint.provisionalExplanation}</Notice>}
+          {result.threshold_provisional && <Notice className={later('match-note')}>{provisionalText(result, t)}</Notice>}
         </div>
         <p className="match-count" aria-hidden="true">
           <strong ref={counter}>0</strong>

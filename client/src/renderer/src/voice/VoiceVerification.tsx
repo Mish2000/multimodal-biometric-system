@@ -7,6 +7,7 @@ import { useState, type ComponentType, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import type { VoiceCheck, VoiceMethod, VoiceSource, VoiceVerificationAnswer, VoiceVerificationResult } from '../../../shared/bridge'
 import { errorText } from '../texts'
+import { cardThreshold } from '../thresholdOrigin'
 import { useSession } from '../session'
 import { Icon } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
@@ -120,7 +121,7 @@ export function VoiceVerification({ method, enrolled, onEnrol, onLeave, Panel = 
           <div className="setting method-card">
             <h2>ECAPA-TDNN</h2>
             <p>{v.lead}</p>
-            <p className="aside">{t.voice.methodThreshold(method.threshold)}</p>
+            <p className="aside">{cardThreshold(method, t.voice, t)}</p>
             <p className="aside">{v.speed}</p>
           </div>
           <div className="actions">

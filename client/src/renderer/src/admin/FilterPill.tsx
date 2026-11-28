@@ -1,7 +1,11 @@
-// H61: one filter of the attempt history as a pill. Closed it names the filter; set, it shows its value and can be
-// removed on its own; opened, it lists the choices for the pointer and the keys alike (arrows, Home, End, Enter or
-// Space to choose, Escape to close).
+// H61: one filter of the attempt history or of the reports (H62) as a pill, in Light Table 3 (H22, 2026-11-28). Closed
+// it names the filter, or what is counted without it; set, it shows its value and can be removed on its own; opened,
+// its menu scales out of the pill as glass, the highlight follows the pointer and the keys alike (arrows, Home, End,
+// Enter or Space to choose, Escape to close), the chosen value changes softly in the pill and the pill resizes to it.
+import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { TextSwap, useDismiss } from '../motion/parts'
+import { D, instant, spring, tween } from '../motion/time'
 import { Icon } from '../ui/Icon'
 
 export interface Choice<V extends string> {
@@ -9,30 +13,31 @@ export interface Choice<V extends string> {
   label: ReactNode
 }
 
-export function FilterPill<V extends string>({ name, choices, value, shown, onChange, removeLabel }: {
+export function FilterPill<V extends string>({ name, choices, value, shown, onChange, removeLabel, placeholder }: {
   name: string
   choices: ReadonlyArray<Choice<V>>
   value: V | null
   shown: ReactNode // what a set pill shows
   onChange(value: V | null): void
   removeLabel: string
+  placeholder?: ReactNode // what an unset pill shows, if not its name
 }) {
   const [open, setOpen] = useState(false)
+  const [hover, setHover] = useState(-1)
+  const [byKeys, setByKeys] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
+  const pill = useRef<HTMLSpanElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const id = useId()
+  const at = choices.findIndex((choice) => choice.value === value)
+  useDismiss(open, () => setOpen(false), pill)
 
+  // The menu starts on the chosen value, or on its first choice.
   useEffect(() => {
     if (!open) return
     const options = list.current?.querySelectorAll<HTMLElement>('[role="option"]')
     const chosen = list.current?.querySelector<HTMLElement>('[aria-selected="true"]')
     ;(chosen ?? options?.[0])?.focus()
-    const away = (event: PointerEvent) => {
-      const target = event.target as Node
-      if (!list.current?.contains(target) && !button.current?.contains(target)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', away)
-    return () => document.removeEventListener('pointerdown', away)
   }, [open])
 
   function close() {
@@ -47,61 +52,109 @@ export function FilterPill<V extends string>({ name, choices, value, shown, onCh
 
   function keys(event: KeyboardEvent<HTMLUListElement>) {
     const options = [...(list.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])]
-    const at = options.indexOf(document.activeElement as HTMLElement)
+    const now = options.indexOf(document.activeElement as HTMLElement)
     const move = (to: number) => {
       event.preventDefault()
+      setByKeys(true)
       options[(to + options.length) % options.length]?.focus()
     }
-    if (event.key === 'ArrowDown') move(at + 1)
-    else if (event.key === 'ArrowUp') move(at - 1)
+    if (event.key === 'ArrowDown') move(now + 1)
+    else if (event.key === 'ArrowUp') move(now - 1)
     else if (event.key === 'Home') move(0)
     else if (event.key === 'End') move(options.length - 1)
     else if (event.key === 'Escape') {
       event.preventDefault()
+      event.stopPropagation()
       close()
     } else if (event.key === 'Tab') setOpen(false)
   }
 
+  const set = value !== null
   return (
-    <span className="filter" data-on={value !== null ? '' : undefined}>
-      <button
+    <motion.span ref={pill} layout transition={spring('layout')} style={{ borderRadius: 9999 }} className="filter" data-on={set ? '' : undefined}
+      data-open={open ? '' : undefined}>
+      <motion.button
+        layout="position"
+        transition={spring('layout')}
         ref={button}
         type="button"
         className="filter__open"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          setByKeys(false)
+          setHover(at)
+          setOpen(!open)
+        }}
       >
-        <span>{value !== null ? shown : name}</span>
-        {value === null && <Icon name="chevron" />}
-      </button>
-      {value !== null && (
-        <button type="button" className="filter__remove" aria-label={`${removeLabel}: ${name}`} onClick={() => onChange(null)}>
-          <Icon name="close" />
-        </button>
-      )}
-      {open && (
-        <ul ref={list} id={id} role="listbox" aria-label={name} className="filter__menu" onKeyDown={keys}>
-          {choices.map((choice) => (
-            <li
-              key={choice.value}
-              role="option"
-              aria-selected={choice.value === value}
-              tabIndex={-1}
-              onClick={() => choose(choice.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault()
-                  choose(choice.value)
-                }
-              }}
-            >
-              {choice.label}
-            </li>
-          ))}
-        </ul>
-      )}
-    </span>
+        <TextSwap text={set ? `on-${value}` : 'off'}>{set ? shown : (placeholder ?? name)}</TextSwap>
+        {!set && (
+          <motion.span className="filter__chevron" animate={{ rotate: open ? 180 : 0 }} transition={tween(D.menuIn)}>
+            <Icon name="chevron" />
+          </motion.span>
+        )}
+      </motion.button>
+      <AnimatePresence initial={false}>
+        {set && (
+          <motion.button
+            key="remove"
+            layout="position"
+            type="button"
+            className="filter__remove"
+            aria-label={`${removeLabel}: ${name}`}
+            initial={{ opacity: 0, scale: 0.6 }}
+            animate={{ opacity: 1, scale: 1, transition: tween(D.enter) }}
+            exit={{ opacity: 0, scale: 0.6, transition: tween(D.exit) }}
+            onClick={() => onChange(null)}
+          >
+            <Icon name="close" />
+          </motion.button>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {open && (
+          <motion.ul
+            ref={list}
+            id={id}
+            role="listbox"
+            aria-label={name}
+            className="filter__menu glass"
+            onKeyDown={keys}
+            onPointerLeave={() => setHover(-1)}
+            initial={{ opacity: 0, scale: 0.96, y: -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0, transition: tween(D.menuIn) }}
+            exit={{ opacity: 0, scale: 0.98, y: -2, transition: tween(D.menuOut) }}
+          >
+            {choices.map((choice, index) => (
+              <li
+                key={choice.value}
+                role="option"
+                aria-selected={choice.value === value}
+                tabIndex={-1}
+                onPointerEnter={() => {
+                  setByKeys(false)
+                  setHover(index)
+                }}
+                onFocus={() => setHover(index)}
+                onClick={() => choose(choice.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    choose(choice.value)
+                  }
+                }}
+              >
+                {hover === index && (
+                  <motion.span className="filter__hover" layoutId={`hover-${id}`} transition={byKeys ? instant : spring('hover')} />
+                )}
+                <span className="filter__label">{choice.label}</span>
+                {choice.value === value && <Icon name="check" className="filter__check" />}
+              </li>
+            ))}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+    </motion.span>
   )
 }

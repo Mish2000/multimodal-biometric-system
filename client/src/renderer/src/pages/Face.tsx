@@ -8,6 +8,7 @@ import { FaceIdentification } from '../face/FaceIdentification'
 import { FaceResult } from '../face/FaceResult'
 import { FaceVerification } from '../face/FaceVerification'
 import { errorText } from '../texts'
+import { cardThreshold } from '../thresholdOrigin'
 import { useSession } from '../session'
 import { Notice } from '../ui/Notice'
 
@@ -172,7 +173,7 @@ export function Face() {
           <div className="setting method-card">
             <h2>SFace</h2>
             <p>{f.methodText}</p>
-            <p className="aside">{f.methodThreshold(method.threshold)}</p>
+            <p className="aside">{cardThreshold(method, f, t)}</p>
             <p className="aside">{f.methodAccuracy}</p>
           </div>
           <p className="aside">{f.nextSteps}</p>

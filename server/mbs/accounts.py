@@ -382,17 +382,18 @@ def modalities(databases: Databases, keys: Keys, account: SignedIn) -> dict[str,
     return states
 
 
-# Administration (H12): each change asks for the administrator's password again and is audited.
+# Administration (H12): each change asks for the administrator's password again and is audited. A method's threshold
+# (H63, mbs/thresholds.py) is changed the same way.
 
-def _reauthenticate(db: DbSession, administrator_id: uuid.UUID, password: str) -> Account:
+def reauthenticate(db: DbSession, administrator_id: uuid.UUID, password: str) -> Account:
     administrator = db.get_one(Account, administrator_id)
     if not passwords.verify_password(password, administrator.password_hash):
         raise AccountError("wrong_password", 403)
     return administrator
 
 
-def _audit(db: DbSession, administrator_id: uuid.UUID, action: str, target: str) -> None:
-    db.add(AuditEntry(at=now(), administrator_id=administrator_id, action=action, target=target))
+def audit(db: DbSession, administrator_id: uuid.UUID, action: str, target: str, detail: dict | None = None) -> None:
+    db.add(AuditEntry(at=now(), administrator_id=administrator_id, action=action, target=target, detail=detail))
 
 
 def first_administrator(databases: Databases, username: str, email: str) -> str:
@@ -403,7 +404,7 @@ def first_administrator(databases: Databases, username: str, email: str) -> str:
         _taken(db, account.username_key, account.email_key)
         db.add(account)
         db.flush()
-        _audit(db, account.id, "first_administrator", account.username)
+        audit(db, account.id, "first_administrator", account.username)
     return one_time
 
 
@@ -412,11 +413,11 @@ def create_administrator(databases: Databases, administrator_id: uuid.UUID, pass
     one_time = passwords.one_time()
     account = _new_account(username, email, one_time, ADMIN, True)
     with _db(databases.accounts) as db, db.begin():
-        _reauthenticate(db, administrator_id, password)
+        reauthenticate(db, administrator_id, password)
         _taken(db, account.username_key, account.email_key)
         db.add(account)
         db.flush()
-        _audit(db, administrator_id, "create_administrator", account.username)
+        audit(db, administrator_id, "create_administrator", account.username)
     return _signed_in(account), one_time
 
 
@@ -426,7 +427,7 @@ def set_status(databases: Databases, administrator_id: uuid.UUID, password: str,
     if status not in (ACTIVE, DISABLED):
         raise AccountError("invalid_status")
     with _db(databases.accounts) as db, db.begin():
-        _reauthenticate(db, administrator_id, password)
+        reauthenticate(db, administrator_id, password)
         account = db.get(Account, account_id, with_for_update=True)
         if account is None:
             raise AccountError("no_such_account", 404)
@@ -440,7 +441,7 @@ def set_status(databases: Databases, administrator_id: uuid.UUID, password: str,
         account.status = status
         if status == DISABLED:
             db.execute(delete(Session).where(Session.account_id == account_id))
-        _audit(db, administrator_id, "disable_account" if status == DISABLED else "enable_account", account.username)
+        audit(db, administrator_id, "disable_account" if status == DISABLED else "enable_account", account.username)
 
 
 def list_accounts(databases: Databases) -> list[dict]:
@@ -454,8 +455,8 @@ def audit_log(databases: Databases) -> list[dict]:
     with _db(databases.accounts) as db:
         rows = db.execute(select(AuditEntry, Account.username).join(Account, Account.id == AuditEntry.administrator_id)
                           .order_by(AuditEntry.id.desc())).all()
-        return [{"at": e.at.isoformat(), "administrator": name, "action": e.action, "target": e.target}
-                for e, name in rows]
+        return [{"at": e.at.isoformat(), "administrator": name, "action": e.action, "target": e.target,
+                 "detail": e.detail} for e, name in rows]
 
 
 def _signed_in(account: Account) -> SignedIn:

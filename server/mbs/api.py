@@ -18,6 +18,7 @@ from .outbox import Outbox
 from .reports import ReportError
 from .routes import BODY_LIMITS, ROUTERS
 from .routes.policy import PUBLIC, allow, policy
+from .thresholds import ThresholdError
 from .voice import VoiceError, VoiceService
 
 
@@ -47,6 +48,10 @@ def create_app(databases: Databases, keys: Keys, outbox: Outbox, fingerprints: F
 
     @app.exception_handler(ReportError)
     def report_error(request: Request, error: ReportError) -> JSONResponse:
+        return JSONResponse({"error": error.code}, status_code=error.status)
+
+    @app.exception_handler(ThresholdError)
+    def threshold_error(request: Request, error: ThresholdError) -> JSONResponse:
         return JSONResponse({"error": error.code}, status_code=error.status)
 
     @app.get("/api/health")

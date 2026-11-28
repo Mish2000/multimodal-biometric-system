@@ -1,6 +1,6 @@
 """The administration's routes (H12): the accounts, a new administrator, disabling and enabling an account, the
-audit log, the attempt history (H61) and the reports (H62). A change asks for the acting administrator's password
-again and is written to the audit log; reading is not a change."""
+audit log, the attempt history (H61), the reports (H62) and the methods' thresholds (H63). A change asks for the acting
+administrator's password again and is written to the audit log; reading, and a threshold's preview, is not a change."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import Literal
 from fastapi import APIRouter
 from pydantic import AwareDatetime, BaseModel, Field
 
-from .. import accounts, history, reports
+from .. import accounts, history, reports, thresholds
 from ..models import ADMIN
 from .account import account_json
 from .common import DatabasesDep, KeysDep
@@ -60,6 +60,18 @@ class ReportFilters(BaseModel):
     zone: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_+\-/]+$")
 
 
+class ThresholdPreview(BaseModel):
+    threshold: float = Field(allow_inf_nan=False)  # checked on the method's scale (H63)
+
+
+class ThresholdChange(BaseModel):
+    password: str = Field(max_length=1024)  # the acting administrator's, asked again (H12)
+    expected: float = Field(allow_inf_nan=False)  # the threshold the administrator saw: another one changed it if not
+    threshold: float = Field(allow_inf_nan=False)
+    origin: str = Field(max_length=480)  # 1 to 120 characters without the spaces around them
+    provisional: bool
+
+
 @router.get("/api/admin/accounts")
 @allow(ADMIN)
 def admin_accounts(databases: DatabasesDep) -> dict:
@@ -101,3 +113,16 @@ def admin_attempts(body: AttemptSearch, databases: DatabasesDep, keys: KeysDep) 
 def admin_reports(body: ReportFilters, databases: DatabasesDep) -> dict:
     filters = reports.Filters(dates=body.dates, mode=body.mode, source=body.source)
     return reports.reports(databases, filters, body.zone)
+
+
+@router.post("/api/admin/thresholds/{code}/preview")
+@allow(ADMIN)
+def admin_threshold_preview(code: str, body: ThresholdPreview, databases: DatabasesDep) -> dict:
+    return thresholds.preview(databases, code, body.threshold)
+
+
+@router.post("/api/admin/thresholds/{code}")
+@allow(ADMIN)
+def admin_threshold(code: str, body: ThresholdChange, databases: DatabasesDep, account: SignedInDep) -> dict:
+    return {"method": thresholds.change(databases, account.id, body.password, code, body.expected, body.threshold,
+                                        body.origin, body.provisional)}

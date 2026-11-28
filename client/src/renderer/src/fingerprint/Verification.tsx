@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import type { VerificationEvent, VerificationResult, FingerprintAlgorithm } from '../../../shared/bridge'
 import { useSession } from '../session'
 import { errorText } from '../texts'
+import { provisionalText } from '../thresholdOrigin'
 import { Notice, type Tone } from '../ui/Notice'
 import { Plate } from '../ui/Plate'
 import { ScoreMeter } from '../ui/ScoreMeter'
@@ -181,7 +182,7 @@ export function Verification({ finger, enrolled, algorithm, reuse = null, onLeav
                 thresholdLabel={v.threshold(result.threshold)} accepted={result.accepted}
                 verdict={<h2>{result.accepted ? v.accepted : v.rejected}</h2>}
                 explanation={v.explanation(result.score, result.threshold)} />
-              {result.threshold_provisional && <Notice still>{f.provisionalExplanation}</Notice>}
+              {result.threshold_provisional && <Notice still>{provisionalText(result, t)}</Notice>}
               <p>{v.saved}</p>
               {!result.accepted && <p>{v.retryHint}</p>}
             </div>

@@ -9,6 +9,7 @@ import { useState, type ComponentType } from 'react'
 import type { VoiceCheck, VoiceIdentificationAnswer, VoiceIdentificationResult, VoiceMethod, VoiceSource } from '../../../shared/bridge'
 import { GalleryPass, usePass } from '../GalleryPass'
 import { errorText } from '../texts'
+import { cardThreshold } from '../thresholdOrigin'
 import { useSession } from '../session'
 import { Notice } from '../ui/Notice'
 import { ScoreMeter } from '../ui/ScoreMeter'
@@ -138,7 +139,7 @@ export function VoiceIdentification({ method, enrolled, onEnrol, onLeave, Panel 
           <div className="setting method-card">
             <h2>ECAPA-TDNN</h2>
             <p>{n.lead}</p>
-            <p className="aside">{v.methodThreshold(method.threshold)}</p>
+            <p className="aside">{cardThreshold(method, v, t)}</p>
             <p className="aside">{n.privacy}</p>
             <p className="aside">{n.speed}</p>
           </div>

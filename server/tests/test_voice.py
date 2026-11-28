@@ -97,7 +97,7 @@ def test_the_method_card_comes_from_the_algorithm_table(voice_client, client):
     token = user(voice_client)
     card = voice_client.get("/api/voice/method", headers=auth(token)).json()
     assert card == {"code": "ecapa-voxceleb", "threshold": 0.25, "threshold_provisional": False,
-                    "threshold_origin": "SpeechBrain's verification threshold", "available": True,
+                    "threshold_origin": "SpeechBrain's verification threshold", "threshold_changed_at": None, "available": True,
                     "recordings": 3, "most_kept": 6, "embedding_length": 192, "sample_rate": 16000,
                     "recording_seconds": 5, "duration_minimum": 3.0, "duration_maximum": 30.0,
                     "speech_minimum": 2.0, "clipped_maximum": 0.001}

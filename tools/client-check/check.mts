@@ -1352,7 +1352,7 @@ app.whenReady().then(async () => {
     // 10b. The attempt history (H61): this run's attempts if it made any, else the empty history; nothing sealed is
     // shown; a type filter narrows the list and is cleared again.
     await click('Attempt history')
-    await waitText('Every comparison by every user')
+    await waitText('Every comparison, newest first')
     const listed = await until(() => page(`
       if (document.querySelector('.history__table')) return document.querySelectorAll('.history__table tr.attempt').length
       return document.body.innerText.includes('No attempts yet.') ? -1 : 0`), 'the history')
@@ -1370,9 +1370,11 @@ app.whenReady().then(async () => {
     await click('Clear filters')
     await until(() => page(`return !window.__t.button('Type: Fingerprint')`), 'the filters cleared')
 
-    // 10c. The reports (H62): the six reports beside the chosen one, each counting exactly the attempts the history
-    // lists under the same filters; a report with attempts draws its scores on the rail with the threshold labelled,
-    // reads a bar out from the keys, and opens the history with its own filters; nothing sealed is shown.
+    // 10c. The reports (H62), in Light Table 3 (H22): the six reports beside the chosen one, each counting exactly the
+    // attempts the history lists under the same filters; a report with attempts draws its scores on the rail with its
+    // threshold's handle, reads a bar out from the keys, and opens the history with its own filters; nothing sealed is
+    // shown; at most 60 words at rest, at most 15 of them under 14 px; and choosing another report moves within the
+    // frame budget.
     await click('Reports')
     await until(() => page(`return document.querySelectorAll('.report-list__item').length === 6 &&
       Boolean(document.querySelector('.report #report-name'))`), 'the reports')
@@ -1403,25 +1405,54 @@ app.whenReady().then(async () => {
     const listCounts = await page(`return [...document.querySelectorAll('.report-list__count')].map((count) => count.textContent)`)
     check('the list shows each report with its attempts', JSON.stringify(listCounts) === JSON.stringify(everything.map((report) => report.n.toLocaleString('en-GB'))), listCounts)
     check('the reports show no image, recording or print', await page(`return !document.querySelector('.reports-page img, .reports-page canvas, .reports-page audio')`))
+    // Words at rest, as Light Table 3 counts them: words with a letter, on screen, not hidden.
+    const words = () => page(`
+      let all = 0, small = 0
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+      while (walker.nextNode()) {
+        const element = walker.currentNode.parentElement
+        const text = walker.currentNode.textContent.trim()
+        if (!element || !text || element.closest('.visually-hidden')) continue
+        const rect = element.getBoundingClientRect()
+        if (rect.width <= 1 || rect.height <= 1 || rect.bottom < 0 || rect.top > innerHeight) continue
+        let shown = true
+        for (let p = element; p; p = p.parentElement) {
+          const style = getComputedStyle(p)
+          if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) < 0.05) { shown = false; break }
+        }
+        if (!shown) continue
+        const counted = text.split(/\\s+/).filter((word) => /\\p{L}/u.test(word)).length
+        all += counted
+        if (parseFloat(getComputedStyle(element).fontSize) < 14) small += counted
+      }
+      return { all, small }`)
+    const atRest = await words()
+    check('the report keeps to Light Table 3’s words at rest: at most 60, at most 15 of them small', atRest.all <= 60 && atRest.small <= 15, atRest)
     await shot('13j-reports')
     const busiest = [...everything].sort((a, b) => b.n - a.n)[0]
     if (busiest !== undefined && busiest.n > 0) {
-      await page(`[...document.querySelectorAll('.report-list__item')][${everything.indexOf(busiest)}].click()`)
+      // Frames while the report changes: the time between animation frames, from the press until the chart settles.
+      await page(`window.__frames = []; let last = performance.now(); const until = last + 900
+        const tick = (now) => { window.__frames.push(now - last); last = now; if (now < until) requestAnimationFrame(tick) }
+        requestAnimationFrame(tick)
+        ;[...document.querySelectorAll('.report-list__item')][${everything.indexOf(busiest)}].click()`)
       await until(() => page(`return document.querySelector('.report-list__item[aria-current=true]') === [...document.querySelectorAll('.report-list__item')][${everything.indexOf(busiest)}]`), 'the busiest report')
-      check('the busiest report draws its scores on the rail, its threshold labelled, without a grid', await until(() => page(`
-        const svg = document.querySelector('.distribution svg')
-        return svg !== null && svg.querySelectorAll('rect.above, rect.other, rect.below').length > 0 &&
-          (svg.querySelector('text.at')?.textContent ?? '').length > 0 && svg.querySelector('rect.tick') !== null &&
-          document.querySelector('.perday svg') !== null`), 'the chart drawn'))
-      const hint = await page(`return document.querySelector('.distribution__readout').textContent`)
-      await page(`const plot = document.querySelector('.distribution__plot'); plot.focus()
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      const frames = await page(`const f = window.__frames.slice(1); return { n: f.length, mean: f.reduce((a, b) => a + b, 0) / Math.max(1, f.length), worst: Math.max(0, ...f) }`)
+      check('choosing another report keeps its frames: none over 50 ms', frames.n > 10 && frames.worst < 50, frames)
+      check('the busiest report draws its scores on the rail with its threshold, without a grid', await until(() => page(`
+        const chart = document.querySelector('.chart')
+        const threshold = chart?.querySelector('.handle__slider')?.getAttribute('aria-valuetext') ?? chart?.querySelector('.chart__label-inner')?.textContent ?? ''
+        return chart !== null && chart.querySelectorAll('.bar').length > 0 && threshold.length > 0 && chart.querySelector('.chart__tick') !== null &&
+          document.querySelector('.perday__bar') !== null && !chart.querySelector('svg:not(.icon)')`), 'the chart drawn'))
+      const readout = `(() => { const plot = document.querySelector('.chart__plot'); return document.getElementById(plot.getAttribute('aria-describedby')).textContent })()`
+      await page(`const plot = document.querySelector('.chart__plot'); plot.focus()
         plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))`)
-      const read = await until(() => page(`const text = document.querySelector('.distribution__readout').textContent
-        return text !== ${JSON.stringify(hint)} && text`), 'a bar read out')
+      const read = await until(() => page(`const text = ${readout}; return text.length > 0 && text`), 'a bar read out')
       check('the arrow keys read a bar out: its range and its counts', /: /.test(String(read)), read)
       await shot('13k-reports-bar')
       await click(`Show in the history (${busiest.n.toLocaleString('en-GB')})`)
-      await waitText('Every comparison by every user')
+      await waitText('Every comparison, newest first')
       const historyTotal = await until(() => page(`if (document.querySelector('.history__list')?.getAttribute('aria-busy') !== 'false') return null
         const foot = document.querySelector('.history__foot span')?.textContent ?? ''
         const counted = foot.match(/([0-9,]+) results?$/) ?? foot.match(/of ([0-9,]+)$/)
@@ -1430,15 +1461,74 @@ app.whenReady().then(async () => {
         'opencv-sift': 'OpenCV SIFT', 'pore-sift': 'Pore SIFT', 'learned-pore': 'Pore CNN', sface: 'SFace', 'ecapa-voxceleb': 'ECAPA-TDNN',
       }
       const kinds: Record<string, string> = { fingerprint: 'Fingerprint', face: 'Face', voice: 'Voice', combined: 'Combined' }
-      const pills = await page(`return [...document.querySelectorAll('.filter[data-on] .filter__open')].map((pill) => pill.textContent)`)
       const expected = busiest.code === 'combined' ? ['Type: Combined'] : [`Type: ${kinds[busiest.modality]}`, `Method: ${names[busiest.code]}`]
-      check('a report opens the history with its filters, and the history lists as many', historyTotal === busiest.n &&
-        JSON.stringify(pills) === JSON.stringify(expected), { historyTotal, pills })
+      const pills = await until(() => page(`const shown = [...document.querySelectorAll('.filter[data-on] .filter__open')].map((pill) => pill.textContent)
+        return JSON.stringify(shown) === ${JSON.stringify(JSON.stringify(expected))} && shown`), 'the history’s filters')
+      check('a report opens the history with its filters, and the history lists as many', historyTotal === busiest.n && Boolean(pills), { historyTotal, pills })
       await click('Clear filters')
       await until(() => page(`return document.querySelectorAll('.filter[data-on]').length === 0`), 'the filters cleared')
     } else {
       check('without attempts each report says so', await has('No attempts yet.'))
     }
+
+    // 10d. A method's threshold (H63): SFace's is changed on its own rail: its edit icon grows the handle into the editor,
+    // the value is typed and moved by the knob's keys, where it comes from is chosen, the preview counts, and the
+    // password is asked again; a toast says it was saved, the report's details name its origin and day, and the audit log
+    // records the change. It is set back after, a second entry, so the run keeps the installed value.
+    const sfaceOrigin = "OpenCV's SFace sample, cosine similarity"
+    const setSface = async (value: string, origin: string, shots: boolean) => {
+      await click('Reports')
+      await until(() => page(`return document.querySelectorAll('.report-list__item').length === 6`), 'the reports again')
+      await page(`[...document.querySelectorAll('.report-list__item')][3].click()`)
+      await until(() => page(`return document.querySelector('#report-name')?.textContent === 'SFace'`), 'the SFace report')
+      const edit = `window.__t.named('Change the threshold of SFace')`
+      await until(() => page(`return Boolean(${edit})`), 'the threshold’s handle')
+      await page(`${edit}.click()`)
+      await until(() => page(`return Boolean(document.querySelector('.editor .tedit__figure')) && Boolean(document.querySelector('.knob'))`), 'the editor')
+      await fill('New threshold', value)
+      const knob = `document.querySelector('.knob')`
+      const synced = await until(() => page(`return ${knob}.getAttribute('aria-valuenow') === String(Number(${JSON.stringify(value)}))`), 'the knob at the typed value')
+      await page(`${knob}.focus(); ${knob}.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))`)
+      const stepped = await until(() => page(`const v = document.querySelector('.tedit__figure').value
+        return v !== ${JSON.stringify(Number(value).toFixed(3))} && v`), 'the field after the knob moved')
+      await page(`${knob}.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))`)
+      check('the knob and the field move together, a thousandth a key', Boolean(synced) &&
+        stepped === (Number(value) + 0.001).toFixed(3) && await until(() => page(`return document.querySelector('.tedit__figure').value === ${JSON.stringify(Number(value).toFixed(3))}`), 'the field back'), stepped)
+      await until(() => page(`return document.querySelector('.tedit__preview')?.getAttribute('aria-busy') === 'false'`), 'the preview')
+      check('the preview says how many stored decisions would change', await page(`
+        return /would have been decided otherwise|No stored decision would change/.test(document.querySelector('.tedit__preview p')?.textContent ?? '')`))
+      await click('Other')
+      await until(() => page(`return Boolean(document.querySelector('.tedit__other'))`), 'the field for the origin')
+      await fill('Where the new value comes from', origin)
+      if (shots) await shot('13l-threshold-edit')
+      await until(() => page(`return Boolean(window.__t.button('Continue'))`), 'Continue')
+      await click('Continue')
+      await until(() => page(`return Boolean(document.querySelector('.tedit--confirm'))`), 'the password step')
+      check('the knob stays while the password is asked', await page(`return ${knob}.getAttribute('aria-disabled') === 'true'`))
+      await fill('Your password, to confirm', 'Admin password 1')
+      await click('Save')
+      await until(() => page(`return (document.querySelector('.toast')?.textContent ?? '').includes('Threshold saved: match above a similarity of')`), 'the threshold saved')
+      if (shots) await shot('13m-threshold-saved')
+    }
+    await setSface('0.300', 'Lower for this office camera, until it is calibrated', true)
+    await page(`window.__t.named('About this report').click()`)
+    check('after a change the report’s details name its value, its day and its origin', await until(() => page(`
+      const details = document.querySelector('.popover')?.textContent ?? ''
+      return details.includes('Match above a similarity of 0.3') && details.includes('Set on') && details.includes('Lower for this office camera')`), 'the report’s details'))
+    await page(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+    await click('Audit log')
+    check('the audit log records the change with its details', await until(() => page(`
+      return document.body.innerText.includes('Threshold changed') &&
+        document.body.innerText.includes('From 0.363 to 0.3, not provisional. Origin: Lower for this office camera, until it is calibrated.')`), 'the change in the audit log'))
+    await shot('13n-audit-threshold')
+    await setSface('0.363', sfaceOrigin, false)
+    await click('Audit log')
+    check('setting it back is a second entry', await until(() => page(`
+      return [...document.querySelectorAll('tbody tr')].filter((r) => r.innerText.includes('Threshold changed')).length === 2`), 'the second entry'))
+    const restored = await serverClient.call('reports', { zone })
+    const sface = restored.ok ? (restored.data as { reports: Array<{ code: string; threshold: number; origin?: string }> })
+      .reports.find((report) => report.code === 'sface') : undefined
+    check('the installed value is back for the rest of the run', sface?.threshold === 0.363 && sface.origin === sfaceOrigin, sface)
 
     // 11. The administration area in both themes, then sign-out.
     for (const [theme, label] of [['light', 'Light'], ['dark', 'Dark']] as const) {

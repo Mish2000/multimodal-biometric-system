@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import type { FingerprintAlgorithm, FingerprintMethod, IdentificationEvent, IdentificationResult } from '../../../shared/bridge'
 import { useSession } from '../session'
 import { errorText } from '../texts'
+import { provisionalText } from '../thresholdOrigin'
 import { Notice, type Tone } from '../ui/Notice'
 import { Plate } from '../ui/Plate'
 import { ScoreMeter } from '../ui/ScoreMeter'
@@ -214,7 +215,7 @@ export function Identification({ enrolled, methods, methodError, onReloadMethods
                 {result.accepted && leader && <p className="score-leader"><strong>{result.tied_leaders > 1 ? i.tie(result.tied_leaders)
                   : leader.own ? i.yourFinger(f.fingers[leader.finger ?? 0] ?? '') : i.otherUser}</strong></p>}
               </ScoreMeter>
-              {result.threshold_provisional && <Notice still>{f.provisionalExplanation}</Notice>}
+              {result.threshold_provisional && <Notice still>{provisionalText(result, t)}</Notice>}
               <p>{f.verification.saved}</p>
               {result.capture.reused && reuseFrom && (
                 <p className="aside capture-same">{c.same(captureTime(result.capture.at, language),
