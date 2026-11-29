@@ -2,7 +2,7 @@
 // points, then takes the face and the voice, each checked at once by its own route, and only then starts the scan:
 // the server compares, fuses and saves the whole test in that one request, so nothing waits on the server between
 // steps. The result is the score out of 100, each modality's points of its weight and the samples of the test.
-import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { useNavigate } from 'react-router'
 import {
   FUSION_MODALITIES, type FaceCheck, type FaceCheckResult, type FaceMethod, type FusionEvent, type FusionMethod,
@@ -33,7 +33,8 @@ export function Fusion({ Panel = MicrophonePanel }: { Panel?: typeof MicrophoneP
   const [error, setError] = useState('')
   const [test, setTest] = useState<{ mode: Mode; finger: number | null; run: number } | null>(null)
 
-  useEffect(() => {
+  // Asked for as the screen is placed, not after its change of screen ends (frame/route.ts).
+  useLayoutEffect(() => {
     let current = true
     void Promise.all([
       call<{ modalities: Modalities | null }>('me'), call<FusionMethod>('fusionMethod'),

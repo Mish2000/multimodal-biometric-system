@@ -91,7 +91,7 @@ describe('a screen that fails while it renders', () => {
     open('/settings', DANA)
     expect(await screen.findByRole('heading', { name: 'This screen could not be shown' })).toBeTruthy()
     expect(screen.getByRole('alert').textContent).toContain('restart the client')
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Account: dana' })).toBeTruthy()
     failing.settings = false
     fireEvent.click(screen.getByRole('button', { name: 'Back to the main screen' }))
     expect(await screen.findByRole('heading', { level: 1, name: /Hello/ })).toBeTruthy()
@@ -113,7 +113,7 @@ describe('a screen that fails while it renders', () => {
     open('/settings', { ...DANA, language: 'he' })
     expect(await screen.findByRole('heading', { name: 'לא ניתן היה להציג את המסך הזה' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'חזרה למסך הראשי' })).toBeTruthy()
-    expect(document.documentElement.dir).toBe('rtl')
+    expect(document.querySelector('.app')?.getAttribute('dir')).toBe('rtl')
   })
 
   it('covers the screens before sign-in too', async () => {

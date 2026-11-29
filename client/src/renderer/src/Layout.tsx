@@ -1,48 +1,54 @@
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { motion } from 'motion/react'
+import { ViewTransition } from 'react'
+import { Link, Outlet, useLocation } from 'react-router'
 import { ErrorBoundary } from './ErrorBoundary'
+import { AccountMenu } from './frame/AccountMenu'
+import { areaOf, heldBy } from './frame/route'
+import { spring } from './motion/time'
 import { useSession } from './session'
 
 // The frame of every screen after sign-in: where to go, who is signed in, and sign-out. A screen that fails
-// leaves the frame in place.
+// leaves the frame in place. In Light Table 3 (H22, 2026-11-29) the bar's places are pills on one track, whose thumb
+// slides to the screen's own; the account is a pill with its menu. The bar stays at the top and turns to glass once
+// the page scrolls under it. A change of screen is one view transition: the bar stays where it is, the old screen
+// leaves toward its own side and the new one arrives from its side (frame/route.ts, its direction set by App). Signing
+// out takes the frame away as the gate's view transition (App, session.tsx).
 export function Layout() {
   const { account, signOut, t } = useSession()
-  const navigate = useNavigate()
   const location = useLocation()
+  const area = areaOf(location.pathname)
   if (account === null) return null
 
-  async function leave() {
-    await signOut()
-    navigate('/sign-in', { replace: true })
-  }
+  const held = heldBy(location.pathname)
+  const places = account.role === 'admin'
+    ? [{ to: '/admin', label: t.administration, here: held === 'admin' }]
+    : [{ to: '/', label: t.home, here: held === 'home' }]
+  places.push({ to: '/settings', label: t.settings, here: held === 'settings' })
 
   return (
     <div className="shell">
-      <header className="top">
+      <header className="top" style={{ viewTransitionName: 'app-bar' }}>
         <strong className="brand">{t.appName}</strong>
         {!account.must_change_password && (
-          <nav>
-            {account.role === 'admin' ? (
-              <NavLink to="/admin">{t.administration}</NavLink>
-            ) : (
-              <NavLink to="/" end>
-                {t.home}
-              </NavLink>
-            )}
-            <NavLink to="/settings">{t.settings}</NavLink>
+          <nav className="places" aria-label={t.mainNav}>
+            {places.map((place) => (
+              <Link key={place.to} to={place.to} className="places__item" aria-current={place.here ? 'page' : undefined}>
+                {place.here && <motion.span className="places__thumb" layoutId="places-thumb" transition={spring('slide')} />}
+                <span className="places__label">{place.label}</span>
+              </Link>
+            ))}
           </nav>
         )}
-        <span className="who">
-          <bdi>{account.username}</bdi>
-          {account.role === 'admin' ? t.administratorSuffix : ''}
-        </span>
-        <button type="button" className="link" onClick={() => void leave()}>
-          {t.signOut}
-        </button>
+        <AccountMenu account={account} onSignOut={() => void signOut()} />
       </header>
       {/* The administration area keeps the page still and scrolls its lists inside their panels (H61). */}
-      <main className={location.pathname.startsWith('/admin') ? 'page page--fill' : 'page'}>
+      <main className={area.key === 'admin' ? 'page page--fill' : 'page'}>
         <ErrorBoundary resetKey={location.key}>
-          <Outlet />
+          <ViewTransition key={area.key} enter="vt-route-in" exit="vt-route-out" default="none">
+            <div className="route">
+              <Outlet />
+            </div>
+          </ViewTransition>
         </ErrorBoundary>
       </main>
     </div>

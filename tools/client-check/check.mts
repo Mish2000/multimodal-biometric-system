@@ -175,6 +175,120 @@ app.whenReady().then(async () => {
     await until(() => page(`return Boolean(${find})`), 'the control ' + name)
     await page(`${find}.click()`)
   }
+  // Light Table 3 (H22, 2026-11-29): the sign-out is in the account's menu, which opens from its pill in the bar.
+  const signOutWith = async (label: string) => {
+    await until(() => page(`return Boolean(document.querySelector('.account__pill'))`), "the account's pill")
+    await page(`document.querySelector('.account__pill').click()`)
+    await until(() => page(`return Boolean(document.querySelector('[role=menu] [role=menuitem]'))`), "the account's menu")
+    await click(label, `document.querySelector('[role=menu]')`)
+  }
+  // Home through the bar. A change of screen is a view transition since 2026-11-29, so the screen before stays a frame
+  // or two after the press: the check waits for the home's own cards, not for words another screen may hold too.
+  const home = async (label = 'Home') => {
+    await click(label)
+    await until(() => page(`return location.hash === '#/' && Boolean(document.querySelector('.cards .card'))`), 'the home screen')
+  }
+  // The settings through the bar, waited for as the home is, before a choice is made in them.
+  const settings = async (label = 'Settings') => {
+    await click(label)
+    await until(() => page(`return location.hash === '#/settings' && Boolean(document.querySelector('.choices input'))`), 'the settings')
+  }
+  // Words at rest, as Light Table 3 counts them: words with a letter, on screen, not hidden; the values in tables and
+  // charts do not count.
+  const words = (): Promise<{ all: number; small: number }> => page(`
+    let all = 0, small = 0
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (walker.nextNode()) {
+      const element = walker.currentNode.parentElement
+      const text = walker.currentNode.textContent.trim()
+      if (!element || !text || element.closest('.visually-hidden, td')) continue
+      const rect = element.getBoundingClientRect()
+      if (rect.width <= 1 || rect.height <= 1 || rect.bottom < 0 || rect.top > innerHeight) continue
+      let shown = true
+      for (let p = element; p; p = p.parentElement) {
+        const style = getComputedStyle(p)
+        if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) < 0.05) { shown = false; break }
+      }
+      if (!shown) continue
+      const counted = text.split(/\\s+/).filter((word) => /\\p{L}/u.test(word)).length
+      all += counted
+      if (parseFloat(getComputedStyle(element).fontSize) < 14) small += counted
+    }
+    return { all, small }`)
+  // The view transitions that the next actions start (Light Table 3, 2026-11-29): for each, the keyframes its snapshots
+  // run once it is ready, as "old" or "new", with " app-bar" for the bar's own and " page-edge" for the page's lower edge.
+  type Ran = { part: string; name: string; duration: number; delay: number }
+  // The page's scroll as the scroll rule shows it: the marker of a scrolling area, the thumb's colour, the lower edge.
+  type Scrolled = { marked: boolean; thumb: string; edge: number }
+  const record = () => page(`
+    if (!window.__vtWrapped) {
+      window.__vtWrapped = true
+      const start = document.startViewTransition.bind(document)
+      document.startViewTransition = (arg) => {
+        const transition = start(arg)
+        const entry = []
+        window.__vtLog.push(entry)
+        transition.finished.then(() => { window.__vtFinishedAt = performance.now() }, () => {})
+        transition.ready.then(() => {
+          window.__vtReadyAt = performance.now()
+          for (const a of document.getAnimations()) {
+            const pseudo = (a.effect && a.effect.pseudoElement) || ''
+            const part = pseudo.match(/^::view-transition-(old|new)\\(/)
+            if (!part) continue
+            const timing = a.effect.getTiming()
+            entry.push({ part: part[1] + (pseudo.includes('(app-bar)') ? ' app-bar' : pseudo.includes('(page-edge)') ? ' page-edge' : ''), name: a.animationName,
+              duration: timing.duration, delay: timing.delay })
+          }
+        }, () => {})
+        return transition
+      }
+    }
+    window.__vtLog = []`)
+  const recorded = async (ms = 900): Promise<Ran[][]> => {
+    await pause(ms)
+    return page(`return window.__vtLog`) as Promise<Ran[][]>
+  }
+  // How much of the window a change of screen draws mid-way: the motion slowed four times, a capture 350 ms after the
+  // view transition is ready, and the share of a coarse grid that is not the plain canvas. Under a right-to-left root,
+  // Electron 45.2.1 ran every view transition and drew none of it, an empty window until it ended (2026-11-29).
+  const drawnMidway = async (act: string): Promise<number> => {
+    await record()
+    await page(`document.documentElement.style.setProperty('--slow', '4'); window.__vtReadyAt = null; ${act}`)
+    await until(() => page(`return window.__vtReadyAt !== null`), 'the view transition')
+    await pause(350)
+    const image = await win.webContents.capturePage()
+    await pause(1500)
+    await page(`document.documentElement.style.removeProperty('--slow')`)
+    const { width, height } = image.getSize()
+    const bitmap = image.toBitmap()
+    const at = (x: number, y: number): [number, number, number] => {
+      const i = (y * width + x) * 4
+      return [bitmap[i] ?? 0, bitmap[i + 1] ?? 0, bitmap[i + 2] ?? 0]
+    }
+    const canvas = at(2, height - 2)
+    let drawn = 0, all = 0
+    for (let y = 0; y < height; y += 8) {
+      for (let x = 0; x < width; x += 8) {
+        const p = at(x, y)
+        all += 1
+        if (Math.abs(p[0] - canvas[0]) + Math.abs(p[1] - canvas[1]) + Math.abs(p[2] - canvas[2]) > 12) drawn += 1
+      }
+    }
+    return drawn / all
+  }
+  const ran = (entry: Ran[] | undefined, part: string, name: string, duration?: number, delay?: number) =>
+    Boolean(entry?.some((a) => a.part === part && a.name === name && (duration === undefined || a.duration === duration) &&
+      (delay === undefined || a.delay === delay)))
+  // The time between animation frames while something moves: from now until the given milliseconds have passed.
+  const frames = async (ms: number, act: string) => {
+    await page(`window.__frames = []; let last = performance.now(); const until = last + ${ms}
+      const tick = (now) => { window.__frames.push(now - last); last = now; if (now < until) requestAnimationFrame(tick) }
+      requestAnimationFrame(tick)
+      ${act}`)
+    await pause(ms + 100)
+    return page(`const f = window.__frames.slice(1); return { n: f.length, mean: f.reduce((a, b) => a + b, 0) / Math.max(1, f.length), worst: Math.max(0, ...f) }`) as
+      Promise<{ n: number; mean: number; worst: number }>
+  }
   const capture = async (file: string) => {
     for (let attempt = 1; ; attempt += 1) {
       try {
@@ -210,7 +324,8 @@ app.whenReady().then(async () => {
     await pause(300)
   }
   const loaded = () => new Promise<void>((resolve) => win.webContents.once('did-finish-load', () => resolve()))
-  const direction = () => page(`return document.documentElement.dir`)
+  // The screens' direction is the app's container's; the page's root stays left to right (session.tsx).
+  const direction = () => page(`return document.querySelector('.app')?.getAttribute('dir')`)
   // H44: a pore method's result shows its counted pore pairs, one line per point of the deciding score.
   // H22: a 1:1 result on its stage: the moment plays to its end, the verdict's words are shown, the count is the
   // deciding score, and the arrow keys and the pointer follow single pairs. The count reads 0 before the moment
@@ -380,7 +495,7 @@ app.whenReady().then(async () => {
       await click('Done')
       await waitText('Enrol this finger again')
       check('after the enrolment the finger shows as enrolled', await has('enrolled'))
-      await click('Home')
+      await home()
       await waitText('Enrolled: left index')
       check('the home card lists the enrolled finger', true)
       // H34: deleting the finger's enrolment, after a confirmation, with no new enrolment.
@@ -454,7 +569,7 @@ app.whenReady().then(async () => {
       await click('Back to the fingers')
       if (process.env.MBS_CHECK_PORE) {
         fs.writeFileSync(path.join(run, 'enable-pore'), 'yes')
-        await click('Home')
+        await home()
         await click('Open')
         await until(() => page(`return Boolean(${leftHand})`), 'the fingers before method choice')
         await page(`${leftHand}.querySelectorAll('button')[1].click()`)
@@ -463,7 +578,7 @@ app.whenReady().then(async () => {
         // Reopening the page reloads availability after the test server enables the new method.
         await until(async () => {
           if (await page(`return ${poreRadio} && !${poreRadio}.disabled`)) return true
-          await click('Home')
+          await home()
           await click('Open')
           await until(() => page(`return Boolean(${leftHand})`), 'the fingers before refreshed method choice')
           await page(`${leftHand}.querySelectorAll('button')[1].click()`)
@@ -551,10 +666,10 @@ app.whenReady().then(async () => {
         nativeTheme.themeSource = 'light'
         await click('Done')
       }
-      await click('Settings')
+      await settings()
       await page(`window.__t.choose('עברית')`)
       await waitText('הגדרות')
-      await click('מסך הבית')
+      await home('מסך הבית')
       await click('פתיחה')
       const leftHebrew = `[...document.querySelectorAll('fieldset')].find((f) => f.querySelector('legend')?.textContent === 'יד שמאל')`
       await until(() => page(`return Boolean(${leftHebrew})`), 'the Hebrew hands')
@@ -597,10 +712,10 @@ app.whenReady().then(async () => {
         await shot('03m-matches-hebrew-dark')
       }
       nativeTheme.themeSource = 'light'
-      await click('הגדרות')
+      await settings('הגדרות')
       await page(`window.__t.choose('English')`)
       await waitText('Settings')
-      await click('Home')
+      await home()
       await click('Open')
       await until(() => page(`return Boolean(${leftHand})`), 'the hands again')
       await page(`${leftHand}.querySelectorAll('button')[1].click()`)
@@ -700,7 +815,7 @@ app.whenReady().then(async () => {
             return result.ok && (result.data as { methods: { available: boolean }[] }).methods.filter((method) => method.available).length === 3
           }, 'all three engines to be configured')
           await click('Back to the fingers')
-          await click('Home')
+          await home()
           await click('Open')
           await click('Identify a fingerprint (1:N)')
           await until(() => page(`return ${poreRadio} && !${poreRadio}.disabled && ${learnedRadio} && !${learnedRadio}.disabled`), 'all three identification choices')
@@ -760,9 +875,9 @@ app.whenReady().then(async () => {
           check('Pore CNN records a non-match and reuses prepared templates',
             preparation().length === 0 && await has('The result and its encrypted capture were saved.'))
         }
-        await click('Settings')
+        await settings()
         await page(`window.__t.choose('עברית')`)
-        await click('מסך הבית')
+        await home('מסך הבית')
         await click('פתיחה')
         nextScan(captureFile(2, 3))
         await click('זיהוי טביעת אצבע (1:N)')
@@ -785,9 +900,9 @@ app.whenReady().then(async () => {
         await shot('03n-result-hebrew-small')
         win.setContentSize(1280, 820)
         nativeTheme.themeSource = 'light'
-        await click('הגדרות')
+        await settings('הגדרות')
         await page(`window.__t.choose('English')`)
-        await click('Home')
+        await home()
         await click('Open')
         await until(() => page(`return Boolean(${leftHand})`), 'the fingers after identification')
         await page(`${leftHand}.querySelectorAll('button')[1].click()`)
@@ -826,7 +941,7 @@ app.whenReady().then(async () => {
       await click('Delete')
       await waitText('The enrolment of the left index was deleted.')
       check('a finger’s enrolment is deleted after a confirmation (H34)', await has('Enrol this finger'))
-      await click('Home')
+      await home()
       await waitText('Not enrolled yet')
       const none = await page(`return document.body.innerText.split('Not enrolled yet').length - 1`)
       check('after the deletion no modality is enrolled', none === 3, none)
@@ -902,7 +1017,7 @@ app.whenReady().then(async () => {
       await until(() => fs.existsSync(path.join(run, 'seed-face.done')), 'the seeded face enrolment', 20_000)
       check('the throwaway server seeded a synthetic face enrolment (H51)',
         fs.readFileSync(path.join(run, 'seed-face.done'), 'utf8') === 'ok', fs.readFileSync(path.join(run, 'seed-face.done'), 'utf8'))
-      await click('Home')
+      await home()
       await pause(500)
       await openCard('Face')
       await waitText('Enrol my face again', 20_000)
@@ -985,7 +1100,7 @@ app.whenReady().then(async () => {
       await reloaded
       await page(HELPERS)
       await waitText('Enrol my face', 20_000)
-      await click('Home')
+      await home()
       await waitText('Not enrolled yet')
     }
 
@@ -1203,13 +1318,13 @@ app.whenReady().then(async () => {
       await click('Delete')
       await waitText('The voice enrolment was deleted', 10_000)
       check('the synthetic voice enrolment is deleted again (H54)', await has('Not enrolled yet.'))
-      await click('Home')
+      await home()
       await waitText('Not enrolled yet')
     }
 
     // 4. The account's theme, the opposite of Windows' setting here, kept across a reload; its language.
     const other = nativeTheme.shouldUseDarkColors ? 'light' : 'dark'
-    await click('Settings')
+    await settings()
     await waitText('Appearance')
     await page(`window.__t.choose(${JSON.stringify(other === 'dark' ? 'Dark' : 'Light')})`)
     await until(() => nativeTheme.themeSource === other, `the ${other} theme`)
@@ -1240,19 +1355,34 @@ app.whenReady().then(async () => {
     await waitText('The password was changed')
     check('the settings replace the password, and the session goes on', serverClient.signedIn)
     await shot(`04c-settings-password-${other}`)
-    await click('Home')
+    await home()
     await waitText('Hello, dana')
     await shot(`05-home-${other}`)
+    const drawnEnglish = await drawnMidway(`window.__t.button('Settings').click()`)
+    await until(() => page(`return location.hash === '#/settings' && Boolean(document.querySelector('.choices input'))`), 'the settings')
+    check('a change of screen is drawn mid-way, not an empty window', drawnEnglish > 0.05, drawnEnglish)
 
-    // 5. Sign-out returns to sign-in, in Windows' setting again.
-    await click('Sign out')
+    // 5. Sign-out returns to sign-in, in Windows' setting again: one view transition, in which the screen steps back, the
+    // bar rises away and sign-in arrives (the gate, Light Table 3).
+    await record()
+    await signOutWith('Sign out')
     await waitText(signInPage)
     await until(() => nativeTheme.themeSource === 'system', "Windows' setting")
     check("sign-out returns to sign-in and to Windows' setting", !serverClient.signedIn)
+    const leaving = await recorded()
+    check('sign-out is one view transition: the screen steps back, the bar rises away, sign-in arrives',
+      leaving.length === 1 && ran(leaving[0], 'old', 'vt-gate-leave', 200) && ran(leaving[0], 'old app-bar', 'vt-bar-leave', 180) &&
+      ran(leaving[0], 'new', 'vt-gate-arrive', 420, 80), leaving)
 
-    // 6. Password recovery by email (H32): the outbox's link opens the new-password screen.
+    // 6. Password recovery by email (H32): the outbox's link opens the new-password screen. The screens before sign-in
+    // change as the frame's do: the one before leaves at once, the next arrives from its side.
+    await record()
     await click('Forgot your password?')
     await waitText('Reset your password')
+    const recovery = await recorded(500)
+    check('a screen before sign-in leaves at once and the next arrives from its side',
+      recovery.length === 1 && ran(recovery[0], 'old', 'vt-leave', 160, 0) && ran(recovery[0], 'new', 'vt-arrive', 300, 50) &&
+      (await page(`return document.documentElement.dataset.route`)) === 'forward', recovery)
     await page(`window.__t.choose('By email')`)
     await fill('Email', 'dana@example.com')
     await click('Send the link')
@@ -1289,11 +1419,20 @@ app.whenReady().then(async () => {
     await fill('שם משתמש או אימייל', 'dana')
     await fill('סיסמה', 'Dana reset password 3')
     await shot('08-sign-in-hebrew')
+    await record()
     await click('כניסה')
     await waitText('שלום, dana')
     check('the account signs in with the new password, in Hebrew', true)
+    const entering = await recorded()
+    check('sign-in is one view transition: sign-in steps back, the frame arrives and its bar comes down',
+      entering.length === 1 && ran(entering[0], 'old', 'vt-gate-leave') && ran(entering[0], 'new', 'vt-gate-arrive') &&
+      ran(entering[0], 'new app-bar', 'vt-bar-arrive', 360, 60), entering)
     await shot('09-home-hebrew')
-    await click('יציאה')
+    const drawnHebrew = await drawnMidway(`window.__t.button('הגדרות').click()`)
+    await until(() => page(`return location.hash === '#/settings' && Boolean(document.querySelector('.choices input'))`), 'ההגדרות')
+    check('in Hebrew too a change of screen is drawn mid-way, under a page root that stays left to right',
+      drawnHebrew > 0.05 && (await direction()) === 'rtl' && (await page(`return document.documentElement.dir`)) !== 'rtl', drawnHebrew)
+    await signOutWith('יציאה')
     await waitText('כניסה עם שם משתמש או אימייל.')
     check('after sign-out the screens stay in the last language', (await direction()) === 'rtl')
     await click('English')
@@ -1305,8 +1444,10 @@ app.whenReady().then(async () => {
     await click('Sign in')
     await waitText('choose your own')
     check('a one-time password leads to its replacement, with no navigation', !(await page(`return Boolean(document.querySelector('nav'))`)))
+    // Asked for by address, the administration area sends the account straight back: two changes of screen, each a view
+    // transition that waits for the one before, so the check waits for the replacement screen to return.
     await page(`location.hash = '#/admin'`)
-    await pause(600)
+    await until(() => page(`return location.hash === '#/password' && document.body.innerText.includes('choose your own')`), 'the replacement again')
     check('the administration area stays closed until then', (await has('choose your own')) && !(await has('Audit log')))
     await shot('10-one-time-password')
     await fill('One-time password', server.one_time_password)
@@ -1322,24 +1463,40 @@ app.whenReady().then(async () => {
     await until(() => page(`return Boolean(window.__t.row('dana@example.com'))`), 'the accounts')
     await shot('11-admin')
 
-    // 9. Disabling an account asks for the administrator's password again.
+    // The frame in Light Table 3 (H22, 2026-11-29): the bar's thumb stands on the administration area, and the area keeps
+    // to the words at rest: at most 60, at most 15 of them under 14 px.
+    check("the bar's thumb stands on the administration area", await page(`
+      const here = document.querySelector('.places__item[aria-current=page]')
+      return here?.textContent === 'Administration' && Boolean(here.querySelector('.places__thumb'))`))
+    const accountsWords = await words()
+    check('the accounts keep to the words at rest', accountsWords.all <= 60 && accountsWords.small <= 15, accountsWords)
+
+    // 9. Disabling an account asks for the administrator's password again, in the popover of its status.
     const row = "window.__t.row('dana@example.com')"
-    await click('Disable…', row)
-    await fill('Your password, to confirm', 'not the password', row)
-    await click('Disable', row)
+    const ask = "document.querySelector('.pop[role=dialog]')"
+    await page(`${row}.querySelector('.status__pill').click()`)
+    await until(() => page(`return Boolean(${ask}?.querySelector('input'))`), 'the status popover')
+    await fill('Your password, to confirm', 'not the password', ask)
+    await click('Disable', ask)
     await waitText('The password is wrong.')
-    check('a wrong password does not disable the account', !(await page(`return ${row}.innerText.includes('Disabled')`)))
-    await fill('Your password, to confirm', 'Admin password 1', row)
-    await click('Disable', row)
-    await until(() => page(`return ${row}.innerText.includes('Disabled')`), 'the account disabled')
+    check('a wrong password does not disable the account, and the popover keeps the refusal',
+      !(await page(`return ${row}.getAttribute('data-status') === 'disabled'`)) && await page(`return Boolean(${ask})`))
+    await shot('12a-admin-status')
+    await fill('Your password, to confirm', 'Admin password 1', ask)
+    await click('Disable', ask)
+    await until(() => page(`return ${row}.getAttribute('data-status') === 'disabled' && !document.querySelector('.pop[role=dialog]')`), 'the account disabled')
+    check("the status pill says so", await page(`return ${row}.querySelector('.status__pill')?.getAttribute('aria-label') === 'Disabled: change the status of dana'`))
     await shot('12-admin-disabled')
     await click('Audit log')
     check('the account is disabled, and the audit log records it', await until(() => has('Account disabled'), 'its audit entry'))
     await click('Accounts')
-    await until(() => page(`return Boolean(document.querySelector('form.row'))`), 'the accounts')
+    await until(() => page(`return Boolean(document.querySelector('.new-admin__open'))`), 'the accounts')
 
-    // 10. A new administrator gets a one-time password, shown once.
-    const form = "document.querySelector('form.row')"
+    // 10. A new administrator gets a one-time password, shown once, in the popover that grew out of its pill; a press
+    // outside cannot lose it, and only Done puts it away.
+    await page(`document.querySelector('.new-admin__open').click()`)
+    const form = "document.querySelector('.pop[role=dialog]')"
+    await until(() => page(`return Boolean(${form}?.querySelector('input'))`), 'the new administrator popover')
     await fill('Username', 'rotem', form)
     await fill('Email', 'rotem@example.com', form)
     await fill('Your password, to confirm', 'Admin password 1', form)
@@ -1347,7 +1504,13 @@ app.whenReady().then(async () => {
     await waitText('Administrator rotem was created')
     const shown = await page(`return document.querySelector('[role=status] code')?.textContent ?? ''`)
     check("the new administrator's one-time password is shown", shown.length > 0, shown.length)
+    await until(() => page(`return Boolean(window.__t.row('rotem@example.com'))`), "the new administrator's row")
     await shot('13-admin-new')
+    await page(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`)
+    await pause(200)
+    check('a press outside keeps the one-time password', await page(`return Boolean(document.querySelector('.otp__value'))`))
+    await click('Done')
+    await until(() => page(`return !document.querySelector('.pop[role=dialog]')`), 'the popover put away')
 
     // 10b. The attempt history (H61): this run's attempts if it made any, else the empty history; nothing sealed is
     // shown; a type filter narrows the list and is cleared again.
@@ -1358,7 +1521,31 @@ app.whenReady().then(async () => {
       return document.body.innerText.includes('No attempts yet.') ? -1 : 0`), 'the history')
     check('the history lists the attempts of this run, or says there are none', listed !== 0, listed)
     check('the history shows no image, recording or print', await page(`return !document.querySelector('.history img, .history canvas, .history audio')`))
+    await pause(400)
+    const historyWords = await words()
+    check('the history keeps to the words at rest, one line per attempt', historyWords.all <= 60 && historyWords.small <= 15 &&
+      await page(`return [...document.querySelectorAll('.history__table tr.attempt')].every((row) => !row.querySelector('.sub'))`), historyWords)
     await shot('13h-history')
+    // An attempt's details are behind its info control, in a popover that floats over the list (Light Table 3).
+    if (await page(`return Boolean(document.querySelector('.history__open .icon-btn'))`)) {
+      await page(`document.querySelector('.history__open .icon-btn').click()`)
+      check("an attempt's details open in a popover over the list", await until(() => page(`
+        const pop = document.querySelector('.popover--floating')
+        return pop !== null && getComputedStyle(pop).position === 'fixed' && (pop.textContent ?? '').length > 0`), 'the details'))
+      await page(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
+      await until(() => page(`return !document.querySelector('.popover--floating')`), 'the details closed')
+    }
+    // A combined test opens as its own result: the points, the rail and a line per modality.
+    if (await page(`return Boolean(document.querySelector('.disclose'))`)) {
+      await page(`document.querySelector('.disclose').click()`)
+      check('a combined test opens to its points, its rail and its parts', await until(() => page(`
+        const parts = document.querySelector('.parts')
+        return parts !== null && parts.querySelector('.parts__score') !== null && parts.querySelectorAll('.stack-rail__piece').length >= 2 &&
+          parts.querySelectorAll('.parts__item').length >= 2`), 'the opened test'))
+      await shot('13h-history-combined')
+      await page(`document.querySelector('.disclose').click()`)
+      await until(() => page(`return !document.querySelector('.parts')`), 'the test closed')
+    }
     await click('Type')
     await page(`[...document.querySelectorAll('[role=option]')].find((o) => o.textContent === 'Fingerprint').click()`)
     await until(() => page(`return Boolean(window.__t.button('Type: Fingerprint'))`), 'the type filter')
@@ -1405,27 +1592,6 @@ app.whenReady().then(async () => {
     const listCounts = await page(`return [...document.querySelectorAll('.report-list__count')].map((count) => count.textContent)`)
     check('the list shows each report with its attempts', JSON.stringify(listCounts) === JSON.stringify(everything.map((report) => report.n.toLocaleString('en-GB'))), listCounts)
     check('the reports show no image, recording or print', await page(`return !document.querySelector('.reports-page img, .reports-page canvas, .reports-page audio')`))
-    // Words at rest, as Light Table 3 counts them: words with a letter, on screen, not hidden.
-    const words = () => page(`
-      let all = 0, small = 0
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-      while (walker.nextNode()) {
-        const element = walker.currentNode.parentElement
-        const text = walker.currentNode.textContent.trim()
-        if (!element || !text || element.closest('.visually-hidden')) continue
-        const rect = element.getBoundingClientRect()
-        if (rect.width <= 1 || rect.height <= 1 || rect.bottom < 0 || rect.top > innerHeight) continue
-        let shown = true
-        for (let p = element; p; p = p.parentElement) {
-          const style = getComputedStyle(p)
-          if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) < 0.05) { shown = false; break }
-        }
-        if (!shown) continue
-        const counted = text.split(/\\s+/).filter((word) => /\\p{L}/u.test(word)).length
-        all += counted
-        if (parseFloat(getComputedStyle(element).fontSize) < 14) small += counted
-      }
-      return { all, small }`)
     const atRest = await words()
     check('the report keeps to Light Table 3’s words at rest: at most 60, at most 15 of them small', atRest.all <= 60 && atRest.small <= 15, atRest)
     await shot('13j-reports')
@@ -1453,10 +1619,10 @@ app.whenReady().then(async () => {
       await shot('13k-reports-bar')
       await click(`Show in the history (${busiest.n.toLocaleString('en-GB')})`)
       await waitText('Every comparison, newest first')
+      // The foot's numbers roll (Light Table 3), so the total is read from the foot itself.
       const historyTotal = await until(() => page(`if (document.querySelector('.history__list')?.getAttribute('aria-busy') !== 'false') return null
-        const foot = document.querySelector('.history__foot span')?.textContent ?? ''
-        const counted = foot.match(/([0-9,]+) results?$/) ?? foot.match(/of ([0-9,]+)$/)
-        return counted ? Number(counted[1].replace(/,/g, '')) : null`), 'the history of the report')
+        const total = document.querySelector('.history__foot')?.getAttribute('data-total')
+        return total ? Number(total) : null`), 'the history of the report')
       const names: Record<string, string> = {
         'opencv-sift': 'OpenCV SIFT', 'pore-sift': 'Pore SIFT', 'learned-pore': 'Pore CNN', sface: 'SFace', 'ecapa-voxceleb': 'ECAPA-TDNN',
       }
@@ -1517,10 +1683,14 @@ app.whenReady().then(async () => {
       return details.includes('Match above a similarity of 0.3') && details.includes('Set on') && details.includes('Lower for this office camera')`), 'the report’s details'))
     await page(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
     await click('Audit log')
+    // What changed is behind the row's info control (Light Table 3, 2026-11-29).
+    await until(() => page(`return Boolean(document.querySelector('.audit__target .icon-btn'))`), 'the change in the audit log')
+    await page(`document.querySelector('.audit__target .icon-btn').click()`)
     check('the audit log records the change with its details', await until(() => page(`
       return document.body.innerText.includes('Threshold changed') &&
-        document.body.innerText.includes('From 0.363 to 0.3, not provisional. Origin: Lower for this office camera, until it is calibrated.')`), 'the change in the audit log'))
+        (document.querySelector('.popover')?.textContent ?? '') === 'From 0.363 to 0.3, not provisional. Origin: Lower for this office camera, until it is calibrated.'`), 'the change in the audit log'))
     await shot('13n-audit-threshold')
+    await page(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
     await setSface('0.363', sfaceOrigin, false)
     await click('Audit log')
     check('setting it back is a second entry', await until(() => page(`
@@ -1530,17 +1700,76 @@ app.whenReady().then(async () => {
       .reports.find((report) => report.code === 'sface') : undefined
     check('the installed value is back for the rest of the run', sface?.threshold === 0.363 && sface.origin === sfaceOrigin, sface)
 
-    // 11. The administration area in both themes, then sign-out.
+    // 11. The administration area in both themes, then sign-out. A change of screen through the bar is one view
+    // transition, forward to the settings and back again, and keeps its frames: the screen before leaves at once
+    // (160 ms, eased out), the next arrives from its side (300 ms from 50 ms). The settings scroll in this window, so
+    // they show the scroll rule: no thumb at rest, a thin one while the page scrolls, and the lower edge fading
+    // while more waits below.
     for (const [theme, label] of [['light', 'Light'], ['dark', 'Dark']] as const) {
-      await click('Settings')
+      await record()
+      const toSettings = await frames(700, `window.__t.button('Settings').click()`)
       await waitText('Appearance')
+      if (theme === 'light') {
+        const forward = await recorded(0)
+        check('a change of screen moves forward to the settings, and keeps its frames: none over 50 ms',
+          (await page(`return document.documentElement.dataset.route`)) === 'forward' && toSettings.n > 10 && toSettings.worst < 50, toSettings)
+        check('the screen before leaves at once and the settings arrive from their side, under the page edge of their own',
+          forward.length === 1 && ran(forward[0], 'old', 'vt-leave', 160, 0) && ran(forward[0], 'new', 'vt-arrive', 300, 50) &&
+          ran(forward[0], 'new page-edge', '-ua-view-transition-fade-in'), forward)
+        check("the bar's thumb moves to the settings", await page(`return document.querySelector('.places__item[aria-current=page]')?.textContent === 'Settings'`))
+        const scrolling = await page(`
+          const root = document.documentElement
+          const look = () => ({ marked: root.hasAttribute('data-scrolling'), thumb: getComputedStyle(root).scrollbarColor.split(') ')[0] + ')',
+            edge: Number(getComputedStyle(document.querySelector('.page-edge')).opacity) })
+          const max = root.scrollHeight - innerHeight
+          const rest = look()
+          scrollTo(0, 40)
+          await new Promise((resolve) => setTimeout(resolve, 250))
+          const moving = look()
+          scrollTo(0, root.scrollHeight)
+          await new Promise((resolve) => setTimeout(resolve, 1700))
+          const end = look()
+          scrollTo(0, 0)
+          return { max, rest, moving, end }`) as { max: number; rest: Scrolled; moving: Scrolled; end: Scrolled }
+        const clear = (s: Scrolled) => s.thumb === 'rgba(0, 0, 0, 0)'
+        check('the settings scroll here, and their bar shows no thumb at rest while the lower edge fades',
+          scrolling.max > 40 && !scrolling.rest.marked && clear(scrolling.rest) && scrolling.rest.edge === 1, scrolling)
+        check('while the page scrolls, a thin thumb shows; after it, the thumb goes and the edge at the end is clear',
+          scrolling.moving.marked && !clear(scrolling.moving) && !scrolling.end.marked && clear(scrolling.end) && scrolling.end.edge === 0, scrolling)
+      }
       await page(`window.__t.choose(${JSON.stringify(label)})`)
       await until(() => nativeTheme.themeSource === theme, `the ${theme} theme`)
+      await record()
+      // The accounts' rows are watched for from the press: a screen asks for its data as it is placed, so they show
+      // while the change of screen is still moving, not after it (frame/route.ts).
+      await page(`window.__shownAt = null; window.__vtFinishedAt = null
+        new MutationObserver((_, observer) => {
+          if (document.querySelector('.accounts__table tbody tr')) { window.__shownAt = performance.now(); observer.disconnect() }
+        }).observe(document.body, { childList: true, subtree: true })`)
       await click('Administration')
       await waitText('Audit log')
+      if (theme === 'light') {
+        const back = await recorded(500)
+        const timing = await page(`return { shown: window.__shownAt, finished: window.__vtFinishedAt }`) as { shown: number | null; finished: number | null }
+        check("the accounts arrive while the change of screen is still moving, not after it",
+          timing.shown !== null && timing.finished !== null && timing.shown < timing.finished, timing)
+        check('and back to the administration area, arriving from the other side',
+          (await page(`return document.documentElement.dataset.route`)) === 'back' && back.length === 1 && ran(back[0], 'old', 'vt-leave') &&
+          ran(back[0], 'new', 'vt-arrive'), back)
+        // A section of the area changes as a screen does, in the tabs' own order.
+        await record()
+        await click('Attempt history')
+        await until(() => page(`return location.hash === '#/admin/history'`), 'the attempt history')
+        const tab = await recorded(500)
+        check('a tab leaves at once and the next section arrives from its side',
+          (await page(`return document.documentElement.dataset.tabs`)) === 'forward' && tab.length === 1 && ran(tab[0], 'old', 'vt-leave', 160) &&
+          ran(tab[0], 'new', 'vt-arrive', 300, 50), tab)
+        await click('Accounts')
+        await until(() => page(`return location.hash === '#/admin' && Boolean(document.querySelector('.accounts__table'))`), 'the accounts')
+      }
       await shot(`14-admin-${theme}`)
     }
-    await click('Sign out')
+    await signOutWith('Sign out')
     await waitText(signInPage)
 
     // 12. The disabled account cannot sign in.

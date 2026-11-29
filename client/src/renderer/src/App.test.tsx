@@ -18,6 +18,9 @@ import { VoiceResult } from './voice/VoiceResult'
 import { VoiceVerification } from './voice/VoiceVerification'
 import { base64Of, wavBytes } from './voice/wav'
 
+// The direction of the screens is the app's container's; the page's root stays left to right (session.tsx).
+const appDirection = () => document.querySelector('.app')?.getAttribute('dir')
+
 // Light Table 3's motion completes at once in the tests; what it shows at its end is what is checked.
 MotionGlobalConfig.skipAnimations = true
 
@@ -578,10 +581,47 @@ describe('the navigation', () => {
     expect(await screen.findAllByText('Not enrolled yet')).toHaveLength(3)
     for (const name of ['Fingerprint', 'Face', 'Voice']) expect(screen.getByRole('heading', { name })).toBeTruthy()
     await waitFor(() => expect(server.themes).toEqual(['system', 'light']))
-    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    // Light Table 3 (2026-11-29): the sign-out is in the account's menu, which names the account and its role.
+    fireEvent.click(screen.getByRole('button', { name: 'Account: dana' }))
+    const menu = await screen.findByRole('menu', { name: 'Account' })
+    expect(menu.textContent).toContain('User')
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Sign out' }))
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy()
     expect(server.current).toBeNull()
     await waitFor(() => expect(server.themes.at(-1)).toBe('system'))
+  })
+
+  // Light Table 3 (2026-11-29): the bar's thumb stands on the screen's own place (the home holds the modality screens),
+  // every change of screen is given its direction, and the account's menu works from the keyboard.
+  it('keeps the bar in place, with its thumb, a direction for every change and the account in its menu', async () => {
+    server.current = server.add('dana', 'user')
+    open('/')
+    await screen.findByRole('heading', { name: 'Hello, dana' })
+    const places = screen.getByRole('navigation', { name: 'Main' })
+    const home = within(places).getByRole('link', { name: 'Home' })
+    const settings = within(places).getByRole('link', { name: 'Settings' })
+    expect(home.getAttribute('aria-current')).toBe('page')
+    fireEvent.click((await screen.findAllByRole('link', { name: 'Open' }))[0]!)
+    expect(await screen.findByRole('heading', { name: 'Fingerprint', level: 1 })).toBeTruthy()
+    expect(document.documentElement.dataset.route).toBe('forward')
+    expect(home.getAttribute('aria-current')).toBe('page')
+    fireEvent.click(settings)
+    expect(await screen.findByRole('heading', { name: 'Settings', level: 1 })).toBeTruthy()
+    expect(document.documentElement.dataset.route).toBe('forward')
+    expect(settings.getAttribute('aria-current')).toBe('page')
+    expect(home.getAttribute('aria-current')).toBeNull()
+    fireEvent.click(home)
+    expect(await screen.findByRole('heading', { name: 'Hello, dana' })).toBeTruthy()
+    expect(document.documentElement.dataset.route).toBe('back')
+    const pill = screen.getByRole('button', { name: 'Account: dana' })
+    pill.focus()
+    fireEvent.keyDown(pill, { key: 'ArrowDown' })
+    const item = await screen.findByRole('menuitem', { name: 'Sign out' })
+    await waitFor(() => expect(document.activeElement).toBe(item))
+    fireEvent.keyDown(item, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    expect(document.activeElement).toBe(pill)
+    expect(server.current).not.toBeNull()
   })
 
   it('words wrong credentials and a disabled account', async () => {
@@ -658,11 +698,13 @@ describe('the language (H31)', () => {
     server.add('dana', 'user')
     open('/sign-in')
     await screen.findByRole('heading', { name: 'Identification System' })
-    expect(document.documentElement.dir).toBe('ltr')
+    expect(appDirection()).toBe('ltr')
     fireEvent.click(screen.getByRole('button', { name: 'עברית' }))
     expect(await screen.findByRole('heading', { name: 'מערכת הזיהוי' })).toBeTruthy()
-    expect(document.documentElement.dir).toBe('rtl')
+    expect(appDirection()).toBe('rtl')
     expect(document.documentElement.lang).toBe('he')
+    // Electron 45.2.1 draws no view transition under a right-to-left root, so the root never turns.
+    expect(document.documentElement.dir).not.toBe('rtl')
     await signIn('dana', 'dana password 1', hebrew)
     expect(await screen.findByRole('heading', { name: 'שלום, dana' })).toBeTruthy()
     expect(server.accounts[0]?.language).toBe('he')
@@ -673,7 +715,8 @@ describe('the language (H31)', () => {
     open('/sign-in')
     await signIn('dana', 'dana password 1')
     expect(await screen.findByRole('heading', { name: 'שלום, dana' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'יציאה' }))
+    fireEvent.click(screen.getByRole('button', { name: 'חשבון: dana' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'יציאה' }))
     expect(await screen.findByRole('button', { name: 'כניסה' })).toBeTruthy()
     expect(server.accounts[0]?.language).toBe('he')
   })
@@ -820,34 +863,75 @@ describe('the settings', () => {
 })
 
 describe('the administration area', () => {
+  // Light Table 3 (2026-11-29): an account's status is the control that changes it, in a popover that asks for the
+  // administrator's own password; a refusal stays in the popover.
   it('disables an account only after the administrator gives the password again', async () => {
     server.current = server.add('admin', 'admin')
     const dana = server.add('dana', 'user')
     open('/admin')
     const row = await screen.findByRole('row', { name: /dana/ })
-    expect(within(screen.getByRole('row', { name: /admin@example\.com/ })).getByText('Your account')).toBeTruthy()
-    fireEvent.click(within(row).getByRole('button', { name: 'Disable…' }))
-    type('Your password, to confirm', 'not the password', row)
-    fireEvent.click(within(row).getByRole('button', { name: 'Disable' }))
-    expect(await within(row).findByText('The password is wrong.')).toBeTruthy()
+    const own = screen.getByRole('row', { name: /admin@example\.com/ })
+    expect(within(own).getByText('Your account')).toBeTruthy()
+    expect(within(own).queryByRole('button', { name: /change the status/ })).toBeNull()
+    fireEvent.click(within(row).getByRole('button', { name: 'Active: change the status of dana' }))
+    const ask = await screen.findByRole('dialog', { name: 'Disable dana?' })
+    expect(ask.textContent).toContain('Their sessions end, and 1:N searches leave them out.')
+    type('Your password, to confirm', 'not the password', ask)
+    fireEvent.click(within(ask).getByRole('button', { name: 'Disable' }))
+    expect(await within(ask).findByText('The password is wrong.')).toBeTruthy()
     expect(dana.status).toBe('active')
-    type('Your password, to confirm', 'admin password 1', row)
-    fireEvent.click(within(row).getByRole('button', { name: 'Disable' }))
-    expect(await within(row).findByText('Disabled')).toBeTruthy()
+    type('Your password, to confirm', 'admin password 1', ask)
+    fireEvent.click(within(ask).getByRole('button', { name: 'Disable' }))
+    expect(await within(row).findByRole('button', { name: 'Disabled: change the status of dana' })).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Disable dana?' })).toBeNull())
+    expect(dana.status).toBe('disabled')
+    expect(row.getAttribute('data-status')).toBe('disabled')
+    // The head counts the accounts; the disabled one joins its line.
+    expect(document.querySelector('.counts')?.textContent).toContain('disabled')
+    // Enabling asks again, and Escape leaves the status as it is.
+    fireEvent.click(within(row).getByRole('button', { name: 'Disabled: change the status of dana' }))
+    expect(await screen.findByRole('dialog', { name: 'Enable dana?' })).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Enable dana?' })).toBeNull())
     expect(dana.status).toBe('disabled')
   })
 
-  it("shows a new administrator's one-time password once", async () => {
+  it("shows a new administrator's one-time password once, until Done", async () => {
     server.current = server.add('admin', 'admin')
     open('/admin')
-    const create = await screen.findByRole('button', { name: 'Create' })
-    const form = create.closest('form') as HTMLFormElement
-    type('Username', 'rotem', form)
-    type('Email', 'rotem@example.com', form)
-    type('Your password, to confirm', 'admin password 1', form)
-    fireEvent.click(create)
-    expect((await screen.findByRole('status')).textContent).toContain('one-time-Kq7xW2')
+    fireEvent.click(await screen.findByRole('button', { name: 'New administrator' }))
+    const dialog = await screen.findByRole('dialog', { name: 'New administrator' })
+    type('Username', 'rotem', dialog)
+    type('Email', 'rotem@example.com', dialog)
+    type('Your password, to confirm', 'admin password 1', dialog)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+    const made = await within(dialog).findByRole('status')
+    expect(made.textContent).toContain('Administrator rotem was created')
+    expect(made.textContent).toContain('one-time-Kq7xW2')
     expect(await screen.findByRole('row', { name: /rotem/ })).toBeTruthy()
+    // A press outside or Escape cannot lose it; only Done puts it away.
+    fireEvent.pointerDown(document.body)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByRole('dialog', { name: 'New administrator' })).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New administrator' })).toBeNull())
+  })
+
+  it('keeps a new administrator’s form open when the server refuses it, with the reason inside', async () => {
+    server.current = server.add('admin', 'admin')
+    open('/admin')
+    fireEvent.click(await screen.findByRole('button', { name: 'New administrator' }))
+    const dialog = await screen.findByRole('dialog', { name: 'New administrator' })
+    type('Username', 'rotem', dialog)
+    type('Email', 'rotem@example.com', dialog)
+    type('Your password, to confirm', 'not the password', dialog)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+    expect(await within(dialog).findByText('The password is wrong.')).toBeTruthy()
+    expect((within(dialog).getByLabelText('Username') as HTMLInputElement).value).toBe('rotem')
+    expect((within(dialog).getByLabelText('Your password, to confirm') as HTMLInputElement).value).toBe('')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New administrator' })).toBeNull())
+    expect(screen.queryByRole('row', { name: /rotem/ })).toBeNull()
   })
 
   // H61: the attempt history, as the server answers it.
@@ -884,21 +968,43 @@ describe('the administration area', () => {
     const combined = await screen.findByRole('row', { name: /noa\.b/ })
     expect(within(combined).getByText('Rejected')).toBeTruthy()
     expect(within(combined).getByText('65.6')).toBeTruthy()
+    // Light Table 3 (2026-11-29): one line per attempt; only another registered user found stays in words on it.
     const found = screen.getByRole('row', { name: /amir_s/ })
     expect(within(found).getByText('Disabled')).toBeTruthy()
     expect(within(found).getByText('another registered user')).toBeTruthy()
-    expect(within(found).getByText('12 templates searched')).toBeTruthy()
-    expect(within(screen.getByRole('row', { name: /dana/ })).getByText('provisional')).toBeTruthy()
+    expect(within(found).queryByText('12 templates searched')).toBeNull()
+    fireEvent.click(within(found).getByRole('button', { name: 'About this attempt' }))
+    const searched = (await screen.findByRole('dialog', { name: 'About this attempt' })).textContent
+    expect(searched).toContain('Searched12 templates')
+    expect(searched).toContain('Led byanother registered user')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'About this attempt' })).toBeNull())
+    const again = screen.getByRole('row', { name: /dana/ })
+    expect(within(again).queryByText('provisional')).toBeNull()
+    fireEvent.click(within(again).getByRole('button', { name: 'About this attempt' }))
+    const details = (await screen.findByRole('dialog', { name: 'About this attempt' })).textContent
+    expect(details).toContain('Threshold21, provisional')
+    expect(details).toMatch(/Capturethe one of \d\d:\d\d, compared again/)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(within(combined).queryByRole('button', { name: 'About this attempt' })).toBeNull()
     expect(screen.getByRole('rowheader', { name: /21 November 2026/ })).toBeTruthy()
-    expect(screen.getByText('3 results')).toBeTruthy()
-    expect(screen.queryByRole('columnheader', { name: 'On its own' })).toBeNull()
+    expect(document.querySelector<HTMLElement>('.history__foot')?.dataset).toMatchObject({ total: '3', shown: '3' })
+    expect(screen.getByText('results')).toBeTruthy()
+    // A combined test opens as its own result: the points, the rail, a line per modality; the policy behind its info.
+    expect(screen.queryByRole('list', { name: 'Comparisons' })).toBeNull()
     fireEvent.click(within(combined).getByRole('button', { name: 'Show its comparisons' }))
-    expect(await screen.findByRole('columnheader', { name: 'On its own' })).toBeTruthy()
-    expect(screen.getByText('×32, its cap')).toBeTruthy()
-    expect(screen.getByText(/acceptance needs more than ×1,000/)).toBeTruthy()
-    expect(screen.getByText(/without the fingerprint’s support/)).toBeTruthy()
+    const parts = await screen.findByRole('list', { name: 'Comparisons' })
+    expect(within(parts).getAllByRole('listitem').map((item) => item.getAttribute('data-modality'))).toEqual(['fingerprint', 'face', 'voice'])
+    expect(within(parts).getByText('8 pairs')).toBeTruthy()
+    expect(within(parts).getByText('not above 57')).toBeTruthy()
+    expect(within(parts).getByText('×32, its cap')).toBeTruthy()
+    expect(screen.getByText('Together ×75')).toBeTruthy()
+    const test = await about('About this test')
+    expect(test).toContain('Policy 1: weights 55, 25 and 20; accepted above 75, a combined ratio above ×1,000.')
+    expect(test).toContain('without the fingerprint’s support')
+    fireEvent.keyDown(window, { key: 'Escape' })
     fireEvent.click(within(combined).getByRole('button', { name: 'Hide its comparisons' }))
-    expect(screen.queryByRole('columnheader', { name: 'On its own' })).toBeNull()
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Comparisons' })).toBeNull())
   })
 
   it('asks the history again with every filter and reads on after its last row', async () => {
@@ -906,9 +1012,13 @@ describe('the administration area', () => {
     server.history = (ask) =>
       ask.after ? { rows: [OTHER_FOUND], total: 2, next: null } : { rows: [AGAIN], total: 2, next: { at: AGAIN.at, id: AGAIN.id } }
     open('/admin/history')
-    expect(await screen.findByText('Showing 1 of 2')).toBeTruthy()
+    // The foot's numbers roll, so their figures are read from the foot itself.
+    const foot = () => document.querySelector<HTMLElement>('.history__foot')?.dataset
+    await waitFor(() => expect(foot()).toMatchObject({ total: '2', shown: '1' }))
+    expect(screen.getByText('Showing', { exact: false })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
-    expect(await screen.findByText('2 results')).toBeTruthy()
+    await waitFor(() => expect(foot()).toMatchObject({ total: '2', shown: '2' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull())
     expect(server.historyAsked.at(-1)).toEqual({ after: { at: AGAIN.at, id: AGAIN.id } })
     fireEvent.click(screen.getByRole('button', { name: 'Type' }))
     fireEvent.click(screen.getByRole('option', { name: 'Combined' }))
@@ -1161,10 +1271,11 @@ describe('a method’s threshold (H63)', () => {
     expect(await screen.findByText('126 decided by an earlier threshold')).toBeTruthy()
     expect(await about('About this report')).toContain(`Match above 100 pairsSet on 27 November 2026: ${origin}`)
     expect(document.querySelector('.filters')?.hasAttribute('inert')).toBe(false)
-    // The audit log names the method, with what changed under it.
+    // The audit log names the method; what changed is behind the row's info control (Light Table 3, 2026-11-29).
     fireEvent.click(screen.getByRole('link', { name: 'Audit log' }))
     expect(await screen.findByText('Threshold changed')).toBeTruthy()
-    expect(screen.getByText(`From 57 to 100 pairs, not provisional. Origin: ${origin}.`)).toBeTruthy()
+    expect(screen.queryByText(`From 57 to 100 pairs, not provisional. Origin: ${origin}.`)).toBeNull()
+    expect(await about('About this change')).toBe(`From 57 to 100 pairs, not provisional. Origin: ${origin}.`)
   })
 
   it('is dragged on the rail, and a cancelled change leaves the report as it was', async () => {
@@ -1618,7 +1729,7 @@ describe('fingerprint verification (H35)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'התחלת האימות' }))
     expect(await screen.findByRole('heading', { name: 'נמצאה התאמה לטביעת האצבע' })).toBeTruthy()
     expect(screen.getByText('הנחה 4')).toBeTruthy()
-    expect(document.documentElement.dir).toBe('rtl')
+    expect(appDirection()).toBe('rtl')
   })
 })
 
@@ -1812,7 +1923,7 @@ describe('fingerprint identification (H41)', () => {
     expect(screen.getAllByText(he ? 'משתמש רשום אחר' : 'Another registered user')).toHaveLength(2)
     expect(screen.getByText(he ? 'האצבע שלך: מורה שמאל' : 'Your left index')).toBeTruthy()
     expect(screen.getByRole('meter')).toHaveProperty('value', 90)
-    expect(document.documentElement.dir).toBe(he ? 'rtl' : 'ltr')
+    expect(appDirection()).toBe(he ? 'rtl' : 'ltr')
     const previous = server.identifications[0]!
     server.identification = [{ type: 'searching', completed: 4, total: 6 }]
     fireEvent.click(screen.getByRole('button', { name: he ? 'זיהוי נוסף' : 'Identify again' }))
@@ -2142,7 +2253,7 @@ describe('the face (H48)', () => {
     await openFace('he')
     expect(await screen.findByText('עוד לא נרשמו.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'רישום הפנים שלי' })).toBeTruthy()
-    expect(document.documentElement.dir).toBe('rtl')
+    expect(appDirection()).toBe('rtl')
   })
 })
 
@@ -2315,7 +2426,7 @@ describe('face identification (H50)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'זיהוי (1:N)' }))
     expect(screen.getByRole('heading', { name: 'זיהוי פנים (1:N)' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'זיהוי חי' })).toBeTruthy()
-    expect(document.documentElement.dir).toBe('rtl')
+    expect(appDirection()).toBe('rtl')
   })
 })
 
@@ -2471,7 +2582,7 @@ describe('the voice (H54)', () => {
     await openVoice('he')
     expect(await screen.findByText('עוד לא נרשם.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'רישום הקול שלי' })).toBeTruthy()
-    expect(document.documentElement.dir).toBe('rtl')
+    expect(appDirection()).toBe('rtl')
   })
 })
 
@@ -2819,7 +2930,7 @@ describe('voice identification (H56)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'זיהוי (1:N)' }))
     expect(screen.getByRole('heading', { name: 'זיהוי קול (1:N)' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'זיהוי חי' })).toBeTruthy()
-    expect(document.documentElement.dir).toBe('rtl')
+    expect(appDirection()).toBe('rtl')
   })
 })
 

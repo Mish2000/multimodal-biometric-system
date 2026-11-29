@@ -1,6 +1,6 @@
 // The fingerprint screen (H15, H33): choose a finger, enrol it from the scanner with live guidance, then see
 // how its template is stored, or verify it with a new capture (H35).
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Check, EnrolmentEvent, Pair, SavedEnrolment, FingerprintAlgorithm, FingerprintMethod } from '../../../shared/bridge'
 import { CaptureCard, useFreshCapture, type LastCapture } from '../fingerprint/capture'
 import { Checks, Journey, Pairs, type Captured } from '../fingerprint/Journey'
@@ -65,7 +65,8 @@ export function Fingerprint() {
       else setMessage({ kind: 'error', text: errorText(answer, t) })
     })
   }, [call, t])
-  useEffect(load, [load])
+  // Asked for as the screen is placed, not after its change of screen ends (frame/route.ts).
+  useLayoutEffect(load, [load])
   // The methods' cards: asked for when the screen opens, and again on a retry or a change of method (H40), which
   // clears the earlier error at once.
   const askMethods = useCallback(() => {
@@ -76,7 +77,7 @@ export function Fingerprint() {
       } else setMethodError(errorText(answer, t))
     })
   }, [call, t])
-  useEffect(askMethods, [askMethods])
+  useLayoutEffect(askMethods, [askMethods])
   const loadMethods = useCallback(() => {
     setMethodError('')
     askMethods()

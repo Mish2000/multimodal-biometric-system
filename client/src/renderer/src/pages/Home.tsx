@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useSession } from '../session'
 
@@ -9,7 +9,8 @@ export function Home() {
   const { account, call, t } = useSession()
   const [modalities, setModalities] = useState<Modalities | null>(null)
 
-  useEffect(() => {
+  // Asked for as the screen is placed, not after its change of screen ends (frame/route.ts).
+  useLayoutEffect(() => {
     void call<{ modalities: Modalities | null }>('me').then((result) => {
       if (result.ok) setModalities(result.data.modalities ?? {})
     })

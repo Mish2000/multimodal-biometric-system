@@ -71,6 +71,12 @@
   --menu-hover: var(--wash);
   --bar-ink: rgb(23 26 74 / 0.78);
   --handle-hover: rgb(255 255 255 / 0.16);
+  /* The thumb that slides on a track of pills (the bar's places, 2026-11-29). */
+  --thumb: var(--surface);
+  --thumb-edge: 0 1px 2px rgb(23 26 74 / 0.08), inset 0 0 0 1px var(--mist);
+  /* A scroll bar's thumb, shown only while its area scrolls, and a list header's shadow once rows pass under it. */
+  --scroll-thumb: rgb(23 26 74 / 0.3);
+  --lift: rgb(23 26 74 / 0.32);
   font-family: var(--font);
   font-size: 16px;
   line-height: 1.5;
@@ -103,6 +109,10 @@
     --menu-hover: rgb(167 174 214 / 0.16);
     --bar-ink: rgb(244 246 250 / 0.72);
     --handle-hover: rgb(17 19 55 / 0.14);
+    --thumb: #2a2e72;
+    --thumb-edge: inset 0 0 0 1px rgb(167 174 214 / 0.22);
+    --scroll-thumb: rgb(244 246 250 / 0.3);
+    --lift: rgb(0 0 0 / 0.55);
   }
 }
 
@@ -114,8 +124,11 @@
 
 * { box-sizing: border-box; }
 
-/* A page that grows taller than the window keeps its width, so nothing shifts when the scroll bar appears. */
-html { scrollbar-gutter: stable; }
+/* A page that grows taller than the window keeps its width, so nothing shifts when the scroll bar appears; what is
+   scrolled into view stops under the bar that stays at the top. */
+html { scrollbar-gutter: stable; scroll-padding-top: var(--bar-height); }
+/* The app's container carries the language's direction and draws no box of its own (session.tsx). */
+.app { display: contents; }
 
 body {
   margin: 0;
@@ -432,7 +445,7 @@ form > button[type='submit'] { margin-top: var(--space-8); }
 .reveal { position: relative; }
 .reveal input { padding-right: 52px; }
 
-:root[dir='rtl'] .reveal input {
+.app[dir='rtl'] .reveal input {
   padding-right: var(--space-16);
   padding-left: 52px;
   text-align: right;
@@ -683,57 +696,173 @@ p.aside { font-size: 15px; }
   min-height: 100vh;
 }
 
-/* The bar: the system's name, where to go, who is signed in and sign-out, on the surface over a mist hairline. */
+/* The bar (Light Table 3, 2026-11-29): the system's name at the start, the places as pills on one track in the
+   middle, whose thumb slides to the screen's own place, and the account's pill with its menu at the end. It lies on
+   the canvas at the top of the page and turns to glass, with its hairline, once the page scrolls under it. */
 .top {
-  display: flex;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-32);
+  gap: var(--space-24);
   min-height: var(--bar-height);
-  padding: 0 var(--page-gutter);
-  border-bottom: 1px solid var(--mist);
-  background: var(--surface);
+  /* The bar's ends stand over the page's own column. */
+  padding: 0 max(var(--page-gutter), calc((100% - var(--page-max)) / 2));
+  background: var(--canvas);
+}
+
+@supports (animation-timeline: scroll()) {
+  .top {
+    animation: bar-glass linear both;
+    animation-timeline: scroll(root block);
+    animation-range: 0 32px;
+  }
+}
+
+@keyframes bar-glass {
+  to {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(16px) saturate(1.3);
+    backdrop-filter: blur(16px) saturate(1.3);
+    box-shadow: inset 0 -1px 0 var(--glass-edge);
+  }
 }
 
 .top .brand {
+  justify-self: start;
   font-size: 15px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
-.top nav {
+.places {
+  grid-column: 2;
   display: flex;
-  gap: var(--space-4);
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--wash);
 }
 
-.top nav a {
-  padding: var(--space-4) var(--space-12);
+.places__item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding-inline: 18px;
   border-radius: var(--radius-pill);
   color: var(--ink-2);
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 600;
   text-decoration: none;
-  transition:
-    background-color var(--duration-fast) ease,
-    color var(--duration-fast) ease;
+  white-space: nowrap;
+  transition: color calc(150ms * var(--slow)) ease, transform calc(160ms * var(--slow)) var(--ease-out);
 }
 
-.top nav a.active {
-  background: var(--wash);
-  color: var(--ink);
-  font-weight: 600;
-}
+.places__item[aria-current='page'] { color: var(--ink); }
+.places__item:active { transform: scale(0.97); transition-duration: calc(150ms * var(--slow)), calc(100ms * var(--slow)); }
+.places__thumb { position: absolute; inset: 0; border-radius: var(--radius-pill); background: var(--thumb); box-shadow: var(--thumb-edge); }
+.places__label { position: relative; }
 
 @media (hover: hover) and (pointer: fine) {
-  .top nav a:hover { color: var(--ink); }
+  .places__item:hover { color: var(--ink); }
 }
 
-.who {
-  margin-inline-start: auto;
-  color: var(--ink-2);
-  font-size: 15px;
+.account { grid-column: 3; justify-self: end; position: relative; }
+
+button.account__pill {
+  gap: var(--space-8);
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  padding-inline: 4px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  box-shadow: inset 0 0 0 1px var(--mist);
+  transition: background-color calc(150ms * var(--slow)) ease, box-shadow calc(150ms * var(--slow)) ease,
+    transform calc(160ms * var(--slow)) var(--ease-out);
 }
 
-.top button.link {
-  font-size: 15px;
+button.account__pill[data-open] { background: var(--wash); box-shadow: inset 0 0 0 1px var(--edge); }
+
+.account__initial {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
 }
+
+.account__initial--large { width: 40px; height: 40px; font-size: 17px; }
+.account__name { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account__chevron { display: inline-flex; color: var(--ink-2); }
+.account__chevron .icon { width: 16px; height: 16px; }
+
+@media (hover: hover) and (pointer: fine) {
+  button.account__pill:hover:not(:disabled) { background: var(--wash); }
+}
+
+.account__menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline-end: 0;
+  z-index: 40;
+  min-width: 240px;
+  padding: 6px;
+  border-radius: 16px;
+  transform-origin: top right;
+}
+
+.app[dir='rtl'] .account__menu { transform-origin: top left; }
+
+.account__who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  margin-bottom: 4px;
+  padding: 10px 10px 12px;
+  box-shadow: inset 0 -1px 0 var(--glass-edge);
+}
+
+.account__lines { display: grid; min-width: 0; }
+.account__menu-name { overflow: hidden; font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.account__role { color: var(--ink-2); font-size: 13px; }
+
+button.account__item {
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+button.account__item:active:not(:disabled) { transform: none; }
+button.account__item:focus-visible { outline: none; background: var(--menu-hover); box-shadow: inset 0 0 0 2px var(--ink); }
+
+@media (hover: hover) and (pointer: fine) {
+  button.account__item:hover:not(:disabled) { background: var(--menu-hover); }
+}
+
+/* An icon that points along the line turns with it in Hebrew. */
+.app[dir='rtl'] .icon--flip { transform: scaleX(-1); }
+
+/* Everything under the gate that signing in and out passes through (App.tsx): one box, whose children's margins stay
+   inside it. */
+.gate { display: flow-root; }
 
 .page {
   width: 100%;
@@ -1608,7 +1737,7 @@ table.row th {
   transform-origin: left;
 }
 
-:root[dir='rtl'] .score-groove i { transform-origin: right; }
+.app[dir='rtl'] .score-groove i { transform-origin: right; }
 
 .score-rail b {
   position: absolute;
@@ -2177,7 +2306,7 @@ progress::-webkit-progress-value { background: var(--ink); }
   background: var(--mark);
 }
 
-:root[dir='rtl'] .match-groove i { transform-origin: right; }
+.app[dir='rtl'] .match-groove i { transform-origin: right; }
 
 .match-track b {
   position: absolute;
@@ -2206,7 +2335,7 @@ progress::-webkit-progress-value { background: var(--ink); }
   translate: -50% 0;
 }
 
-:root[dir='rtl'] .match-ends span + span { translate: 50% 0; }
+.app[dir='rtl'] .match-ends span + span { translate: 50% 0; }
 
 .match-pair {
   min-height: 1.5em;
@@ -2368,6 +2497,7 @@ progress::-webkit-progress-value { background: var(--ink); }
    each section keeps the page still, and a list scrolls inside its panel under a header that stays. */
 .shell:has(> .page--fill) { height: 100vh; }
 .page.page--fill { display: flex; flex-direction: column; flex: 1; min-height: 0; padding-top: 0; padding-bottom: var(--space-24); }
+.page--fill > .route { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .admin { display: grid; grid-template-rows: auto minmax(0, 1fr); flex: 1; min-height: 0; }
 .admin-section { min-height: 0; overflow: auto; padding-top: var(--space-32); }
 
@@ -2406,92 +2536,64 @@ progress::-webkit-progress-value { background: var(--ink); }
 .filter-search--set { border-color: var(--ink); background: var(--wash); }
 .filter-search--set input { font-weight: 600; }
 
-
-.history__list { flex: 1 1 auto; min-height: 0; overflow: auto; transition: opacity var(--duration-fast) ease; }
+.history__list { flex: 1 1 auto; min-height: 0; overflow: auto; transition: opacity calc(150ms * var(--slow)) ease; }
 /* Rows that answer the filters before the change fade a little, only when the answer is slow to come. */
-.history__list[aria-busy='true'] { opacity: 0.55; transition-delay: 200ms; }
+.history__list[aria-busy='true'] { opacity: 0.55; transition-delay: calc(200ms * var(--slow)); }
 .history__list--empty { display: grid; place-items: center; }
-.history__empty { display: grid; justify-items: center; gap: var(--space-8); padding: var(--space-48) var(--space-24); text-align: center; }
-.history__empty h2 { margin: 0; font-size: 18px; font-weight: 600; }
-.history__empty p { margin: 0; color: var(--ink-2); font-size: 15px; }
-.history__empty button { margin-top: var(--space-8); }
+.history__empty { display: grid; justify-items: center; gap: var(--space-16); padding: var(--space-48) var(--space-24); text-align: center; }
+.history__empty-title { margin: 0; color: var(--ink-2); font-size: 20px; font-weight: 300; }
 .history__table { table-layout: fixed; font-size: 14px; }
-.history__table th, .history__table td { padding: 9px 10px; vertical-align: top; }
-/* A sticky header keeps its hairline as a shadow: a collapsed border would scroll away with the rows. */
-.history__table thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  border-bottom: 0;
-  background: var(--surface);
-  box-shadow: inset 0 -1px 0 var(--mist);
-  white-space: normal;
-  vertical-align: bottom;
-}
 .history__table col.col-when { width: 6%; }
 .history__table col.col-user { width: 11%; }
-.history__table col.col-test { width: 14%; }
-.history__table col.col-method { width: 12%; }
+.history__table col.col-test { width: 15%; }
+.history__table col.col-method { width: 14%; }
 .history__table col.col-score { width: 7%; }
 .history__table col.col-threshold { width: 8%; }
-.history__table col.col-result { width: 17%; }
+.history__table col.col-result { width: 14%; }
 .history__table col.col-source { width: 12%; }
 .history__table col.col-time { width: 8%; }
 .history__table col.col-open { width: 5%; }
-.history__table tr.day th { padding-block: 7px; background: var(--canvas); color: var(--ink-2); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .history__when { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .history__table .mode { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .history__score b { font-weight: 600; }
-.history__table .tag { vertical-align: top; }
-.history .sub { display: block; margin-top: 3px; color: var(--ink-2); font-size: 13px; line-height: 1.35; }
 .history__user .tag { margin-inline-start: 2px; }
-.leader { display: flex; align-items: flex-start; gap: 4px; }
+.history__table td.number .tag { margin-inline-end: 2px; }
+.leader { display: flex; align-items: flex-start; gap: 4px; margin-top: 4px; font-size: 13px; line-height: 1.35; }
 .leader .icon { flex: none; width: 15px; height: 15px; margin-top: 1px; }
 .history .leader--alert { color: var(--alert); font-weight: 600; }
 .history__open { text-align: end; }
-.disclose {
+.history__open .info { vertical-align: middle; }
+.history__open button.icon-btn { width: 30px; height: 30px; min-height: 30px; margin-block: -4px; }
+/* A combined test opens from a round icon button, as a row's details do. */
+button.disclose {
   width: 30px;
+  height: 30px;
   min-height: 30px;
   margin-block: -5px;
   padding: 0;
+  border: 0;
   border-radius: 50%;
-  background: var(--surface);
+  background: transparent;
+  color: var(--ink-2);
+  transition: background-color calc(150ms * var(--slow)) ease, color calc(150ms * var(--slow)) ease,
+    transform calc(160ms * var(--slow)) var(--ease-out);
 }
-.disclose .icon { width: 16px; height: 16px; transition: transform var(--duration-fast) var(--ease-out); }
-.disclose[aria-expanded='true'] { border-color: var(--ink); }
+.disclose .icon { width: 18px; height: 18px; transition: transform calc(180ms * var(--slow)) var(--ease-out); }
+button.disclose[aria-expanded='true'] { background: var(--surface); color: var(--ink); }
 .disclose[aria-expanded='true'] .icon { transform: rotate(180deg); }
+button.disclose:active:not(:disabled) { transform: scale(0.94); }
+@media (hover: hover) and (pointer: fine) {
+  button.disclose:hover:not(:disabled) { background: var(--wash); color: var(--ink); }
+}
 .attempt--open,
 .parts-row,
 .history__table tbody tr.attempt--open:hover,
 .history__table tbody tr.parts-row:hover { background: var(--wash); }
 .attempt--open td { border-bottom-color: transparent; }
-.parts-row > td { padding: 0 10px 14px; }
-.parts {
-  display: grid;
-  gap: var(--space-12);
-  padding: var(--space-16) var(--space-24);
-  border: 1px solid var(--mist);
-  border-radius: var(--radius-12);
-  background: var(--surface);
-}
-.parts__total { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.45; }
-.parts__total b { color: var(--ink); font-weight: 600; }
-.parts .stack-rail__groove { height: 8px; }
-.parts .stack-rail__tick { top: -4px; height: 16px; }
-.parts.not-accepted .stack-rail__piece { background: var(--ink); }
-.parts__table { table-layout: fixed; font-size: 14px; }
-.parts__table th, .parts__table td { padding: 6px 10px; }
-.parts__table th { white-space: normal; vertical-align: bottom; }
-.parts__table tbody tr:hover { background: none; }
-.parts__name { display: inline-flex; align-items: center; gap: var(--space-8); font-weight: 600; }
-.parts__name i { flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--mark); }
-.parts__table tr[data-modality='face'] .parts__name i { opacity: 0.72; }
-.parts__table tr[data-modality='voice'] .parts__name i { opacity: 0.5; }
-.parts.not-accepted .parts__name i { background: var(--ink); }
-.parts__table b { font-weight: 600; }
-.parts__of { color: var(--ink-2); font-size: 13px; }
-.parts__policy { margin: 0; color: var(--ink-2); font-size: 13px; }
-.history__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-16); color: var(--ink-2); font-size: 14px; }
+.admin-table tr.parts-row > td { padding: 0; }
+.parts-open { overflow: hidden; }
+.history__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-16); min-height: var(--control-small); color: var(--ink-2); font-size: 14px; }
+.history__count { white-space: nowrap; }
 
 /* The narrowest window keeps the filters on one line while two of them are set, and the list as tall as it can. */
 @media (max-width: 1100px) {
@@ -2507,9 +2609,6 @@ progress::-webkit-progress-value { background: var(--ink); }
   .admin-head { gap: var(--space-4); }
   .admin-head h1 { font-size: 28px; }
   .admin-head .lead { font-size: 15px; }
-  .history__table th, .history__table td { padding-block: 7px; }
-  .parts { gap: var(--space-8); padding-block: var(--space-12); }
-  .parts__table th, .parts__table td { padding-block: 4px; }
 }
 
 /* H62 and H63 in Light Table 3 (H22, approved on 2026-11-28): calm and motion. Glass only for what floats (menus,
@@ -2610,8 +2709,8 @@ button.icon-btn:active:not(:disabled) { transform: scale(0.94); transition-durat
 }
 .popover--start { inset-inline-start: -6px; }
 .popover--end { inset-inline-end: -6px; transform-origin: top right; }
-:root[dir='rtl'] .popover--start { transform-origin: top right; }
-:root[dir='rtl'] .popover--end { transform-origin: top left; }
+.app[dir='rtl'] .popover--start { transform-origin: top right; }
+.app[dir='rtl'] .popover--end { transform-origin: top left; }
 .popover__rows { display: grid; gap: 10px; margin: 0; }
 .popover__rows div { display: grid; gap: 2px; }
 .popover__rows dt { font-weight: 600; }
@@ -2712,37 +2811,15 @@ button.chip:active:not(:disabled) { transform: scale(0.97); transition-duration:
 .admin-head__title h1 { margin: 0; }
 .admin-head .lead { max-width: 56rem; margin: 0; }
 
-/* A change of section is one view transition: the old section leaves toward its own side (12 px, 120 ms), the new one
-   arrives from its side (16 px, 220 ms from 40 ms); in Hebrew every direction mirrors. The rest of the page stays. */
+/* A change of section is one view transition, as a change of screen is (the shared rules at the end of this file); in
+   Hebrew every direction mirrors. The rest of the page stays. */
 :root { --dir: 1; }
-:root[dir='rtl'] { --dir: -1; }
+/* The page's root stays left to right (session.tsx: Electron 45.2.1 draws no view transition under a right-to-left root),
+   so the motion takes its direction from the root's language: the view transitions' layers inherit from the root. */
+:root:lang(he) { --dir: -1; }
 ::view-transition { pointer-events: none; }
 ::view-transition-old(root) { display: none; }
 ::view-transition-new(root) { animation: none; }
-::view-transition-group(.vt-tab-in),
-::view-transition-group(.vt-tab-out) { animation-duration: 0s; }
-::view-transition-old(.vt-tab-out),
-::view-transition-new(.vt-tab-in) { animation: none; }
-@keyframes vt-fade { from { opacity: 0; } }
-@keyframes vt-shift { from { translate: calc(var(--shift) * var(--dir)) 0; } }
-:root[data-tabs='forward']::view-transition-old(.vt-tab-out) {
-  --shift: -12px;
-  animation: calc(120ms * var(--slow)) var(--ease-out) both reverse vt-fade, calc(120ms * var(--slow)) var(--ease-out) both reverse vt-shift;
-}
-:root[data-tabs='back']::view-transition-old(.vt-tab-out) {
-  --shift: 12px;
-  animation: calc(120ms * var(--slow)) var(--ease-out) both reverse vt-fade, calc(120ms * var(--slow)) var(--ease-out) both reverse vt-shift;
-}
-:root[data-tabs='forward']::view-transition-new(.vt-tab-in) {
-  --shift: 16px;
-  animation: calc(220ms * var(--slow)) var(--ease-out) calc(40ms * var(--slow)) both vt-fade,
-    calc(220ms * var(--slow)) var(--ease-out) calc(40ms * var(--slow)) both vt-shift;
-}
-:root[data-tabs='back']::view-transition-new(.vt-tab-in) {
-  --shift: -16px;
-  animation: calc(220ms * var(--slow)) var(--ease-out) calc(40ms * var(--slow)) both vt-fade,
-    calc(220ms * var(--slow)) var(--ease-out) calc(40ms * var(--slow)) both vt-shift;
-}
 
 /* The filters: pills that open their own menu of glass, out of the pill; the highlight follows the pointer and the
    keys; a set filter shows its value and can be removed on its own. */
@@ -2792,7 +2869,7 @@ button.filter__remove { width: 24px; height: 24px; min-height: 24px; margin-inli
   outline: none;
   transform-origin: top left;
 }
-:root[dir='rtl'] .filter__menu { transform-origin: top right; }
+.app[dir='rtl'] .filter__menu { transform-origin: top right; }
 .filter__menu li {
   position: relative;
   display: flex;
@@ -3069,8 +3146,6 @@ input.tedit__other { height: 36px; min-height: 36px; padding: 0 12px; border-rad
 .report-foot { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 4px; margin-inline-start: auto; }
 .report-foot__earlier { margin: 0; color: var(--ink-2); font-size: 13px; }
 
-/* H63: a threshold's change in the audit log names the method, with what changed under it. */
-.audit__detail { display: block; max-width: 40rem; margin-top: 3px; color: var(--ink-2); font-size: 13px; line-height: 1.4; }
 
 @media (max-width: 1100px) {
   .reports-top { position: static; }
@@ -3101,6 +3176,307 @@ input.tedit__other { height: 36px; min-height: 36px; padding: 0 12px; border-rad
   button.chip:active:not(:disabled),
   button.handle__edit:active:not(:disabled),
   button.report-list__item:active:not(:disabled) { transform: none; }
-  :root[data-tabs]::view-transition-old(.vt-tab-out) { animation: calc(160ms * var(--slow)) ease both reverse vt-fade; }
-  :root[data-tabs]::view-transition-new(.vt-tab-in) { animation: calc(160ms * var(--slow)) ease both vt-fade; }
+}
+
+/* The frame and the rest of the administration area in Light Table 3 (H22, 2026-11-29): the lists of the accounts, the
+   attempt history and the audit log lie on the page without a frame, a hairline between rows and a header that stays
+   while the list scrolls under it; the popovers that change something float in the window (useFloating), so a panel
+   that scrolls never clips them; an opened combined test reads as the test's own result; and a change of screen is
+   one view transition, with what a report hands to the history flying to its place there. */
+.admin-listed { display: flex; flex-direction: column; gap: var(--space-16); overflow: hidden; }
+.admin-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-16) var(--space-24); }
+.admin-top .admin-head { margin-bottom: 0; }
+.admin-list { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.waiting { margin: var(--space-24) 0 0; color: var(--ink-2); animation: fade-late calc(160ms * var(--slow)) ease calc(200ms * var(--slow)) both; }
+.history__list .waiting { margin: 0; }
+
+table.admin-table { width: 100%; border-collapse: separate; border-spacing: 0; color: var(--ink); font-size: 15px; line-height: 1.4; }
+.admin-table th,
+.admin-table td { padding: 12px; border-bottom: 1px solid var(--mist); vertical-align: middle; }
+.admin-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-bottom: 0;
+  background: var(--canvas);
+  box-shadow: inset 0 -1px 0 var(--mist);
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: normal;
+  vertical-align: bottom;
+}
+.admin-table tbody tr { transition: background-color calc(150ms * var(--slow)) ease; }
+.admin-table tbody tr:last-child td { border-bottom: 1px solid var(--mist); }
+.admin-table tr.day th {
+  padding: 18px 12px 6px;
+  border-bottom: 1px solid var(--mist);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.admin-table tbody:first-of-type tr.day th { padding-top: 12px; }
+.admin-table__quiet { color: var(--ink-2); }
+.admin-table__time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (hover: hover) and (pointer: fine) {
+  .admin-table tbody tr:hover { background: transparent; }
+  .admin-table tbody tr:not(.day, .parts-row, .attempt--open):hover { background: color-mix(in srgb, var(--wash) 72%, transparent); }
+}
+.history__table th,
+.history__table td { padding: 10px; }
+
+/* The accounts: the name with its email under it, the role, the status as its own control, the day it was made. */
+.accounts__table th:nth-child(2), .accounts__table td:nth-child(2) { width: 18%; }
+.accounts__table th:nth-child(3), .accounts__table td:nth-child(3) { width: 18%; }
+.accounts__table th:nth-child(4), .accounts__table td:nth-child(4) { width: 18%; }
+.account-cell { display: grid; gap: 2px; min-width: 0; }
+.account-cell__name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); font-weight: 600; }
+.account-cell__email { overflow: hidden; color: var(--ink-2); font-size: 13px; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+.account-cell__role { color: var(--ink-2); }
+.account-row td { transition: color calc(150ms * var(--slow)) ease; }
+.account-row[data-status='disabled'] .account-cell__name,
+.account-row[data-status='disabled'] .account-cell__role { color: var(--ink-2); }
+.account-row.is-fresh { animation: fresh-row calc(1200ms * var(--slow)) ease both; }
+@keyframes fresh-row { from { background: var(--wash); } }
+.counts { white-space: normal; }
+.status-text { color: var(--ink-2); font-size: 14px; }
+.status { position: relative; display: inline-flex; }
+button.status__pill {
+  gap: 2px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  padding-inline: 12px 8px;
+  border: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  box-shadow: inset 0 0 0 1px var(--mist);
+  transition: box-shadow calc(150ms * var(--slow)) ease, background-color calc(150ms * var(--slow)) ease,
+    color calc(150ms * var(--slow)) ease, transform calc(160ms * var(--slow)) var(--ease-out);
+}
+button.status__pill[data-status='disabled'] { background: transparent; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--edge); }
+button.status__pill[aria-expanded='true'] { box-shadow: inset 0 0 0 1px var(--ink); }
+.status__chevron { display: inline-flex; color: var(--ink-2); }
+.status__chevron .icon { width: 16px; height: 16px; }
+@media (hover: hover) and (pointer: fine) {
+  button.status__pill:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--edge); }
+}
+
+/* A popover that changes something: glass in the window, beside the control that opened it. */
+.pop {
+  z-index: 60;
+  display: grid;
+  gap: var(--space-12);
+  width: min(340px, calc(100vw - 32px));
+  padding: 14px 16px 16px;
+  border-radius: 18px;
+  color: var(--ink);
+  text-align: start;
+}
+.pop.glass { background: var(--glass-strong); }
+.pop--floating, .popover--floating { position: fixed; top: 0; left: 0; }
+.pop--wide { width: min(380px, calc(100vw - 32px)); }
+.pop__step { display: grid; gap: var(--space-12); }
+.pop__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); margin-inline-end: -8px; }
+.pop__title { display: flex; align-items: center; gap: var(--space-8); margin: 0; font-size: 18px; font-weight: 300; line-height: 1.3; }
+.pop__title--done { font-weight: 400; }
+.pop__mark { display: inline-grid; flex: none; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--mark); color: var(--surface); }
+.pop__mark .icon { width: 16px; height: 16px; }
+.pop__text { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.45; }
+.pop .field { gap: 6px; margin: 0; }
+.pop .field label { font-size: 14px; }
+.pop input:not([type='radio'], [type='checkbox']) { min-height: 40px; }
+.pop .inline-problem { display: flex; align-items: flex-start; margin: 0; font-size: 14px; }
+.pop .inline-problem .icon { margin-top: 1px; }
+.pop__actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 2px; }
+.new-admin { position: relative; flex: none; }
+.new-admin__open .icon { width: 18px; height: 18px; }
+.otp { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--radius-12); background: var(--glass-field); }
+.otp__label { color: var(--ink-2); font-size: 13px; font-weight: 600; }
+.otp__value { padding: 0; background: none; font-size: 22px; letter-spacing: 0.04em; }
+
+/* The audit log: what changed, in words, behind the row's info control. */
+.audit__table col.col-when { width: 12%; }
+.audit__table col.col-who { width: 22%; }
+.audit__table col.col-action { width: 28%; }
+.audit__target { display: inline-flex; align-items: center; gap: 2px; }
+.audit__target button.icon-btn { width: 30px; height: 30px; min-height: 30px; margin-block: -4px; }
+
+/* An opened combined test, as the test's own result: the points, the rail of 100, and each modality's part. */
+.parts {
+  display: grid;
+  gap: var(--space-16);
+  margin: 0 10px 14px;
+  padding: 18px 24px 20px;
+  border-radius: var(--radius-12);
+  background: var(--surface);
+}
+.parts__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8) var(--space-16); }
+.parts__head .info { align-self: center; margin-inline-start: auto; }
+.parts__figure { display: flex; align-items: baseline; gap: 8px; margin: 0; }
+.parts__score { color: var(--mark-text); font-size: 40px; font-weight: 300; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.parts.not-accepted .parts__score { color: var(--ink); }
+.parts__unit { color: var(--ink-2); font-size: 15px; }
+.parts__together { margin: 0; color: var(--ink-2); font-size: 15px; }
+.parts .stack-rail__groove { height: 12px; }
+.parts .stack-rail__tick { top: -4px; height: 20px; }
+.parts .stack-rail__piece { transform-origin: left center; }
+.app[dir='rtl'] .parts .stack-rail__piece { transform-origin: right center; }
+.parts.not-accepted .stack-rail__piece { background: var(--ink); }
+.parts__list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.parts__item {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1.1fr) minmax(7rem, 1fr) minmax(12rem, 1.6fr) minmax(6rem, 0.8fr) minmax(6rem, 0.8fr);
+  align-items: baseline;
+  gap: var(--space-16);
+  padding: 9px 0;
+  border-top: 1px solid var(--mist);
+  font-size: 14px;
+}
+.parts__name { display: inline-flex; align-items: center; gap: var(--space-8); font-weight: 600; }
+.parts__name i { flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--mark); }
+.parts__item[data-modality='face'] .parts__name i { opacity: 0.72; }
+.parts__item[data-modality='voice'] .parts__name i { opacity: 0.5; }
+.parts.not-accepted .parts__name i { background: var(--ink); }
+.parts__method { color: var(--ink-2); }
+.parts__value { font-variant-numeric: tabular-nums; }
+.parts__against { color: var(--ink-2); }
+.parts__against::before { content: ', '; }
+.parts__evidence { color: var(--ink-2); font-variant-numeric: tabular-nums; text-align: end; }
+.parts__points { font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
+.parts__points b { font-weight: 600; }
+.parts__of { color: var(--ink-2); font-size: 13px; }
+.parts__refused { margin-top: 10px; }
+@media (max-height: 720px) {
+  .parts { gap: var(--space-12); padding-block: 14px 16px; }
+  .parts__score { font-size: 32px; }
+  .parts__item { padding-block: 6px; }
+}
+
+/* Changes of screen and of section (Light Table 3, corrected 2026-11-29 after his review): the bar stays where it is,
+   above everything that moves; the old view leaves at once and the new one arrives from its side through a blur that
+   clears. Exits have keyframes of their own and ease out: an entry played in reverse would also turn its ease-out into
+   an ease-in, so the old view would stand still and then vanish, which read as a cut. Forward is deeper or later in
+   the order (frame/route.ts for screens, admin/tabs.ts for sections), back returns, two screens at one depth only
+   cross-fade, and in Hebrew every direction mirrors. Measured frame by frame in the client's own Electron. */
+@keyframes vt-leave { to { opacity: 0; translate: calc(var(--shift, 0px) * var(--dir)) 0; filter: blur(3px); } }
+@keyframes vt-arrive { from { opacity: 0; translate: calc(var(--shift, 0px) * var(--dir)) 0; filter: blur(6px); } }
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-fade-in { from { opacity: 0; } }
+::view-transition-group(app-bar) { z-index: 10; animation: none; }
+::view-transition-old(app-bar) { display: none; }
+::view-transition-new(app-bar) { animation: none; }
+::view-transition-group(.vt-route-in),
+::view-transition-group(.vt-route-out),
+::view-transition-group(.vt-tab-in),
+::view-transition-group(.vt-tab-out) { animation-duration: 0s; }
+::view-transition-old(.vt-route-out),
+::view-transition-new(.vt-route-in),
+::view-transition-old(.vt-tab-out),
+::view-transition-new(.vt-tab-in) { animation: none; }
+:root[data-route]::view-transition-old(.vt-route-out),
+:root[data-tabs]::view-transition-old(.vt-tab-out) { animation: calc(160ms * var(--slow)) var(--ease-out) both vt-leave; }
+:root[data-route]::view-transition-new(.vt-route-in),
+:root[data-tabs]::view-transition-new(.vt-tab-in) { animation: calc(300ms * var(--slow)) var(--ease-out) calc(50ms * var(--slow)) both vt-arrive; }
+:root[data-route='forward']::view-transition-old(.vt-route-out),
+:root[data-tabs='forward']::view-transition-old(.vt-tab-out) { --shift: -16px; }
+:root[data-route='back']::view-transition-old(.vt-route-out),
+:root[data-tabs='back']::view-transition-old(.vt-tab-out) { --shift: 16px; }
+:root[data-route='forward']::view-transition-new(.vt-route-in),
+:root[data-tabs='forward']::view-transition-new(.vt-tab-in) { --shift: 28px; }
+:root[data-route='back']::view-transition-new(.vt-route-in),
+:root[data-tabs='back']::view-transition-new(.vt-tab-in) { --shift: -28px; }
+
+/* Signing in and out (App.tsx's gate): the screen before steps back and dissolves, then the frame arrives, its bar
+   coming down from the top and the page rising through a blur; signing out the frame steps back, the bar lifts away and
+   the sign-in arrives. */
+@keyframes vt-gate-leave { to { opacity: 0; scale: 0.97; filter: blur(4px); } }
+@keyframes vt-gate-arrive { from { opacity: 0; translate: 0 20px; filter: blur(8px); } }
+@keyframes vt-bar-arrive { from { opacity: 0; translate: 0 -14px; } }
+@keyframes vt-bar-leave { to { opacity: 0; translate: 0 -10px; } }
+::view-transition-group(.vt-gate-in),
+::view-transition-group(.vt-gate-out) { animation-duration: 0s; }
+::view-transition-old(.vt-gate-out) { animation: calc(200ms * var(--slow)) var(--ease-out) both vt-gate-leave; }
+::view-transition-new(.vt-gate-in) { animation: calc(420ms * var(--slow)) var(--ease-out) calc(80ms * var(--slow)) both vt-gate-arrive; }
+::view-transition-new(app-bar):only-child { animation: calc(360ms * var(--slow)) var(--ease-out) calc(60ms * var(--slow)) both vt-bar-arrive; }
+::view-transition-old(app-bar):only-child { display: block; animation: calc(180ms * var(--slow)) var(--ease-out) both vt-bar-leave; }
+
+/* What a report hands to the history (Carry): its method, its modality and each filter it set fly to their pills, as
+   the old words fade early and the new ones late. */
+::view-transition-group(.vt-carry) {
+  z-index: 5;
+  animation-duration: calc(400ms * var(--slow));
+  animation-timing-function: var(--ease-in-out);
+}
+::view-transition-old(.vt-carry) { animation: calc(180ms * var(--slow)) var(--ease-out) both vt-fade-out; }
+::view-transition-new(.vt-carry) { animation: calc(260ms * var(--slow)) var(--ease-out) calc(140ms * var(--slow)) both vt-fade-in; }
+
+/* Scrolling (Light Table 3, 2026-11-29, his rule): a screen scrolls only where it cannot fit. Where it must, the bar is
+   thin and quiet, its thumb shown only while the area scrolls or under the pointer (frame/scrolling.ts marks a scrolling
+   area for a moment); the edge where more content waits fades, and a list's rows rise a little as they come into view;
+   a list's header lifts off its rows once they scroll under it. One effect for every area that scrolls. */
+@property --edge-end { syntax: '<length>'; inherits: false; initial-value: 0px; }
+* { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+/* The thumb comes in quickly and goes slowly (Electron's Chromium eases scrollbar-color). */
+html, .admin-list, .table-wrap { transition: scrollbar-color calc(360ms * var(--slow)) ease; }
+.history__list { transition: opacity calc(150ms * var(--slow)) ease, scrollbar-color calc(360ms * var(--slow)) ease; }
+html[data-scrolling],
+[data-scrolling]:not(html),
+.admin-list:hover,
+.table-wrap:hover { scrollbar-color: var(--scroll-thumb) transparent; }
+html[data-scrolling], .admin-list[data-scrolling], .admin-list:hover, .table-wrap[data-scrolling], .table-wrap:hover {
+  transition-duration: calc(120ms * var(--slow));
+}
+.history__list[data-scrolling], .history__list:hover { transition-duration: calc(150ms * var(--slow)), calc(120ms * var(--slow)); }
+.admin-list {
+  scroll-timeline: --list block;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--edge-end)), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--edge-end)), transparent);
+}
+@keyframes list-edge { from, 94% { --edge-end: 44px; } to { --edge-end: 0px; } }
+@keyframes list-head-lift { to { box-shadow: inset 0 -1px 0 var(--mist), 0 12px 16px -14px var(--lift); } }
+@keyframes row-rise { from { translate: 0 14px; } }
+@keyframes page-edge { from, 96% { opacity: 1; } to { opacity: 0; } }
+.page-edge {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 15;
+  height: 48px;
+  background: linear-gradient(to bottom, transparent, var(--canvas));
+  opacity: 0;
+  pointer-events: none;
+  view-transition-name: page-edge;
+}
+::view-transition-group(page-edge) { z-index: 9; }
+@supports (animation-timeline: scroll()) {
+  .admin-list { animation: list-edge linear both; animation-timeline: --list; }
+  .admin-table thead th { animation: list-head-lift linear both; animation-timeline: --list; animation-range: 0 24px; }
+  .page-edge { animation: page-edge linear both; animation-timeline: scroll(root block); }
+  @media (prefers-reduced-motion: no-preference) {
+    .admin-list tbody tr { animation: row-rise linear both; animation-timeline: view(block); animation-range: entry 0% entry 100%; }
+  }
+}
+
+/* Reduced motion keeps fades and colour changes: the screens, the sections, the sign-in and what a report hands over
+   cross-fade in place. */
+@media (prefers-reduced-motion: reduce) {
+  .places__item:active,
+  button.account__pill:active:not(:disabled),
+  button.status__pill:active:not(:disabled) { transform: none; }
+  :root[data-route]::view-transition-old(.vt-route-out),
+  :root[data-tabs]::view-transition-old(.vt-tab-out),
+  ::view-transition-old(.vt-gate-out),
+  ::view-transition-old(app-bar):only-child { animation: calc(160ms * var(--slow)) ease both vt-fade-out; }
+  :root[data-route]::view-transition-new(.vt-route-in),
+  :root[data-tabs]::view-transition-new(.vt-tab-in),
+  ::view-transition-new(.vt-gate-in),
+  ::view-transition-new(app-bar):only-child { animation: calc(160ms * var(--slow)) ease both vt-fade-in; }
+  ::view-transition-group(.vt-carry) { animation-duration: 0s; }
+  ::view-transition-old(.vt-carry) { animation: calc(160ms * var(--slow)) ease both vt-fade-out; }
+  ::view-transition-new(.vt-carry) { animation: calc(160ms * var(--slow)) ease both vt-fade-in; }
+  .account-row.is-fresh { animation-duration: calc(600ms * var(--slow)); }
 }

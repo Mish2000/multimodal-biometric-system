@@ -1,6 +1,7 @@
 // Who is signed in, as the page knows it, and the language of the screens (H31). The session itself (its
 // token) is kept by the main process.
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router'
 import type { Account, ApiResult, Language, RouteName } from '../../shared/bridge'
 import { TEXTS, type Texts } from './texts'
 
@@ -23,6 +24,7 @@ interface SessionValue {
 const SessionContext = createContext<SessionValue | null>(null)
 
 export function SessionProvider({ children }: { children: ReactNode }) {
+  const navigate = useNavigate()
   const [account, setAccount] = useState<Account | null>(null)
   const [ready, setReady] = useState(false)
   const [notice, setNotice] = useState<'' | 'ended'>('')
@@ -66,13 +68,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (ready) window.mbs.setTheme(theme)
   }, [ready, theme])
 
-  // The account's language once signed in, the switch's before (H31): direction and title follow it, before the
-  // browser paints, so the words of a new language never show for a frame in the other direction.
+  // The account's language once signed in, the switch's before (H31): the page's language and title follow it before
+  // the browser paints. Its direction is the app's own container's (below), drawn with the words, so a new language
+  // never shows for a frame in the other direction. The page's root stays left to right: in Electron 45.2.1 a view
+  // transition under a right-to-left root is never drawn, and every change of screen showed an empty window until it
+  // ended (measured on 2026-11-29); the root's language still gives the motion its direction (styles.css, --dir).
   const language = account?.language ?? screenLanguage
   const t = TEXTS[language]
   useLayoutEffect(() => {
     document.documentElement.lang = language
-    document.documentElement.dir = language === 'he' ? 'rtl' : 'ltr'
     document.title = TEXTS[language].appName
   }, [language])
 
@@ -84,9 +88,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       language,
       t,
       call,
+      // Light Table 3 (H22, 2026-11-29): signing in and out changes the account and the screen in one transition, so
+      // App's gate leaves the screen before and brings the next as one view transition, with no empty screen between.
       signedIn: (next) => {
-        setNotice('')
-        enter(next)
+        startTransition(() => {
+          setNotice('')
+          enter(next)
+          navigate(landing(next), { replace: true })
+        })
       },
       update: (next) => {
         setScreenLanguage(next.language)
@@ -94,8 +103,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       signOut: async () => {
         await window.mbs.call('logout')
-        setNotice('')
-        setAccount(null)
+        startTransition(() => {
+          setNotice('')
+          setAccount(null)
+          navigate('/sign-in', { replace: true })
+        })
       },
       chooseLanguage: (next, chosen = true) => {
         if (chosen) picked.current = true
@@ -103,9 +115,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       chosenLanguage: () => (picked.current ? screenLanguage : undefined),
     }),
-    [account, ready, notice, language, t, call, enter, screenLanguage],
+    [account, ready, notice, language, t, call, enter, screenLanguage, navigate],
   )
-  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
+  return (
+    <SessionContext.Provider value={value}>
+      <div className="app" dir={language === 'he' ? 'rtl' : 'ltr'}>{children}</div>
+    </SessionContext.Provider>
+  )
 }
 
 export function useSession(): SessionValue {

@@ -2491,3 +2491,118 @@ of H63 (the entry above).
 The manual check in the client passed on 2026-11-29, with its look and motion seen live on 2026-11-28 (the
 reports, the threshold's handle and editor, the tabs, the filters, both themes and Hebrew). The rest of the client is
 still in the earlier look until its own steps.
+
+## 2026-11-29: the frame and the administration area in Light Table 3
+
+Under H22, the next step of Light Table 3 (the entry of 2026-11-28): the frame of every screen after sign-in, and the
+inner content of the administration area's accounts, attempt history and audit log. Approved on 2026-11-29 as
+described, with the sign-out in the account's menu rather than in a pill of its own. Every behaviour, rule and answer
+of the server stays; only the look, the words and the motion change. The user flows (sign-in and registration, home,
+the fingerprint, the face, the voice, the combined test and the settings) keep their content until their own steps;
+around them they gain the new bar and the change of screen.
+- The bar: the system's name at the start; the places in the middle, as pills on one track (home or the administration
+  area, and the settings), whose thumb slides to the screen's own place in a 0.3 s spring (home holds the modality
+  screens, as the administration area holds its tabs); and at the end the account's pill, with the name's initial and
+  the name, which opens a menu of glass with the name, the role and the sign-out (the arrow keys, Home, End and
+  Escape). The bar stays at the top of the page and turns to glass, with its hairline, once the page scrolls under it;
+  its ends stand over the page's own column.
+- A change of screen is one view transition (React's ViewTransition): the bar stays where it is and above what moves;
+  the old screen starts to leave at once, 16 px toward its own side and blurring by 3 px over 160 ms, eased out, and
+  the new one arrives 28 px from its side out of a blur of 6 px over 300 ms from 50 ms. It moves forward when it goes
+  deeper or later in the bar's order (home, a modality, the settings; the administration area, the settings) and back
+  when it returns; two screens at the same depth change in place; in Hebrew every direction mirrors. The four sections
+  of the administration area change the same way, in their own order. With Windows' animation effects off, a 160 ms
+  fade.
+- Signing in and out is one view transition, the gate: the screen before steps back to 97 % of its size and blurs
+  away in 200 ms, the next one rises 20 px out of a blur over 420 ms from 80 ms, and the bar comes down into place
+  (360 ms from 60 ms) or rises away (180 ms). The account and the screen change together, so no empty screen shows
+  between them. The screens before sign-in (sign-in, registration, password recovery and the new password) change as
+  the frame's screens do.
+- Scrolling, a rule of Light Table 3 since 2026-11-29: a screen scrolls only where it cannot fit. Where it must, its
+  bar is thin and transparent; the thumb shows only while the area scrolls and for 0.9 s after, or while the pointer
+  is over a list, easing in over 120 ms and out over 360 ms. One effect for every area that scrolls: a list's lower edge
+  fades while more waits below it, its header lifts once rows pass under it, and its rows rise 14 px as they come into
+  view; the page's own lower edge fades while more waits. CSS scroll timelines draw it; with the animation effects off
+  the rows do not rise. The settings and the combined test, which still scroll at the smallest window, are reshaped
+  with the user flows.
+- A report's "Show in the history" hands over what it counted: its method, its modality and each filter it set fly from
+  their places in the report to the history's pills that hold them, in 400 ms; with the animation effects off they
+  cross-fade in place.
+- The accounts: the head counts the administrators, the users and the disabled accounts, and its numbers roll when one
+  changes. A new administrator is made in a popover of glass that grows out of its pill; the same popover then shows
+  the one-time password, which only Done puts away, while the new row arrives in its place and the rows under it make
+  room. The list has four columns: the account with its email under it, the role, the status and the day it was made.
+  Each status is its own control, whose popover says what the change does and asks for the administrator's own
+  password, with a refusal (a wrong password, the last active administrator) inside it; the administrator's own
+  account has no such control.
+- The attempt history: one line per attempt. How large the gallery was, whose enrolment led, a capture compared again
+  and a provisional threshold are behind the row's info control; only another registered user found in a search stays
+  in words on the line. A combined test opens as its own result reads (H60): its points, the parts filling the rail of
+  100 in turn, and a line per modality with its method, its score against its own threshold, its evidence and its
+  points; the policy that decided, and why a test without the fingerprint's support failed, are behind its info
+  control. Rows that arrive fade in, and the foot's numbers roll.
+- The audit log: by day, as the attempt history is; a threshold's change names its method, and what changed is behind
+  the row's info control.
+- The three lists lie on the page without a frame, a hairline between rows and a header that stays while the list
+  scrolls under it. The popovers that change something, and the details of a row, float in the window, so a list that
+  scrolls never clips them. A list's loading line shows only after 200 ms, and a problem arrives as a notice that makes
+  room for itself.
+- In the client: `App.tsx` (the gate, the screens before sign-in, and the page's lower edge as a layer of its own, so
+  a change of screen moves under it), `session.tsx` (signing in and out in one transition, and the language's
+  direction on the app's own container), `Layout.tsx`, `frame/` (the areas of the screens with the direction of a
+  change, the account's menu, and the marker of an area that scrolls), `admin/Accounts.tsx` and `admin/Audit.tsx` (out
+  of `pages/Admin.tsx`), `admin/History.tsx`, `admin/FilterPill.tsx` (the shared element), `admin/Reports.tsx`,
+  `motion/parts.tsx` (the floating place of a popover, on its trigger's side), the screens' requests as they open (in
+  `admin/` and `pages/`), the texts in both languages and the styles. Nothing was downloaded.
+- Found while building: the history's provisional tag broke its threshold's cell over two lines, so it joined the
+  row's details; a popover anchored at its trigger's end kept the stylesheet's start until both sides were written; an
+  email in a Hebrew row took its own left to right alignment until it was isolated inside the row's direction.
+- A review of the client on 2026-11-29, before this step was published, found its changes of screen sharp and old
+  fashioned (in the administration area, between its sections, and at sign-in and sign-out) and its scroll bars old
+  fashioned. Measured frame by frame in Electron 45.2.1, the same in English and in Hebrew: each exit played its
+  entry's keyframes backwards, which also reverses their easing, so the old screen stood almost still for about 100 ms
+  and vanished in the last 40 ms, and its 12 px read as a cut. The exits now have keyframes of their own, eased out,
+  with the longer shift and the blur above, and signing in and out became the gate; the scroll rule above answers the
+  scroll bars. The pilot's tabs (the entry of 2026-11-28) had the same exits and changed with them. React renders a
+  move back or forward through the window's history at once, without a view transition; the client never moves that
+  way.
+- The manual check of the corrected client passed in English and found no change of screen animated in Hebrew. In
+  Electron 45.2.1 a view transition under a right-to-left root runs, its animations all present, but nothing of it is
+  drawn: the window stays empty until it ends and the next screen then appears at once. A root forced right to left
+  does the same in English, while the scroll bar and its gutter play no part. The page's root now stays left to right
+  and the language's direction is the app's own container's, drawn by React with the words; the motion still takes
+  its direction from the root's language, so every direction mirrors as before. The earlier measurements had read the
+  animations, not what was drawn; the offscreen check now captures a change of screen mid-way, slowed, in English and in
+  Hebrew, and counts what is drawn.
+- The manual check of that correction passed in both languages, and showed the screens' data arriving later than
+  before, "Loading…" now in sight. React runs a new screen's passive effects only once its view transition has finished,
+  and every screen asked for its data in one, so the request left about 0.4 s after the press; while Hebrew drew no
+  transition, the window had stayed empty until then and the word never showed. The eleven requests a screen makes
+  when it opens (the accounts, the attempt history, the reports, the audit log, the home, the fingerprint's two, the
+  face, the voice, the combined test, the sign-in's look at the server and the new password's link) now start in a
+  layout effect, as the screen is placed: measured in Electron with answers at once, they left 9 to 25 ms after the
+  press and the data showed 23 to 77 ms after it, as without a transition, against 380 to 430 ms before.
+- Checks: the client's 265 tests (7 new: the bar's thumb, a direction for every change of screen and the account's menu
+  from the keyboard; the screens' areas and directions, three; a new administrator refused, with the reason inside its
+  popover; an area marked while it scrolls and for a moment after, and the page's own, two; 8 rewritten for the
+  account's menu, the popovers and the rows' details), type checks, lint and build.
+The offscreen check follows the new frame: the sign-out through the account's menu, the status's popover with a wrong
+password and then the right one, the New administrator popover whose one-time password a press outside cannot lose,
+the bar's thumb, the words at rest of the accounts and the history, a row's details floating over the list, the
+history's total read from its foot, the audit log's details, and a change of screen to the settings and back with its
+direction and its frames. After the review it also reads the keyframes each view transition runs once it is ready:
+sign-out and sign-in as one transition each with the bar's own, a screen before sign-in, the settings and back, and a
+tab, each leaving at once and arriving from its side, the page's edge a layer of its own; a change of screen captured
+mid-way, slowed, in English and in Hebrew, which must have drawn at least 5 % of the window (it drew 12 % in English and
+11 to 12 % in Hebrew; nothing in Hebrew before the root stayed left to right); the accounts' rows showing before the
+change of screen to them has ended (about 0.39 s before); and the scroll rule on the settings, which scroll in its
+window: no thumb at rest, a thin one while the page scrolls, the lower edge fading until the end. Three of its waits raced the view transitions, which keep the screen before for a frame or two after a
+press: two waited for words that the screen before also held, so the check now waits for the home and the settings
+themselves; one waited a fixed 600 ms for a one-time password's account to come back from the administration area
+asked for by address, which now takes two transitions, the second waiting for the first, so the check waits for the
+replacement screen. Without engines 74 of 74 (112 screenshots in both themes and both window sizes, without layout
+findings), with the face and the voice 119 of 119 (252 screenshots, without layout findings), and with the fingerprint
+on synthetic prints 120 of 120 (248 screenshots, without layout findings); the accounts showed 23 words at rest, the
+history at most 40 and a report at most 56, and no frame took over 34 ms while the screen changed.
+The manual check in the client passed on 2026-11-29 in both languages, after the two corrections above: the changes
+of screen and of section, sign-in and sign-out, the scroll rule, and the screens' data arriving at once again.

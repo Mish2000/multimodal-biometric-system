@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useLayoutEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { PasswordField } from '../PasswordField'
 import { useSession } from '../session'
@@ -15,7 +15,8 @@ export function ResetPassword() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => {
+  // Asked for as the screen is placed, not after its change of screen ends (frame/route.ts).
+  useLayoutEffect(() => {
     void call('checkResetLink').then((result) => setState(result.ok ? 'ready' : 'invalid'))
   }, [call])
 

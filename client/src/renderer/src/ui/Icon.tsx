@@ -4,6 +4,7 @@ import type { ReactElement } from 'react'
 
 export type IconName =
   | 'check' | 'ring' | 'info' | 'alert' | 'eye' | 'eye-off' | 'chevron' | 'close' | 'search' | 'edit' | 'minus' | 'plus' | 'grip'
+  | 'sign-out'
 
 const EYE = 'M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z'
 
@@ -22,6 +23,8 @@ const SHAPES: Record<IconName, ReactElement> = {
   minus: <path d="M6.5 12h11" />,
   plus: <><path d="M6.5 12h11" /><path d="M12 6.5v11" /></>,
   grip: <><path d="M10 8v8" /><path d="M14 8v8" /></>,
+  // The account's menu: a door and the way out of it, toward the end of the line (mirrored in Hebrew, icon--flip).
+  'sign-out': <><path d="M10 4.5H7a2.5 2.5 0 0 0-2.5 2.5v10A2.5 2.5 0 0 0 7 19.5h3" /><path d="M14.5 8l4 4-4 4" /><path d="M18.5 12H9.5" /></>,
 }
 
 export function Icon({ name, className }: { name: IconName; className?: string }) {

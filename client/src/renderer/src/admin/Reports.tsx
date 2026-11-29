@@ -9,7 +9,7 @@
 // H63: a method's threshold is changed on its own rail (ReportCharts.tsx, ThresholdEditor.tsx), with the report's
 // filters cleared while it changes, so the rail and the preview count every attempt.
 import { AnimatePresence, motion } from 'motion/react'
-import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import type {
   MethodReport,
@@ -23,14 +23,14 @@ import type {
   ThresholdPreview,
   ThresholdState,
 } from '../../../shared/bridge'
-import { IconButton, InfoRows, InfoTip, NumberRoll, TextSwap, Toast } from '../motion/parts'
+import { Arriving, IconButton, InfoRows, InfoTip, NumberRoll, TextSwap, Toast } from '../motion/parts'
 import { D, instant, ms, spring, tween } from '../motion/time'
 import { useSession } from '../session'
 import { errorText, type Texts } from '../texts'
 import { setOn } from '../thresholdOrigin'
 import { Icon } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
-import { FilterPill, type Choice } from './FilterPill'
+import { Carry, FilterPill, type Choice } from './FilterPill'
 import { METHODS, withRatios, type HistoryPreset } from './History'
 import { DaysStrip, ScoresChart, counted, type ChartEdit, type LegendItem } from './ReportCharts'
 import { aimTabs } from './tabs'
@@ -107,8 +107,9 @@ export function Reports() {
   const [refused, setRefused] = useState<Parameters<typeof errorText>[0] | null>(null) // another administrator was first
   const previewed = useRef(0)
 
-  // Each change of the filters asks again; an older answer that arrives later is dropped.
-  useEffect(() => {
+  // Each change of the filters asks again; an older answer that arrives later is dropped. Asked for as the screen is
+  // placed, not after its change of screen ends (frame/route.ts).
+  useLayoutEffect(() => {
     const ask = ++asked.current
     void call<ReportsAnswer>('reports', filters).then((reply) => {
       if (ask !== asked.current) return
@@ -200,11 +201,14 @@ export function Reports() {
       <div className="reports-top">
         <div className="filters" role="group" aria-label={h.filters} inert={editing !== null}>
           <FilterPill name={r.filter.dates} placeholder={since} value={chosen.dates} shown={chosen.dates && r.dates[chosen.dates]} removeLabel={h.remove}
-            choices={choices(['today', 'week', 'month'] as const, (value) => r.dates[value])} onChange={pick('dates')} />
+            choices={choices(['today', 'week', 'month'] as const, (value) => r.dates[value])} onChange={pick('dates')}
+            carry={chosen.dates === null ? undefined : 'carry-dates'} />
           <FilterPill name={r.filter.mode} placeholder={withRatios(r.placeholder.mode)} value={chosen.mode} shown={chosen.mode && withRatios(r.modes[chosen.mode])}
-            removeLabel={h.remove} choices={choices(['verify', 'identify'] as const, (value) => withRatios(r.modes[value]))} onChange={pick('mode')} />
+            removeLabel={h.remove} choices={choices(['verify', 'identify'] as const, (value) => withRatios(r.modes[value]))} onChange={pick('mode')}
+            carry={chosen.mode === null ? undefined : 'carry-mode'} />
           <FilterPill name={r.filter.source} placeholder={r.placeholder.source} value={chosen.source} shown={chosen.source && r.sources[chosen.source]}
-            removeLabel={h.remove} choices={choices(['device', 'file'] as const, (value) => r.sources[value])} onChange={pick('source')} />
+            removeLabel={h.remove} choices={choices(['device', 'file'] as const, (value) => r.sources[value])} onChange={pick('source')}
+            carry={chosen.source === null ? undefined : 'carry-source'} />
           <AnimatePresence initial={false}>
             {set > 1 && (
               <motion.button key="clear" type="button" className="quiet small filters__clear" onClick={() => setChosen(NONE)}
@@ -270,17 +274,6 @@ export function Reports() {
       )}
       <AnimatePresence>{toast !== null && <Toast key={toast.id} text={toast.text} />}</AnimatePresence>
     </section>
-  )
-}
-
-// Something that arrives in the page: it fades in with a slight rise and blur, and what is under it makes room.
-function Arriving({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
-  return (
-    <motion.div ref={ref} className="arriving" layout="position"
-      initial={{ opacity: 0, y: -6, filter: 'blur(3px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)', transition: tween(D.enter) }}
-      exit={{ opacity: 0, transition: tween(D.exit) }}>
-      {children}
-    </motion.div>
   )
 }
 
@@ -466,10 +459,13 @@ function ReportView({ report, range, mode, filtered, fingerprintThreshold, onCle
   return (
     <article className={editing !== null ? 'report report--editing' : 'report'} aria-labelledby="report-name">
       <div className="report-head">
-        <p className="eyebrow"><TextSwap text={r.kinds[report.modality]} /></p>
+        {/* What "Show in the history" hands over: the modality and the method fly to the history's pills (Carry). */}
+        <p className="eyebrow"><Carry name={combined ? undefined : 'carry-type'}><TextSwap text={r.kinds[report.modality]} /></Carry></p>
         <div className="report-head__title">
           <h1 id="report-name">
-            <TextSwap text={name}>{combined ? name : <span className="latin">{name}</span>}</TextSwap>
+            <Carry name={combined ? 'carry-type' : 'carry-method'}>
+              <TextSwap text={name}>{combined ? name : <span className="latin">{name}</span>}</TextSwap>
+            </Carry>
           </h1>
           <InfoTip label={r.about.report}>
             <InfoRows rows={about} />

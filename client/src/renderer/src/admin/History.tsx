@@ -1,10 +1,16 @@
 // H61: the administration area's attempt history. Every comparison by every user, newest first, 50 at a time, under
 // filter pills; a combined test (H60) is one row that opens to its comparisons. Outcomes only: no image, recording,
 // template or ID number, and the leader of a 1:N search is never named. The page stays still: the list scrolls in
-// its panel under a header that stays.
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+// its panel under a header that stays. In Light Table 3 (H22, 2026-11-29) each attempt is one line, its details behind
+// its info control; only another registered user found in a search stays in words on the line. An opened combined
+// test reads as the test's own result: its points on the rail of 100, and each modality's part. Rows that arrive fade
+// in, the foot's numbers roll, and a history opened from a report receives the report's method and filters (Carry).
+import { AnimatePresence, motion } from 'motion/react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import type { HistoryCombined, HistoryFilters, HistoryPage, HistoryRow } from '../../../shared/bridge'
+import { Arriving, InfoRows, InfoTip, NumberRoll, TextSwap, Waiting } from '../motion/parts'
+import { D, EASE, ms, spring, tween, useReduced } from '../motion/time'
 import { useSession } from '../session'
 import { errorText, type Texts } from '../texts'
 import { Icon } from '../ui/Icon'
@@ -104,7 +110,7 @@ function originOf(row: HistoryRow, t: Texts): string {
   return row.modality === 'fingerprint' ? names.scanner : row.modality === 'face' ? names.camera : names.microphone
 }
 
-function dayOf(iso: string, t: Texts): { key: string; label: string } {
+export function dayOf(iso: string, t: Texts): { key: string; label: string } {
   const day = new Date(iso)
   const today = new Date()
   const yesterday = new Date()
@@ -133,6 +139,15 @@ export function AttemptHistory() {
   const [open, setOpen] = useState<string | null>(null)
   const asked = useRef(0)
   const filters = useMemo(() => filtersOf(chosen, userQuery), [chosen, userQuery])
+  // Opened from a report, the pills share their names with the report's own for as long as the change of section takes,
+  // so what the report handed over flies to its pill; afterwards they hold no name.
+  const [carry, setCarry] = useState(() => Object.values(presetOf(location.state)).some((value) => value !== null))
+  useEffect(() => {
+    if (!carry) return
+    const timer = window.setTimeout(() => setCarry(false), ms(1200))
+    return () => window.clearTimeout(timer)
+  }, [carry])
+  const carried = (key: keyof Chosen) => (carry && chosen[key] !== null ? `carry-${key}` : undefined)
 
   // The user's name is searched once typing pauses.
   useEffect(() => {
@@ -140,8 +155,9 @@ export function AttemptHistory() {
     return () => window.clearTimeout(timer)
   }, [user])
 
-  // Each change of the filters reads the first page again; an older answer that arrives later is dropped.
-  useEffect(() => {
+  // Each change of the filters reads the first page again; an older answer that arrives later is dropped. Asked for as
+  // the screen is placed, not after its change of screen ends (frame/route.ts).
+  useLayoutEffect(() => {
     const ask = ++asked.current
     void call<HistoryPage>('attempts', filters).then((answer) => {
       if (ask !== asked.current) return
@@ -156,11 +172,6 @@ export function AttemptHistory() {
   }, [call, filters])
   // Rows that answer other filters than the ones shown are marked busy until the new answer comes.
   const busy = answered !== filters
-
-  // An opened combined test comes into view just enough to show its comparisons.
-  useEffect(() => {
-    if (open !== null) document.getElementById(`parts-${open}`)?.scrollIntoView?.({ block: 'nearest' })
-  }, [open])
 
   function showMore() {
     if (page?.next == null) return
@@ -206,47 +217,54 @@ export function AttemptHistory() {
           )}
         </div>
         <FilterPill name={h.filter.dates} value={chosen.dates} shown={chosen.dates && h.dates[chosen.dates]} removeLabel={h.remove}
-          choices={choices(['today', 'week', 'month'] as const, (value) => h.dates[value])} onChange={pick('dates')} />
+          choices={choices(['today', 'week', 'month'] as const, (value) => h.dates[value])} onChange={pick('dates')} carry={carried('dates')} />
         <FilterPill name={h.filter.type} value={chosen.type} shown={chosen.type && h.set(h.filter.type, h.types[chosen.type])} removeLabel={h.remove}
-          choices={choices(TYPES, (value) => h.types[value])} onChange={pick('type')} />
+          choices={choices(TYPES, (value) => h.types[value])} onChange={pick('type')} carry={carried('type')} />
         <FilterPill name={h.filter.mode} value={chosen.mode} shown={chosen.mode && withRatios(h.modes[chosen.mode])} removeLabel={h.remove}
-          choices={choices(['verify', 'identify'] as const, (value) => withRatios(h.modes[value]))} onChange={pick('mode')} />
+          choices={choices(['verify', 'identify'] as const, (value) => withRatios(h.modes[value]))} onChange={pick('mode')} carry={carried('mode')} />
         <FilterPill name={h.filter.method} value={chosen.method} shown={chosen.method && h.set(h.filter.method, METHODS[chosen.method])} removeLabel={h.remove}
-          choices={choices(Object.keys(METHODS) as Method[], (value) => <span className="latin">{METHODS[value]}</span>)} onChange={pick('method')} />
+          choices={choices(Object.keys(METHODS) as Method[], (value) => <span className="latin">{METHODS[value]}</span>)} onChange={pick('method')}
+          carry={carried('method')} />
         <FilterPill name={h.filter.result} value={chosen.result} shown={chosen.result && h.set(h.filter.result, h.resultsShort[chosen.result])} removeLabel={h.remove}
           choices={choices(['accepted', 'rejected'] as const, (value) => h.results[value])} onChange={pick('result')} />
         <FilterPill name={h.filter.source} value={chosen.source} shown={chosen.source && h.set(h.filter.source, h.sources[chosen.source])} removeLabel={h.remove}
-          choices={choices(['device', 'file'] as const, (value) => h.sources[value])} onChange={pick('source')} />
-        {any && (
-          <button type="button" className="quiet small filters__clear" onClick={clear}>
-            {h.clear}
-          </button>
-        )}
+          choices={choices(['device', 'file'] as const, (value) => h.sources[value])} onChange={pick('source')} carry={carried('source')} />
+        <AnimatePresence initial={false}>
+          {any && (
+            <motion.button key="clear" type="button" className="quiet small filters__clear" onClick={clear}
+              initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1, transition: tween(D.enter) }} exit={{ opacity: 0, transition: tween(D.exit) }}>
+              {h.clear}
+            </motion.button>
+          )}
+        </AnimatePresence>
       </div>
-      {error && (
-        <Notice tone="alert" role="alert">
-          {errorText(error, t)}
-        </Notice>
-      )}
+      <AnimatePresence initial={false}>
+        {error !== null && (
+          <Arriving key="error">
+            <Notice tone="alert" role="alert" still>
+              {errorText(error, t)}
+            </Notice>
+          </Arriving>
+        )}
+      </AnimatePresence>
       {page === null ? (
-        <div className="table-wrap history__list history__list--empty" aria-busy="true">
-          <p className="aside">{t.loading}</p>
+        <div className="admin-list history__list history__list--empty" aria-busy="true">
+          <Waiting text={t.loading} />
         </div>
       ) : page.rows.length === 0 ? (
-        <div className="table-wrap history__list history__list--empty" aria-busy={busy}>
-          <div className="history__empty">
-            <h2>{any ? h.empty.title : h.none.title}</h2>
-            <p>{any ? h.empty.text : h.none.text}</p>
+        <div className="admin-list history__list history__list--empty" aria-busy={busy}>
+          <motion.div key={any ? 'filtered' : 'none'} className="history__empty" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: tween(D.enter) }}>
+            <h2 className="history__empty-title">{any ? h.empty.title : h.none.title}</h2>
             {any && (
               <button type="button" className="small" onClick={clear}>
                 {h.clear}
               </button>
             )}
-          </div>
+          </motion.div>
         </div>
       ) : (
-        <div className="table-wrap history__list" aria-busy={busy}>
-          <table className="history__table">
+        <div className="admin-list history__list" aria-busy={busy}>
+          <table className="admin-table history__table">
             <colgroup>
               {['when', 'user', 'test', 'method', 'score', 'threshold', 'result', 'source', 'time', 'open'].map((name) => (
                 <col key={name} className={`col-${name}`} />
@@ -280,32 +298,62 @@ export function AttemptHistory() {
         </div>
       )}
       {page !== null && page.rows.length > 0 && (
-        <div className="history__foot">
-          <span>{page.total > page.rows.length ? h.shown(page.rows.length, page.total) : h.count(page.total)}</span>
-          {page.next !== null && (
-            <button type="button" className="small" onClick={showMore} disabled={more}>
-              {h.more}
-            </button>
-          )}
+        <div className="history__foot" data-total={page.total} data-shown={page.rows.length}>
+          <Count shown={page.rows.length} total={page.total} />
+          <AnimatePresence initial={false}>
+            {page.next !== null && (
+              <motion.button key="more" type="button" className="small" onClick={showMore} disabled={more}
+                initial={{ opacity: 0 }} animate={{ opacity: 1, transition: tween(D.enter) }} exit={{ opacity: 0, transition: tween(D.exit) }}>
+                {h.more}
+              </motion.button>
+            )}
+          </AnimatePresence>
         </div>
       )}
     </div>
   )
 }
 
+// The foot's count: its numbers roll as the filters change or more rows arrive.
+function Count({ shown, total }: { shown: number; total: number }) {
+  const { t } = useSession()
+  const h = t.history
+  const int = (n: number) => n.toLocaleString(t.dateLocale)
+  return total > shown ? (
+    <span className="history__count">
+      {h.showing.before}<NumberRoll value={shown} format={int} />{h.showing.middle}<NumberRoll value={total} format={int} />{h.showing.after}
+    </span>
+  ) : (
+    <span className="history__count">
+      <NumberRoll value={total} format={int} /> <TextSwap text={h.resultWord(total)} />
+    </span>
+  )
+}
+
 function Row({ row, opened, onToggle }: { row: HistoryRow; opened: boolean; onToggle(): void }) {
   const { t } = useSession()
   const h = t.history
+  const reduced = useReduced()
   const combined = row.kind === 'combined'
   // A search that found another registered user above the threshold is the one an administrator must notice.
   const alert = row.mode === 'identify' && row.accepted && row.leader === 'other'
+  // An attempt's details, on demand: how large the gallery was and whose enrolment led, or the capture compared again.
+  const details: Array<[ReactNode, ReactNode]> = []
+  if (!combined) {
+    if (row.mode === 'identify' && row.gallery_size !== null) details.push([h.detail.searched, h.templatesN(row.gallery_size)])
+    if (row.mode === 'identify' && row.leader !== null) details.push([h.detail.led, h.leader[row.leader]])
+    if (row.capture_of !== null) details.push([h.detail.capture, h.reusedFrom(time(row.capture_of, t))])
+    if (row.provisional) details.push([h.headers.threshold, h.provisionalOf(plain(row.threshold, t))])
+  }
   return (
     <Fragment>
-      <tr className={`attempt${combined ? ' attempt--combined' : ''}${opened ? ' attempt--open' : ''}`}>
+      {/* A row that arrives with an answer fades in; the list itself never moves. */}
+      <motion.tr className={`attempt${combined ? ' attempt--combined' : ''}${opened ? ' attempt--open' : ''}`}
+        initial={{ opacity: 0 }} animate={{ opacity: 1, transition: tween(reduced ? 160 : 200, EASE.colour) }}>
         <td className="history__when">{time(row.at, t)}</td>
         <td className="history__user">
           {row.user === null ? (
-            <span className="sub">{h.unknownUser}</span>
+            <span className="admin-table__quiet">{h.unknownUser}</span>
           ) : (
             <>
               <bdi>{row.user.username}</bdi>
@@ -315,60 +363,54 @@ function Row({ row, opened, onToggle }: { row: HistoryRow; opened: boolean; onTo
         </td>
         <td>
           {h.types[combined ? 'combined' : row.modality]} <bdi className="mode">{row.mode === 'verify' ? '1:1' : '1:N'}</bdi>
-          {row.mode === 'identify' && row.gallery_size !== null && (
-            <span className="sub">{combined ? h.searched.people(row.gallery_size) : h.searched.templates(row.gallery_size)}</span>
-          )}
         </td>
-        <td>
-          {combined ? (
-            <>
-              {h.modalities(row.parts.length)}
-              <span className="sub">{h.policy(row.policy)}</span>
-            </>
-          ) : (
-            <span className="latin">{methodName(row.algorithm)}</span>
-          )}
-        </td>
+        <td>{combined ? h.modalities(row.parts.length) : <span className="latin">{methodName(row.algorithm)}</span>}</td>
         <td className="number history__score">
           <b>{scoreOf(row, t)}</b>
         </td>
-        <td className="number">
-          {plain(row.threshold, t)}
-          {!combined && row.provisional && <span className="sub">{h.provisional}</span>}
-        </td>
+        <td className="number">{plain(row.threshold, t)}</td>
         <td>
           <Tag tone={row.accepted ? (alert ? 'alert' : 'mark') : 'ink'}>{h.decision[row.mode][row.accepted ? 1 : 0]}</Tag>
-          {row.mode === 'identify' && row.leader !== null && (
-            <span className={`sub leader${alert ? ' leader--alert' : ''}`}>
-              {alert && <Icon name="alert" />}
-              {h.leader[row.leader]}
+          {alert && (
+            <span className="leader leader--alert">
+              <Icon name="alert" />
+              {h.leader.other}
             </span>
           )}
         </td>
-        <td>
-          {originOf(row, t)}
-          {!combined && row.capture_of !== null && <span className="sub">{h.captureOf(time(row.capture_of, t))}</span>}
-        </td>
+        <td>{originOf(row, t)}</td>
         <td className="number">{fixed(row.duration_ms / 1000, 2, t)}</td>
         <td className="history__open">
-          {combined && (
+          {combined ? (
             <button type="button" className="disclose" aria-expanded={opened} aria-controls={opened ? `parts-${row.id}` : undefined}
               aria-label={opened ? h.close : h.open} onClick={onToggle}>
               <Icon name="chevron" />
             </button>
-          )}
+          ) : details.length > 0 ? (
+            <InfoTip label={h.about} align="end" floating>
+              <InfoRows rows={details} />
+            </InfoTip>
+          ) : null}
         </td>
-      </tr>
-      {combined && opened && <Parts test={row} />}
+      </motion.tr>
+      {combined && (
+        <AnimatePresence initial={false}>
+          {opened && <Parts key="parts" test={row} />}
+        </AnimatePresence>
+      )}
     </Fragment>
   )
 }
 
-// A combined test's comparisons: the verdict first, the points stacked on one rail of 100, each comparison with its
-// own threshold and decision, its evidence and its points, then the policy version that decided.
+// A combined test opened as its own result reads (H60): the points first, the parts stacked on the rail of 100 with
+// the threshold's tick, then each modality's part with its own score against its method's threshold, its evidence and
+// its points. The policy that decided, and why a test failed without the fingerprint's support, are behind the info
+// control. The row opens by growing, the parts fill the rail in turn, and the row comes into view once it is open.
 function Parts({ test }: { test: HistoryCombined }) {
   const { t } = useSession()
-  const p = t.history.parts
+  const h = t.history
+  const p = h.parts
+  const reduced = useReduced()
   const ratio = 10 ** (((test.threshold - 50) * test.budget) / 50)
   const together = factor(10 ** test.evidence, t)
   const score = fixed(test.score, 1, t)
@@ -380,58 +422,70 @@ function Parts({ test }: { test: HistoryCombined }) {
     part,
     from: test.parts.slice(0, index).reduce((sum, before) => sum + before.points, 0),
   }))
+  const about: Array<[ReactNode, ReactNode]> = []
+  if (test.mode === 'identify' && test.gallery_size !== null) about.push([h.detail.searched, h.peopleN(test.gallery_size)])
+  if (test.mode === 'identify' && test.leader !== null) about.push([h.detail.led, h.leader[test.leader]])
+  about.push([p.accept(plain(test.threshold, t)),
+    p.policy(test.policy, `${weights.slice(0, -1).join(', ')}${p.and}${weights.at(-1)}`, plain(test.threshold, t), factor(ratio, t))])
+  const valueOf = (value: number, modality: string) => (modality === 'fingerprint' ? fixed(value, 0, t) : fixed(value, 3, t))
   return (
     <tr className="parts-row" id={`parts-${test.id}`}>
       <td colSpan={10}>
-        <div className={`parts${test.accepted ? '' : ' not-accepted'}`}>
-          <p className="parts__total">
-            <b>{test.accepted ? p.accepted(together, score, plain(test.threshold, t)) : p.rejected(together, score, factor(ratio, t))}</b>
-            {carried && <> {p.refused}</>}
-          </p>
-          <div className="stack-rail" style={{ '--at': (test.threshold / 100).toFixed(4) } as CSSProperties}>
-            <div className="stack-rail__groove">
-              {pieces.map(({ part, from }) => (
-                <span key={part.modality} className="stack-rail__piece" data-modality={part.modality}
-                  style={{ '--from': (from / 100).toFixed(4), '--size': (part.points / 100).toFixed(4) } as CSSProperties} />
-              ))}
+        <motion.div className="parts-open"
+          initial={reduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
+          animate={reduced ? { opacity: 1, transition: tween(160, EASE.colour) }
+            : { height: 'auto', opacity: 1, transition: { height: spring('layout'), opacity: tween(D.enter, EASE.out, 60) } }}
+          exit={reduced ? { opacity: 0, transition: tween(120, EASE.colour) }
+            : { height: 0, opacity: 0, transition: { height: tween(220, EASE.out), opacity: tween(D.exit) } }}
+          onAnimationComplete={(done) => {
+            if ((done as { opacity?: number }).opacity === 1)
+              document.getElementById(`parts-${test.id}`)?.scrollIntoView?.({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' })
+          }}>
+          <div className={`parts${test.accepted ? '' : ' not-accepted'}`}>
+            <div className="parts__head">
+              <p className="parts__figure">
+                <span className="parts__score">{score}</span>
+                <span className="parts__unit">{p.points}</span>
+              </p>
+              <p className="parts__together">{p.together(together)}</p>
+              <InfoTip label={p.about} align="end" floating>
+                <InfoRows rows={about} />
+                {carried && <p className="popover__text parts__refused">{p.refused}</p>}
+              </InfoTip>
             </div>
-            <div className="stack-rail__tick" />
-            <div className="stack-rail__ends">
-              <span>0</span>
-              <span className="stack-rail__at">{p.accept(plain(test.threshold, t))}</span>
-              <span>100</span>
-            </div>
-          </div>
-          <table className="parts__table">
-            <thead>
-              <tr>
-                {p.headers.map((name, index) => (
-                  <th key={name} scope="col" className={index >= 2 && index !== 4 ? 'number' : undefined}>{name}</th>
+            <div className="stack-rail" style={{ '--at': (test.threshold / 100).toFixed(4) } as CSSProperties}>
+              <div className="stack-rail__groove">
+                {pieces.map(({ part, from }, index) => (
+                  <motion.span key={part.modality} className="stack-rail__piece" data-modality={part.modality}
+                    style={{ insetInlineStart: `${from.toFixed(2)}%`, width: `${part.points.toFixed(2)}%` }}
+                    initial={reduced ? { opacity: 0 } : { scaleX: 0 }}
+                    animate={reduced ? { opacity: 1, transition: tween(160, EASE.colour) }
+                      : { scaleX: 1, transition: tween(320, EASE.out, 120 + index * 50) }} />
                 ))}
-              </tr>
-            </thead>
-            <tbody>
+              </div>
+              <div className="stack-rail__tick" />
+              <div className="stack-rail__ends">
+                <span>0</span>
+                <span className="stack-rail__at">{p.accept(plain(test.threshold, t))}</span>
+                <span>100</span>
+              </div>
+            </div>
+            <ul className="parts__list" aria-label={h.headers.parts}>
               {test.parts.map((part) => (
-                <tr key={part.modality} data-modality={part.modality}>
-                  <td>
-                    <span className="parts__name"><i aria-hidden="true" />{t.history.types[part.modality]}</span>
-                  </td>
-                  <td><span className="latin">{methodName(part.algorithm)}</span></td>
-                  <td className="number">{part.modality === 'fingerprint' ? fixed(part.score, 0, t) : fixed(part.score, 3, t)}</td>
-                  <td className="number">{plain(part.threshold, t)}</td>
-                  <td>{p.alone[part.accepted ? 1 : 0]}</td>
-                  <td className="number">{(part.capped ? p.capped : p.factor)(factor(10 ** part.evidence, t))}</td>
-                  <td className="number">
-                    <b>{fixed(part.points, 1, t)}</b> <span className="parts__of">{p.of(part.weight)}</span>
-                  </td>
-                </tr>
+                <li key={part.modality} className="parts__item" data-modality={part.modality}>
+                  <span className="parts__name"><i aria-hidden="true" />{h.types[part.modality]}</span>
+                  <span className="latin parts__method">{methodName(part.algorithm)}</span>
+                  <span className="parts__value">
+                    {p.value[part.modality]?.(valueOf(part.score, part.modality))}
+                    <span className="parts__against">{p.against(part.accepted, plain(part.threshold, t))}</span>
+                  </span>
+                  <span className="parts__evidence">{(part.capped ? p.capped : p.factor)(factor(10 ** part.evidence, t))}</span>
+                  <span className="parts__points"><b>{fixed(part.points, 1, t)}</b> <span className="parts__of">{p.of(part.weight)}</span></span>
+                </li>
               ))}
-            </tbody>
-          </table>
-          <p className="parts__policy">
-            {p.policy(test.policy, `${weights.slice(0, -1).join(', ')}${p.and}${weights.at(-1)}`, plain(test.threshold, t), factor(ratio, t))}
-          </p>
-        </div>
+            </ul>
+          </div>
+        </motion.div>
       </td>
     </tr>
   )

@@ -42,6 +42,55 @@ export function useDismiss(open: boolean, close: () => void, ...inside: Array<Re
   }, [open])
 }
 
+// A floating surface's place in the window (2026-11-29): under its trigger, or over it when the window has no room
+// below, at the trigger's start or end, so a panel that scrolls never clips it; it follows the trigger while anything
+// scrolls. The place is written to the element itself, so following it renders nothing.
+export function useFloating<T extends HTMLElement = HTMLDivElement>(open: boolean, anchor: RefObject<HTMLElement | null>,
+  align: 'start' | 'end' = 'start', gap = 8) {
+  const floating = useRef<T>(null)
+  useLayoutEffect(() => {
+    if (!open) return
+    const place = () => {
+      const element = floating.current
+      const trigger = anchor.current
+      if (element === null || trigger === null) return
+      const box = trigger.getBoundingClientRect()
+      const rtl = getComputedStyle(trigger).direction === 'rtl'
+      const height = element.offsetHeight
+      const below = box.bottom + gap + height <= window.innerHeight - 8 || box.top - gap - height < 8
+      const left = (align === 'start') !== rtl
+      element.style.top = `${Math.round(below ? box.bottom + gap : box.top - gap - height)}px`
+      element.style.left = left ? `${Math.round(Math.max(8, box.left - 6))}px` : 'auto'
+      element.style.right = left ? 'auto' : `${Math.round(Math.max(8, document.documentElement.clientWidth - box.right - 6))}px`
+      element.style.transformOrigin = `${below ? 'top' : 'bottom'} ${left ? 'left' : 'right'}`
+    }
+    place()
+    window.addEventListener('scroll', place, true)
+    window.addEventListener('resize', place)
+    return () => {
+      window.removeEventListener('scroll', place, true)
+      window.removeEventListener('resize', place)
+    }
+  }, [open, anchor, align, gap])
+  return floating
+}
+
+// Something that arrives in the page: it fades in with a slight rise and blur, and what is under it makes room.
+export function Arriving({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
+  return (
+    <motion.div ref={ref} className="arriving" layout="position"
+      initial={{ opacity: 0, y: -6, filter: 'blur(3px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)', transition: tween(D.enter) }}
+      exit={{ opacity: 0, transition: tween(D.exit) }}>
+      {children}
+    </motion.div>
+  )
+}
+
+// What waits for the server says so only after a moment, quietly.
+export function Waiting({ text }: { text: string }) {
+  return <p className="waiting" role="status">{text}</p>
+}
+
 // The size of an element as its layout gives it; nothing that draws to it is drawn before it is known.
 export function useBox<T extends HTMLElement>() {
   const ref = useRef<T>(null)
@@ -123,16 +172,20 @@ export function IconButton({ icon, label, active = false, tip = true, className,
 }
 
 // ------------------------------------------------------------------------------------------- info popovers
-// Details on demand: an info control whose content opens in a glass popover anchored to it, from its own corner.
-export function InfoTip({ label, children, align = 'start', className }: {
+// Details on demand: an info control whose content opens in a glass popover anchored to it, from its own corner. In a
+// list that scrolls inside its panel, the popover floats in the window instead (useFloating), so the panel never
+// clips it.
+export function InfoTip({ label, children, align = 'start', className, floating = false }: {
   label: string
   children: ReactNode
   align?: 'start' | 'end'
   className?: string
+  floating?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
   const id = useId()
+  const pop = useFloating(open && floating, box, align)
   useDismiss(open, () => setOpen(false), box)
   return (
     <span className={className === undefined ? 'info' : `info ${className}`} ref={box} onKeyDown={(event) => {
@@ -147,8 +200,9 @@ export function InfoTip({ label, children, align = 'start', className }: {
       <AnimatePresence>
         {open && (
           <motion.div
+            ref={floating ? pop : undefined}
             id={id}
-            className={`popover glass popover--${align}`}
+            className={floating ? 'popover popover--floating glass' : `popover glass popover--${align}`}
             role="dialog"
             aria-label={label}
             initial={{ opacity: 0, scale: 0.96, y: -4 }}

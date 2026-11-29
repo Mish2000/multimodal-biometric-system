@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useLayoutEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import type { Account } from '../../../shared/bridge'
 import { Field } from '../Field'
@@ -20,7 +20,8 @@ export function SignIn() {
   const askServer = useCallback(() => {
     void call('health').then((answer) => setServer(answer.ok ? 'up' : 'down'))
   }, [call])
-  useEffect(askServer, [askServer])
+  // Asked for as the screen is placed, not after its change of screen ends (frame/route.ts).
+  useLayoutEffect(askServer, [askServer])
   function checkServer() {
     setServer('checking')
     askServer()

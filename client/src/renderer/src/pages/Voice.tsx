@@ -1,7 +1,7 @@
 // The voice screen (H15, H54): its enrolment state, ECAPA-TDNN's card, and the enrolment from the microphone; a
 // new enrolment replaces the current one, and the enrolment can be deleted, as H34 does for a finger and H48 for
 // the face. Verification (1:1, H55) and identification (1:N, H56) start from here.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useLayoutEffect, useState } from 'react'
 import type { VoiceMethod, VoiceSaved } from '../../../shared/bridge'
 import { VoiceEnrolment, type KeptRecording } from '../voice/VoiceEnrolment'
 import { VoiceIdentification } from '../voice/VoiceIdentification'
@@ -37,7 +37,8 @@ export function Voice() {
       else setMessage({ kind: 'error', text: errorText(answer, t) })
     })
   }, [call, t])
-  useEffect(load, [load])
+  // Asked for as the screen is placed, not after its change of screen ends (frame/route.ts).
+  useLayoutEffect(load, [load])
 
   async function remove() {
     setDeleting(true)

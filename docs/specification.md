@@ -447,6 +447,7 @@ SHA-256.
 | Registration | username, email, mobile phone (H29), password with its strength meter (H30), national ID, with the promise that the ID is never stored; an ID already registered is refused; the language switch (H31) |
 | Login | email or username, password; a user account opens the home screen, an administrator account the administration area; the language switch (H31); under the button, the way to password recovery (H32) |
 | Password recovery (H32) | an SMS to the registered mobile phone or an email to the registered address, with the same answer either way; the link opens the screen of the new password, with the strength meter |
+| Frame (H22) | after sign-in, a bar at the top of every screen: the system's name, the places (home, or the administration area, and the settings) and the account's menu with its name, its role and the sign-out; a one-time password's replacement shows no places |
 | Home | three modality cards, fingerprint first, with each one's enrolment status |
 | Settings (H24) | the theme: light, dark, or Windows' setting (the default), saved per account and applied at once; sign-in and registration follow Windows' setting. The language, English or Hebrew, saved per account (H31). Under security, the password's change (H28); a screen of its own only for replacing a one-time password (H12) |
 | Modality | enrol, verify (1:1), identify (1:N); before enrolment, verify and identify lead to the message of section 5; an enrolled finger can be enrolled again or its enrolment deleted, after a confirmation (H34) |
@@ -549,7 +550,10 @@ username (a disabled account marked), the type and mode, the method, the score
 against its own threshold, the decision, the processing time and the source;
 in 1:N also the gallery searched and whose enrolment led: the user's own,
 another registered user's, or one no longer enrolled, never another person's
-name; a capture compared again (H59) names when it was taken. A combined test
+name; a capture compared again (H59) names when it was taken. Since Light
+Table 3 (H22) each row is one line: the gallery, the leader, a capture
+compared again and a provisional threshold are behind the row's details, and
+only another registered user found in a search stays on the line. A combined test
 is one row with its points, threshold, decision and policy version, which
 opens to its comparisons, each with its own threshold and decision, its
 evidence and its points. The history reads outcomes only: no sample, probe,
