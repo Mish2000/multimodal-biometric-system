@@ -2614,3 +2614,52 @@ check now sets the preference itself through that emulation once its page has lo
 through the page's reloads, so it looks at the full motion on any machine; the step that looks at the result's reduced
 motion sets it and sets it back as before. Without engines 74 of 74, with the face and the voice 119 of 119, and with
 the fingerprint on synthetic prints 120 of 120.
+
+## 2026-11-30: the home and the fingers' screen in Light Table 3
+
+Under H22, the first of the user flows in Light Table 3, approved on 2026-11-30 as described, with the order of the six
+flows: the home and the fingers' screen; the fingerprint's verification and identification; its enrolment and its
+template; the face and the voice; the combined test; the settings and the screens before sign-in.
+
+- The home: an eyebrow, the greeting as the headline and one line, with the modalities' explanation behind an info
+  control; a tile for each modality and one for the combined test, each one link with its plate and its state. The
+  fingerprint's plate shows the account's enrolled fingers on two small hands; the face's and the voice's show rings of
+  128 and 192 strokes drawn from a formula, as many as their templates' values; the combined test's shows three arcs,
+  inked for the modalities enrolled. Once after each sign-in the fingertips light and the rings draw themselves (480 ms,
+  from 250 ms); with reduced motion they are simply there. About 28 words at rest, against about 63.
+- The fingers' screen: a column (back to the home, the eyebrow, the chosen finger as the headline or "Choose a finger",
+  its state, its actions as pills, and identification apart) beside a stage of the two hands, which lie as on the
+  scanner, the left hand on the left in both languages. An enrolled fingertip carries the mark's dot and one not enrolled
+  a dashed ring; the chosen one wears an ink ring that slides to the next chosen finger (a 0.3 s spring, at once from the
+  keyboard), while the headline and its line change in place and the pills that change leave and arrive. The fingers are
+  one tab stop, and the arrows move the choice in the order the fingers lie. A finger not enrolled offers its enrolment
+  only (approved on 2026-11-30): the specification's verification picks one of the enrolled fingers, and the message of
+  H15 stays for the server's answer that a finger is not enrolled and for identification without an enrolled finger. The
+  deletion of H34 opens from a trash icon as a glass popover, focused on Cancel, and a toast says when it is done. What
+  only explains (what one enrolment serves, what identification searches) is behind info controls. About 34 to 38 words
+  at rest, against about 110.
+- The motion: the two small hands fly from the home's tile to the stage's plates as shared elements (400 ms) and back;
+  every change between the fingerprint screen's views (the method's choice, the scan, the enrolment, the template,
+  identification) is a view transition, forward when it goes deeper and back when it returns. With reduced motion the
+  hands stay in place and every change fades in 160 ms. Those views keep their look until their own flows.
+- Found on the way: the fingertips' class was at first the tooltips' own, whose pointer events are off, so no fingertip
+  could be pressed; the home drew "Loading..." in its first frame, so the hands had nowhere to land on the way back, and
+  the screens now keep the last answer about the account's modalities and draw it at once while they ask again; a ratio
+  in a pill was split by the pill's gap, so "(1:N)" read wrongly in Hebrew.
+- Checks: the client's 269 tests (4 new: the home's tiles, the chosen finger and the keyboard, a change of view with its
+  direction, and enrolment again after an enrolment went away; the tests that named the old cards, buttons and headings
+  name the new ones), type checks, lint and build. On the pilot harness, headless, 32 pages (the home, and the fingers'
+  screen with and without a chosen finger, in both window sizes, themes and languages) without overflow, scrolling, cut
+  text or console errors. In Electron, in both languages, the hands flew both ways and were drawn mid-way, the ring was
+  in flight 60 ms after a real press, and with reduced motion the hands stayed while every change faded in 160 ms.
+The offscreen check follows the new screens: the home's tiles in place of its cards, the hands' groups and fingertips,
+the pills' new names, and the deletion through its popover. It also checks the words at rest of the home and of the
+fingers' screen (34 each, 1 of them small), that the hands fly to the stage and back as shared elements, and that a
+finger not enrolled offers its enrolment only. One of its waits raced the view transition into the method's view,
+which keeps the fingers on screen a frame or two after the press, so it now waits for that view. Without engines 79
+of 79 (116 screenshots in both themes and both window sizes, without layout findings), with the face and the voice
+124 of 124 (256 screenshots, without layout findings), and with the fingerprint on synthetic prints 125 of 125 (252
+screenshots, without layout findings).
+The manual check in the client passed on 2026-11-30: the home's tiles and their moment after sign-in, the hands flying
+to the fingers' screen and back, the ring between fingers, the keyboard, the views of the fingerprint's screen coming in
+from their side and going back, the info controls and the deletion's popover, in both languages and themes.

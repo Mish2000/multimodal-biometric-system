@@ -77,6 +77,8 @@
   /* A scroll bar's thumb, shown only while its area scrolls, and a list header's shadow once rows pass under it. */
   --scroll-thumb: rgb(23 26 74 / 0.3);
   --lift: rgb(23 26 74 / 0.32);
+  /* The hands of the fingers' screen and the home's tile (2026-11-30). */
+  --hand: #e0e5ef;
   font-family: var(--font);
   font-size: 16px;
   line-height: 1.5;
@@ -113,6 +115,7 @@
     --thumb-edge: inset 0 0 0 1px rgb(167 174 214 / 0.22);
     --scroll-thumb: rgb(244 246 250 / 0.3);
     --lift: rgb(0 0 0 / 0.55);
+    --hand: #2a2e6e;
   }
 }
 
@@ -882,34 +885,6 @@ button.account__item:focus-visible { outline: none; background: var(--menu-hover
 
 .setting h2 { margin: 0 0 var(--space-12); }
 
-/* Home: a surface per modality. */
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: var(--space-16);
-  padding: 0;
-  list-style: none;
-}
-
-.card {
-  display: grid;
-  align-content: start;
-  gap: var(--space-8);
-  padding: var(--space-24);
-  border: 1px solid var(--mist);
-  border-radius: var(--radius-12);
-  background: var(--surface);
-}
-
-.card h2 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.card p { margin: 0; }
-.card a.button { justify-self: start; margin-top: var(--space-8); }
 
 /* Data table: numbers on the end side with tabular figures, one hairline between rows, no stripes; wider than its
    column, the panel scrolls sideways and the page never does. */
@@ -1052,52 +1027,6 @@ tr.decides td { font-weight: 600; }
 
 a.button { display: inline-flex; }
 
-.hands {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-24);
-  margin: var(--space-24) 0;
-}
-
-.hand {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  margin: 0;
-  padding: var(--space-12) var(--space-16) var(--space-16);
-  border: 1px solid var(--mist);
-  border-radius: var(--radius-12);
-  background: var(--surface);
-}
-
-.hand legend {
-  padding: 0 var(--space-4);
-  color: var(--ink-2);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-/* A finger: a pill with its name; an enrolled finger carries the mark's dot, the chosen one an ink boundary. */
-button.finger {
-  gap: var(--space-8);
-  min-width: 5.5rem;
-  padding: 0 var(--space-16);
-  border-color: var(--mist);
-  font-weight: 400;
-}
-
-button.finger.current {
-  border-color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--ink);
-  font-weight: 600;
-}
-
-.badge {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--mark);
-}
 
 .prompt { margin-block: var(--space-16); }
 .prompt .notice { margin: 0; }
@@ -3479,4 +3408,214 @@ html[data-scrolling], .admin-list[data-scrolling], .admin-list:hover, .table-wra
   ::view-transition-old(.vt-carry) { animation: calc(160ms * var(--slow)) ease both vt-fade-out; }
   ::view-transition-new(.vt-carry) { animation: calc(160ms * var(--slow)) ease both vt-fade-in; }
   .account-row.is-fresh { animation-duration: calc(600ms * var(--slow)); }
+}
+
+/* The user screens in Light Table 3, flow 1 (H22, 2026-11-30): the home's tiles and the fingers' screen. */
+
+/* A view that changes inside its screen (the fingerprint's views): one box per view, for its view transition. */
+.view { display: flow-root; }
+
+/* The home: who is here and one line, then a tile per modality; each tile is one control, its plate the modality's
+   state. */
+.home { display: grid; gap: var(--space-48); }
+.home__head { display: grid; gap: 4px; }
+.home__head h1 { margin: 0; }
+.home__line { display: flex; align-items: center; gap: var(--space-4); }
+.home__line .lead { margin: 0; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-16); margin: 0; padding: 0; list-style: none; }
+a.tile {
+  display: grid;
+  gap: 2px;
+  padding: 12px 12px 16px;
+  border-radius: 18px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color calc(150ms * var(--slow)) ease, transform calc(160ms * var(--slow)) var(--ease-out);
+}
+a.tile:active { transform: scale(0.98); transition-duration: calc(150ms * var(--slow)), calc(100ms * var(--slow)); }
+@media (hover: hover) and (pointer: fine) {
+  a.tile:hover { background: var(--wash); }
+}
+.tile__plate {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.6;
+  margin-bottom: 10px;
+  border-radius: var(--radius-12);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--mist);
+}
+.tile__plate--empty { background: transparent; box-shadow: none; outline: 1.5px dashed var(--edge); outline-offset: -1.5px; }
+.tile__name { font-size: 18px; font-weight: 600; line-height: 1.35; }
+.tile__state { color: var(--ink-2); font-size: 15px; line-height: 1.4; }
+
+/* The emblems: rings of the face's and the voice's values and the combined test's three parts, drawn in ink. */
+.emblem { display: block; width: 54%; height: auto; overflow: visible; }
+.emblem path { fill: none; stroke: var(--ink); stroke-linecap: round; }
+.emblem--face path { stroke-width: 1.9; opacity: 0.78; }
+.emblem--voice path { stroke-width: 1.5; opacity: 0.78; }
+.emblem--arcs path { stroke: var(--mist); stroke-width: 13; }
+.emblem--arcs path.is-on { stroke: var(--ink); opacity: 0.85; }
+
+/* The hands: drawn palms down as on the scanner, small on the home's tile and large on the fingers' stage. */
+.hands { direction: ltr; }
+.hand__drawing { display: block; width: 100%; height: 100%; }
+.hand__shape { fill: var(--hand); }
+.hands--small { display: flex; align-items: center; justify-content: center; gap: 7%; width: 100%; }
+.hands--small .hand__box { display: block; width: 31%; aspect-ratio: 5 / 6; }
+.hand__dot { fill: none; stroke: var(--edge); stroke-width: 2.5; opacity: 0.5; }
+.hand__dot.is-on { fill: var(--mark); stroke: none; opacity: 1; }
+
+/* After each sign-in, once: the enrolled fingertips light and the rings draw themselves, as the screen settles. */
+@property --sweep { syntax: '<angle>'; inherits: false; initial-value: 360deg; }
+@keyframes sweep { from { --sweep: 0deg; } to { --sweep: 360deg; } }
+@keyframes dot-on { from { opacity: 0; scale: 0.3; } }
+.tiles.is-first .emblem {
+  -webkit-mask-image: conic-gradient(#000 var(--sweep), transparent 0);
+  mask-image: conic-gradient(#000 var(--sweep), transparent 0);
+  animation: sweep calc(480ms * var(--slow)) var(--ease-out) calc(250ms * var(--slow)) both;
+}
+.tiles.is-first .hand__dot.is-on {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dot-on calc(300ms * var(--slow)) var(--ease-out) calc((250ms + var(--i, 0) * 24ms) * var(--slow)) both;
+}
+
+/* The fingers' screen: the column beside the stage, both in the middle of the window. */
+.fingers {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
+  gap: var(--space-48);
+  align-items: center;
+  min-height: calc(100vh - var(--bar-height) - var(--space-48) - var(--space-64));
+}
+.fingers__column { display: grid; justify-items: start; align-content: center; gap: 4px; min-width: 0; }
+.fingers__back { margin: 0 0 var(--space-16); margin-inline-start: -8px; }
+.app[dir='rtl'] .icon-btn--back .icon { transform: scaleX(-1); }
+.fingers__title { min-height: 1.12em; margin: 0; }
+.fingers__name::first-letter, .fingers__name .swap__text::first-letter { text-transform: uppercase; }
+.fingers__state { margin: 0; }
+.fingers__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); min-height: var(--control); margin-top: var(--space-24); }
+.fingers__about, .fingers__delete, .delete { display: inline-flex; }
+.fingers__column .arriving { justify-self: stretch; }
+.fingers__column .notice { margin-block: var(--space-16) 0; }
+.fingers__search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  justify-self: stretch;
+  margin-top: var(--space-32);
+  padding-top: var(--space-24);
+  border-top: 1px solid var(--mist);
+}
+.fingers__search button { margin-inline-end: var(--space-4); }
+.fingers__stage { min-width: 0; }
+.hands--stage { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-16); }
+.hand { display: grid; justify-items: stretch; gap: var(--space-12); margin: 0; }
+.hand__plate {
+  display: grid;
+  place-items: center;
+  padding: 11% 9% 5%;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--mist);
+}
+.hands--stage .hand__box { position: relative; width: 100%; aspect-ratio: 5 / 6; }
+.hand__caption { display: grid; justify-items: center; gap: 0; text-align: center; }
+.hand__title { font-size: 16px; font-weight: 600; line-height: 1.4; }
+.hand__count { color: var(--ink-2); font-size: 14px; line-height: 1.45; }
+
+/* A fingertip: a round button on the tip; enrolled, it carries the mark's dot; the chosen one wears the ink ring,
+   which slides to the next chosen finger. Its name sits above it. */
+button.fingertip {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  translate: -50% -50%;
+  background: transparent;
+  transition: transform calc(160ms * var(--slow)) var(--ease-out);
+}
+button.fingertip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--wash);
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity calc(150ms * var(--slow)) ease, transform calc(160ms * var(--slow)) var(--ease-out);
+}
+button.fingertip:active:not(:disabled) { transform: scale(0.94); transition-duration: calc(100ms * var(--slow)); }
+@media (hover: hover) and (pointer: fine) {
+  button.fingertip:hover::before { opacity: 1; transform: scale(1); }
+  button.fingertip:hover .fingertip__name { color: var(--ink); }
+}
+.fingertip__mark {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  outline: 1.5px dashed var(--edge);
+  outline-offset: -1.5px;
+  transition: opacity calc(150ms * var(--slow)) ease;
+}
+.fingertip.is-on .fingertip__mark { outline: 1.5px solid var(--mark); background: radial-gradient(circle, var(--mark) 0 5px, transparent 5.5px); }
+.fingertip.is-unknown .fingertip__mark { opacity: 0; }
+.fingertip__ring { position: absolute; inset: 4px; border-radius: 50%; box-shadow: 0 0 0 2.5px var(--ink); pointer-events: none; }
+.fingertip__name {
+  position: absolute;
+  bottom: calc(100% - 4px);
+  left: 50%;
+  translate: -50% 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: color calc(150ms * var(--slow)) ease;
+}
+.fingertip[aria-pressed='true'] .fingertip__name { color: var(--ink); font-weight: 600; }
+/* The middle finger's name stands a little higher, clear of its neighbours' in the smallest window. */
+.fingertip--3 .fingertip__name { bottom: calc(100% + 6px); }
+
+/* The hands fly between the home's tile and the fingers' stage: one shared element per hand. */
+::view-transition-group(.vt-hand) {
+  z-index: 6;
+  animation-duration: calc(400ms * var(--slow));
+  animation-timing-function: var(--ease-in-out);
+}
+::view-transition-old(.vt-hand),
+::view-transition-new(.vt-hand) {
+  height: 100%;
+  object-fit: contain;
+  animation-duration: calc(400ms * var(--slow));
+  animation-timing-function: var(--ease-in-out);
+}
+
+/* At 1024 x 680 the screen keeps everything without scrolling. */
+@media (max-width: 1100px) {
+  .tiles { gap: var(--space-12); }
+  .fingers { gap: var(--space-32); }
+}
+@media (max-height: 720px) {
+  .home { gap: var(--space-32); }
+  .fingers__back { margin-bottom: var(--space-8); }
+  .fingers__search { margin-top: var(--space-24); padding-top: var(--space-16); }
+}
+
+/* Reduced motion: no press scale, no drawing in; the hands cross-fade in place. */
+@media (prefers-reduced-motion: reduce) {
+  a.tile:active, button.tip:active:not(:disabled) { transform: none; }
+  ::view-transition-group(.vt-hand) { animation-duration: 0s; }
+  ::view-transition-old(.vt-hand) { animation: calc(160ms * var(--slow)) ease both vt-fade-out; }
+  ::view-transition-new(.vt-hand) { animation: calc(160ms * var(--slow)) ease both vt-fade-in; }
 }

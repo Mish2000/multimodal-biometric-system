@@ -190,10 +190,16 @@ app.whenReady().then(async () => {
     await click(label, `document.querySelector('[role=menu]')`)
   }
   // Home through the bar. A change of screen is a view transition since 2026-11-29, so the screen before stays a frame
-  // or two after the press: the check waits for the home's own cards, not for words another screen may hold too.
+  // or two after the press: the check waits for the home's own tiles, not for words another screen may hold too.
   const home = async (label = 'Home') => {
     await click(label)
-    await until(() => page(`return location.hash === '#/' && Boolean(document.querySelector('.cards .card'))`), 'the home screen')
+    await until(() => page(`return location.hash === '#/' && Boolean(document.querySelector('.tiles .tile'))`), 'the home screen')
+  }
+  // A modality's tile on the home screen (Light Table 3, 2026-11-30), and the fingers' screen that the fingerprint's opens.
+  const openTile = (modality: string) => page(`document.querySelector('a.tile[data-tile="${modality}"]').click()`)
+  const openFingers = async () => {
+    await openTile('fingerprint')
+    await until(() => page(`return Boolean(document.querySelector('.hands--stage'))`), "the fingers' screen")
   }
   // The settings through the bar, waited for as the home is, before a choice is made in them.
   const settings = async (label = 'Settings') => {
@@ -223,7 +229,8 @@ app.whenReady().then(async () => {
     }
     return { all, small }`)
   // The view transitions that the next actions start (Light Table 3, 2026-11-29): for each, the keyframes its snapshots
-  // run once it is ready, as "old" or "new", with " app-bar" for the bar's own and " page-edge" for the page's lower edge.
+  // run once it is ready, as "old" or "new", with " app-bar" for the bar's own, " page-edge" for the page's lower edge
+  // and " hand" for the hands that fly between the home's tile and the fingers' screen (2026-11-30).
   type Ran = { part: string; name: string; duration: number; delay: number }
   // The page's scroll as the scroll rule shows it: the marker of a scrolling area, the thumb's colour, the lower edge.
   type Scrolled = { marked: boolean; thumb: string; edge: number }
@@ -243,7 +250,8 @@ app.whenReady().then(async () => {
             const part = pseudo.match(/^::view-transition-(old|new)\\(/)
             if (!part) continue
             const timing = a.effect.getTiming()
-            entry.push({ part: part[1] + (pseudo.includes('(app-bar)') ? ' app-bar' : pseudo.includes('(page-edge)') ? ' page-edge' : ''), name: a.animationName,
+            entry.push({ part: part[1] + (pseudo.includes('(app-bar)') ? ' app-bar' : pseudo.includes('(page-edge)') ? ' page-edge'
+              : pseudo.includes('(hand-') ? ' hand' : ''), name: a.animationName,
               duration: timing.duration, delay: timing.delay })
           }
         }, () => {})
@@ -458,7 +466,7 @@ app.whenReady().then(async () => {
     await shot('03-home')
 
     // H60: the combined test's card and page; with nothing enrolled it asks for a finger and one more modality first.
-    await page(`[...document.querySelectorAll('.card')].find((c) => c.querySelector('h2')?.textContent === 'Combined test').querySelector('a').click()`)
+    await openTile('fusion')
     await waitText('The combined test needs an enrolled finger and at least one more modality')
     const weights = await page(`return [...document.querySelectorAll('.points-list__weight b')].map((b) => b.textContent).join(',')`)
     check('the combined test shows each modality’s points and asks for its enrolments first (H60)', weights === '55,25,20', weights)
@@ -466,18 +474,41 @@ app.whenReady().then(async () => {
     await click('Back home')
     await waitText('Hello, dana')
 
+    // Light Table 3, flow 1 (2026-11-30): the home and the fingers' screen keep to the words at rest; the fingerprint's
+    // tile opens the fingers' screen, whose two hands fly from the tile to the stage and back as shared elements; a
+    // finger not enrolled offers its enrolment only.
+    await until(() => page(`return Boolean(document.querySelector('.tiles .tile'))`), "the home's tiles")
+    const homeWords = await words()
+    check('the home keeps to the words at rest: at most 60, at most 15 of them small', homeWords.all <= 60 && homeWords.small <= 15, homeWords)
+    await record()
+    await openFingers()
+    const toFingers = (await recorded())[0]
+    check("the tile's hands fly to the fingers' stage as shared elements",
+      ran(toFingers, 'old hand', '-ua-view-transition-fade-out') && ran(toFingers, 'new hand', '-ua-view-transition-fade-in') &&
+      ran(toFingers, 'new', 'vt-arrive'), toFingers)
+    const fingersWords = await words()
+    check("the fingers' screen keeps to the words at rest", fingersWords.all <= 60 && fingersWords.small <= 15, fingersWords)
+    await page(`document.querySelector('[data-finger="7"]').click()`)
+    await until(() => page(`return document.querySelector('[data-finger="7"]').getAttribute('aria-pressed') === 'true'`), 'the chosen finger')
+    check('a finger not enrolled offers its enrolment, not its verification', (await has('Enrol this finger')) && !(await has('Verify (1:1)')))
+    await shot('03a-fingers-chosen')
+    await record()
+    await page(`document.querySelector('.icon-btn--back').click()`)
+    await until(() => page(`return location.hash === '#/' && Boolean(document.querySelector('.tiles .tile'))`), 'the home screen')
+    const toHome = (await recorded())[0]
+    check('and fly back to the tile', ran(toHome, 'old hand', '-ua-view-transition-fade-out') && ran(toHome, 'new hand', '-ua-view-transition-fade-in'), toHome)
+
     // 3b. Fingerprint enrolment (H33), when the throwaway server has the real engines and stored captures
     // (MBS_CHECK_CAPTURES): only the scanner is replaced, by one that hands over three placements of a finger.
     if (server.fingerprint) {
-      await click('Open')
-      await waitText('Choose a finger. Verify an enrolled finger')
+      await openFingers()
       if (process.env.MBS_CHECK_IDENTIFY) {
-        await click('Identify a fingerprint (1:N)')
+        await click('Identify (1:N)')
         await waitText('Enrol at least one of your fingers')
         check('identification offers enrolment before the caller has an enrolled finger', !await has('Start identification'))
         await click('Choose a finger to enrol')
       }
-      const leftHand = `[...document.querySelectorAll('fieldset')].find((f) => f.querySelector('legend')?.textContent === 'Left hand')`
+      const leftHand = `document.querySelector('.hand__box[aria-label="Left hand"]')`
       await until(() => page(`return Boolean(${leftHand})`), 'the hands')
       await page(`${leftHand}.querySelectorAll('button')[1].click()`)
       await shot('03a-fingers')
@@ -501,13 +532,14 @@ app.whenReady().then(async () => {
       }
       if (await has('Show the 128 numbers')) check('unexpected', false)
       await click('Done')
-      await waitText('Enrol this finger again')
-      check('after the enrolment the finger shows as enrolled', await has('enrolled'))
+      await waitText('Enrol again')
+      check('after the enrolment the finger shows as enrolled', await page(`return document.querySelector('[data-finger="7"]').classList.contains('is-on')`))
       await home()
-      await waitText('Enrolled: left index')
-      check('the home card lists the enrolled finger', true)
+      await waitText('1 of 10 fingers')
+      check('the home tile shows the enrolled finger on its hands',
+        await page(`return document.querySelectorAll('a.tile[data-tile="fingerprint"] .hand__dot.is-on').length`) === 1)
       // H34: deleting the finger's enrolment, after a confirmation, with no new enrolment.
-      await click('Open')
+      await openFingers()
       await until(() => page(`return Boolean(${leftHand})`), 'the hands')
       await page(`${leftHand}.querySelectorAll('button')[1].click()`)
       // H35: a different finger, the same finger, cancellation and retry, with real engines.
@@ -523,8 +555,10 @@ app.whenReady().then(async () => {
       }
       const nextScan = (file: string) => fs.writeFileSync(path.join(run, 'scanner.json'), JSON.stringify([{ wait: 'finger', file }]))
       nextScan(captureFile(2, 1))
-      await click('Verify this finger (1:1)')
-      check('choosing a method does not start the scanner', await has('Choose how to compare') && !await has('Place the selected finger'))
+      await click('Verify (1:1)')
+      // The method's view arrives by a view transition, which keeps the fingers on screen a frame or two after the press.
+      await waitText('Choose how to compare')
+      check('choosing a method does not start the scanner', !await has('Place the selected finger'))
       await click('Start verification')
       await waitText('Fingerprint does not match', 90_000)
       check('a different finger is a completed non-match', await has('The result and its encrypted capture were saved.'))
@@ -578,19 +612,19 @@ app.whenReady().then(async () => {
       if (process.env.MBS_CHECK_PORE) {
         fs.writeFileSync(path.join(run, 'enable-pore'), 'yes')
         await home()
-        await click('Open')
+        await openFingers()
         await until(() => page(`return Boolean(${leftHand})`), 'the fingers before method choice')
         await page(`${leftHand}.querySelectorAll('button')[1].click()`)
-        await click('Verify this finger (1:1)')
+        await click('Verify (1:1)')
         const poreRadio = `document.querySelector('input[value="pore-sift"]')`
         // Reopening the page reloads availability after the test server enables the new method.
         await until(async () => {
           if (await page(`return ${poreRadio} && !${poreRadio}.disabled`)) return true
           await home()
-          await click('Open')
+          await openFingers()
           await until(() => page(`return Boolean(${leftHand})`), 'the fingers before refreshed method choice')
           await page(`${leftHand}.querySelectorAll('button')[1].click()`)
-          await click('Verify this finger (1:1)')
+          await click('Verify (1:1)')
           return false
         }, 'Pore SIFT availability')
         await page(`${poreRadio}.click()`)
@@ -632,7 +666,7 @@ app.whenReady().then(async () => {
         await click('Back to the fingers')
       }
       if (process.env.MBS_CHECK_LEARNED) {
-        await click('Verify this finger (1:1)')
+        await click('Verify (1:1)')
         await page(`document.querySelector('input[value="learned-pore"]').click()`)
         await shot('03l-method-choice-light')
         nativeTheme.themeSource = 'dark'
@@ -658,7 +692,7 @@ app.whenReady().then(async () => {
         if (placements.length !== 3) throw new Error('expected three stored left-index placements')
         const steps = placements.flatMap((name) => [{ wait: 'finger', file: path.join(captures, name) }, { wait: 'lift' }])
         fs.writeFileSync(path.join(run, 'scanner.json'), JSON.stringify(steps.slice(0, -1)))
-        await click('Enrol this finger again')
+        await click('Enrol again')
         await waitText('How your fingerprint is stored', 90_000)
         check('a new generic enrolment stores templates for all three methods', await has('Templates stored for: OpenCV SIFT, Pore SIFT, Pore CNN.'))
         await click('The points')
@@ -678,12 +712,12 @@ app.whenReady().then(async () => {
       await page(`window.__t.choose('עברית')`)
       await waitText('הגדרות')
       await home('מסך הבית')
-      await click('פתיחה')
-      const leftHebrew = `[...document.querySelectorAll('fieldset')].find((f) => f.querySelector('legend')?.textContent === 'יד שמאל')`
+      await openFingers()
+      const leftHebrew = `document.querySelector('.hand__box[aria-label="יד שמאל"]')`
       await until(() => page(`return Boolean(${leftHebrew})`), 'the Hebrew hands')
       await page(`${leftHebrew}.querySelectorAll('button')[1].click()`)
       nextScan(captureFile(7, 3))
-      await click('אימות האצבע הזו (1:1)')
+      await click('אימות (1:1)')
       if (process.env.MBS_CHECK_LEARNED) await page(`document.querySelector('input[value="learned-pore"]').click()`)
       else if (process.env.MBS_CHECK_PORE) await page(`document.querySelector('input[value="pore-sift"]').click()`)
       await shot('03l-method-choice-hebrew')
@@ -718,11 +752,11 @@ app.whenReady().then(async () => {
       await page(`window.__t.choose('English')`)
       await waitText('Settings')
       await home()
-      await click('Open')
+      await openFingers()
       await until(() => page(`return Boolean(${leftHand})`), 'the hands again')
       await page(`${leftHand}.querySelectorAll('button')[1].click()`)
       fs.writeFileSync(path.join(run, 'scanner.json'), JSON.stringify([{ hang: true }]))
-      await click('Verify this finger (1:1)')
+      await click('Verify (1:1)')
       await click('Start verification')
       await waitText('Place the selected finger on the scanner')
       await shot('03h-verification-capture')
@@ -740,7 +774,7 @@ app.whenReady().then(async () => {
       await click('Back to the fingers')
       if (process.env.MBS_CHECK_IDENTIFY) {
         nextScan(captureFile(7, 3))
-        await click('Identify a fingerprint (1:N)')
+        await click('Identify (1:N)')
         await waitText('Find the closest enrolled fingerprint')
         check('identification waits for an explicit start without selecting a finger',
           JSON.parse(fs.readFileSync(path.join(run, 'scanner.json'), 'utf8')).length === 1)
@@ -818,8 +852,8 @@ app.whenReady().then(async () => {
           }, 'all three engines to be configured')
           await click('Back to the fingers')
           await home()
-          await click('Open')
-          await click('Identify a fingerprint (1:N)')
+          await openFingers()
+          await click('Identify (1:N)')
           await until(() => page(`return ${poreRadio} && !${poreRadio}.disabled && ${learnedRadio} && !${learnedRadio}.disabled`), 'all three identification choices')
           nextScan(captureFile(7, 3))
           const count = identifyRuns.length
@@ -880,9 +914,9 @@ app.whenReady().then(async () => {
         await settings()
         await page(`window.__t.choose('עברית')`)
         await home('מסך הבית')
-        await click('פתיחה')
+        await openFingers()
         nextScan(captureFile(2, 3))
-        await click('זיהוי טביעת אצבע (1:N)')
+        await click('זיהוי (1:N)')
         if (process.env.MBS_CHECK_IDENTIFY_METHODS) {
           const radio = 'document.querySelector(\'input[value="learned-pore"]\')'
           await until(() => page(`return ${radio} && !${radio}.disabled`), 'the Pore CNN choice in Hebrew')
@@ -905,7 +939,7 @@ app.whenReady().then(async () => {
         await settings('הגדרות')
         await page(`window.__t.choose('English')`)
         await home()
-        await click('Open')
+        await openFingers()
         await until(() => page(`return Boolean(${leftHand})`), 'the fingers after identification')
         await page(`${leftHand}.querySelectorAll('button')[1].click()`)
       }
@@ -915,7 +949,7 @@ app.whenReady().then(async () => {
       const closedMark = path.join(run, 'scanner.closed')
       fs.rmSync(closedMark, { force: true })
       fs.writeFileSync(path.join(run, 'scanner.json'), JSON.stringify([{ hang: true }]))
-      await click('Enrol this finger again')
+      await click('Enrol again')
       await waitText('Place the finger on the scanner and hold it still until it is kept.')
       await shot('03c-enrolment-waiting')
       check('an enrolment waits for the finger before the reload', !fs.existsSync(closedMark))
@@ -931,17 +965,17 @@ app.whenReady().then(async () => {
       const againSteps = captureFiles.filter((name) => /_f07_p[123]_.*\.png$/.test(name)).sort()
         .flatMap((name) => [{ wait: 'finger', file: path.join(captures, name) }, { wait: 'lift' }])
       fs.writeFileSync(path.join(run, 'scanner.json'), JSON.stringify(againSteps.slice(0, -1)))
-      await click('Enrol this finger again')
+      await click('Enrol again')
       await waitText('How your fingerprint is stored', 90_000)
       check('an enrolment after the reload finds the scanner free and completes', !await has('busy'))
       await click('Why it was accepted')
       await click('Done')
-      await waitText('Enrol this finger again')
-      await click('Delete this finger’s enrolment')
+      await waitText('Enrol again')
+      await page(`window.__t.named('Delete this finger’s enrolment').click()`)
       await waitText('Delete the enrolment of the left index?')
       await shot('03c-delete-confirm')
       await click('Delete')
-      await waitText('The enrolment of the left index was deleted.')
+      await waitText('The enrolment of the left index was deleted')
       check('a finger’s enrolment is deleted after a confirmation (H34)', await has('Enrol this finger'))
       await home()
       await waitText('Not enrolled yet')
@@ -953,7 +987,7 @@ app.whenReady().then(async () => {
     // Chromium's synthetic one, which shows no face: the live view must open it, have the engine look at its
     // frames and keep the button off. Enrolling a real face is the researcher's manual check.
     if (server.face) {
-      const openCard = (name: string) => page(`[...document.querySelectorAll('.card')].find((c) => c.querySelector('h2')?.textContent === ${JSON.stringify(name)}).querySelector('a').click()`)
+      const openCard = (name: string) => openTile(name.toLowerCase())
       await waitText('Not enrolled yet')
       await openCard('Face')
       await waitText('The face is recognised by SFace')
@@ -1111,7 +1145,7 @@ app.whenReady().then(async () => {
     // a person's voice), so its recordings pass the checks and match each other: the check enrols that synthetic
     // voice through the real engine, looks at the result, and deletes the enrolment again.
     if (server.voice) {
-      const openCard = (name: string) => page(`[...document.querySelectorAll('.card')].find((c) => c.querySelector('h2')?.textContent === ${JSON.stringify(name)}).querySelector('a').click()`)
+      const openCard = (name: string) => openTile(name.toLowerCase())
       await waitText('Not enrolled yet')
       await openCard('Voice')
       await waitText('The voice is recognised by ECAPA-TDNN')

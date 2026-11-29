@@ -3,6 +3,7 @@
 import { createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import type { Account, ApiResult, Language, RouteName } from '../../shared/bridge'
+import { markEntry } from './frame/firstEntry'
 import { TEXTS, type Texts } from './texts'
 
 interface SessionValue {
@@ -38,6 +39,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [account])
 
   const enter = useCallback((next: Account) => {
+    markEntry() // the home's moment plays once per entry (frame/firstEntry.ts)
     picked.current = false
     setScreenLanguage(next.language)
     setAccount(next)

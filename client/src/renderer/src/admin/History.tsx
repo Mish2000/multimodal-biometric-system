@@ -15,6 +15,7 @@ import { useSession } from '../session'
 import { errorText, type Texts } from '../texts'
 import { Icon } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
+import { withRatios } from '../ui/ratios'
 import { Tag } from '../ui/Tag'
 import { AdminHead } from './AdminHead'
 import { FilterPill, type Choice } from './FilterPill'
@@ -62,11 +63,6 @@ function presetOf(state: unknown): Chosen {
     }
   }
   return chosen as unknown as Chosen
-}
-
-// Ratios such as 1:1 and 1:N keep their order inside Hebrew.
-export function withRatios(text: string): ReactNode {
-  return text.split(/(\d:[\dN])/).map((piece, index) => (index % 2 === 1 ? <bdi key={index}>{piece}</bdi> : piece))
 }
 
 function filtersOf(chosen: Chosen, user: string): HistoryFilters {

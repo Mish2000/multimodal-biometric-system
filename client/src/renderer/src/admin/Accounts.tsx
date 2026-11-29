@@ -12,9 +12,9 @@ import { useSession } from '../session'
 import { errorText, type Texts } from '../texts'
 import { Icon } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
+import { withRatios } from '../ui/ratios'
 import { Tag } from '../ui/Tag'
 import { AdminHead } from './AdminHead'
-import { withRatios } from './History'
 
 export interface AccountRow {
   id: string

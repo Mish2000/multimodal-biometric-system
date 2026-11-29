@@ -579,7 +579,7 @@ describe('the navigation', () => {
     await signIn('dana', 'dana password 1')
     expect(await screen.findByRole('heading', { name: 'Hello, dana' })).toBeTruthy()
     expect(await screen.findAllByText('Not enrolled yet')).toHaveLength(3)
-    for (const name of ['Fingerprint', 'Face', 'Voice']) expect(screen.getByRole('heading', { name })).toBeTruthy()
+    for (const name of ['Fingerprint', 'Face', 'Voice']) expect(screen.getByRole('link', { name: new RegExp(`^${name}`) })).toBeTruthy()
     await waitFor(() => expect(server.themes).toEqual(['system', 'light']))
     // Light Table 3 (2026-11-29): the sign-out is in the account's menu, which names the account and its role.
     fireEvent.click(screen.getByRole('button', { name: 'Account: dana' }))
@@ -601,8 +601,8 @@ describe('the navigation', () => {
     const home = within(places).getByRole('link', { name: 'Home' })
     const settings = within(places).getByRole('link', { name: 'Settings' })
     expect(home.getAttribute('aria-current')).toBe('page')
-    fireEvent.click((await screen.findAllByRole('link', { name: 'Open' }))[0]!)
-    expect(await screen.findByRole('heading', { name: 'Fingerprint', level: 1 })).toBeTruthy()
+    fireEvent.click(await screen.findByRole('link', { name: /^Fingerprint/ }))
+    expect(await screen.findByRole('heading', { name: 'Choose a finger', level: 1 })).toBeTruthy()
     expect(document.documentElement.dataset.route).toBe('forward')
     expect(home.getAttribute('aria-current')).toBe('page')
     fireEvent.click(settings)
@@ -1434,11 +1434,9 @@ const SAVED: EnrolmentEvent = {
   not_kept: [],
 }
 
-// A modality card's link on the home screen.
+// A modality's tile on the home screen (Light Table 3): one link, named by the modality and then its state.
 async function cardLink(modality: string) {
-  const heading = await screen.findByRole('heading', { name: modality, level: 2 })
-  const hebrew = /[֐-׿]/.test(modality)
-  return within(heading.closest('li')!).getByRole('link', { name: hebrew ? 'פתיחה' : 'Open' })
+  return screen.findByRole('link', { name: new RegExp(`^${modality}`) })
 }
 
 async function openFingerprint() {
@@ -1446,7 +1444,7 @@ async function openFingerprint() {
   open('/sign-in')
   await signIn('dana', 'dana password 1')
   fireEvent.click(await cardLink('Fingerprint'))
-  await screen.findByRole('heading', { name: 'Fingerprint' })
+  await screen.findByRole('heading', { name: 'Choose a finger' })
 }
 
 describe('fingerprint enrolment (H33)', () => {
@@ -1493,8 +1491,10 @@ describe('fingerprint enrolment (H33)', () => {
     expect(screen.getByText('601')).toBeTruthy()
     expect(screen.getAllByText('above 57: match')).toHaveLength(3)
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
-    await screen.findByText('enrolled')
-    expect(screen.getByRole('button', { name: 'Enrol this finger again' })).toBeTruthy()
+    await screen.findByText('Enrolled')
+    expect(screen.getByRole('button', { name: 'Enrol again' })).toBeTruthy()
+    // What an enrolment means is behind its info control (Light Table 3).
+    fireEvent.click(screen.getByRole('button', { name: 'About enrolment' }))
     expect(screen.getByText('A new enrolment replaces the earlier one; the earlier one stays stored.')).toBeTruthy()
   })
 
@@ -1540,7 +1540,7 @@ describe('fingerprint enrolment (H33)', () => {
     open('/sign-in')
     await signIn('noa', 'noa password 1')
     fireEvent.click(await cardLink('טביעת אצבע'))
-    expect(await screen.findByRole('heading', { name: 'טביעת אצבע' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'בחירת אצבע' })).toBeTruthy()
     expect(screen.getByRole('group', { name: 'יד שמאל' })).toBeTruthy()
   })
 })
@@ -1561,7 +1561,7 @@ const VERIFY_STARTED: VerificationEvent = { type: 'started', finger: 7, threshol
 async function startVerification() {
   await openFingerprint()
   fireEvent.click(within(screen.getByRole('group', { name: 'Left hand' })).getByRole('button', { name: /Index/ }))
-  fireEvent.click(screen.getByRole('button', { name: 'Verify this finger (1:1)' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
   if (server.fingers.includes(7)) fireEvent.click(await screen.findByRole('button', { name: 'Start verification' }))
 }
 
@@ -1572,7 +1572,7 @@ describe('fingerprint verification (H35)', () => {
     await openFingerprint()
     expect(screen.queryByRole('radio')).toBeNull()
     fireEvent.click(within(screen.getByRole('group', { name: 'Left hand' })).getByRole('button', { name: /Index/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Verify this finger (1:1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
     expect(screen.getByRole('radio', { name: 'OpenCV SIFT' })).toHaveProperty('checked', true)
     fireEvent.click(screen.getByRole('radio', { name: 'Pore SIFT' }))
     expect(server.verifications).toEqual([])
@@ -1593,7 +1593,7 @@ describe('fingerprint verification (H35)', () => {
     server.verification = [{ type: 'preparing_templates', completed: 0, total: 3 }]
     await openFingerprint()
     fireEvent.click(within(screen.getByRole('group', { name: 'Left hand' })).getByRole('button', { name: /Index/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Verify this finger (1:1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
     fireEvent.click(screen.getByRole('radio', { name: 'Pore SIFT' }))
     fireEvent.click(screen.getByRole('button', { name: 'Start verification' }))
     await screen.findByText('Creating Pore SIFT templates (0 of 3)…')
@@ -1609,7 +1609,7 @@ describe('fingerprint verification (H35)', () => {
     server.fingers = [7]
     await openFingerprint()
     fireEvent.click(within(screen.getByRole('group', { name: 'Left hand' })).getByRole('button', { name: /Index/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Verify this finger (1:1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
     expect(screen.getByRole('radio', { name: 'Pore SIFT' })).toHaveProperty('disabled', true)
     expect(screen.getByRole('radio', { name: 'OpenCV SIFT' })).toHaveProperty('disabled', false)
     expect(screen.getByText('This method is unavailable on this computer. Check the server configuration.')).toBeTruthy()
@@ -1621,7 +1621,7 @@ describe('fingerprint verification (H35)', () => {
     server.verification = [VERIFY_STARTED, { type: 'place', capture: 1, maximum: 12 }]
     open('/fingerprint', true)
     fireEvent.click(within(await screen.findByRole('group', { name: 'Left hand' })).getByRole('button', { name: /Index/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Verify this finger (1:1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Start verification' }))
     await screen.findByText('Place the selected finger on the scanner and hold it still.')
     expect(server.verifications).toHaveLength(1)
@@ -1639,12 +1639,25 @@ describe('fingerprint verification (H35)', () => {
     expect(server.cancelled).toBe(0)
   })
 
-  it('offers enrolment or home before starting a scan of an unenrolled finger', async () => {
-    await startVerification()
-    expect(await screen.findByText(/Enrol this finger before verifying/)).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Back to home' })).toBeTruthy()
-    expect(server.verifications).toEqual([])
-    fireEvent.click(screen.getByRole('button', { name: 'Enrol this finger' }))
+  // Light Table 3 (2026-11-30): a finger not enrolled offers its enrolment only; a finger whose enrolment went away while
+  // it was chosen is still said so (H15).
+  it('offers only enrolment for a finger that is not enrolled', async () => {
+    await openFingerprint()
+    fireEvent.click(within(screen.getByRole('group', { name: 'Left hand' })).getByRole('button', { name: 'Index' }))
+    expect(screen.queryByRole('button', { name: 'Verify (1:1)' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Enrol this finger' })).toBeTruthy()
+  })
+
+  it('offers enrolment again when a finger’s enrolment went away after it was chosen', async () => {
+    server.fingers = [7]
+    await openFingerprint()
+    fireEvent.click(within(screen.getByRole('group', { name: 'Left hand' })).getByRole('button', { name: /Index/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
+    // The server's answer once the finger's enrolment is gone (deleted elsewhere after it was chosen).
+    server.verification = [{ type: 'failed', error: 'not_enrolled' }]
+    fireEvent.click(await screen.findByRole('button', { name: 'Start verification' }))
+    expect(await screen.findByText('This finger is not enrolled.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Enrol this finger again' }))
     await waitFor(() => expect(server.enrolments).toEqual([7]))
   })
 
@@ -1699,7 +1712,7 @@ describe('fingerprint verification (H35)', () => {
     expect(server.verificationCancels).toEqual([previous])
     fireEvent.click(await cardLink('Fingerprint'))
     fireEvent.click(within(await screen.findByRole('group', { name: 'Left hand' })).getByRole('button', { name: /Index/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Verify this finger (1:1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Start verification' }))
     await screen.findByText('Place the selected finger on the scanner and hold it still.')
     act(() => server.emitVerification(VERIFIED, previous))
@@ -1714,7 +1727,7 @@ describe('fingerprint verification (H35)', () => {
     expect(screen.getByRole('button', { name: 'Enrol this finger again' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Back to the fingers' }))
     server.verification = [{ type: 'failed', error: 'server_unreachable' }]
-    fireEvent.click(await screen.findByRole('button', { name: 'Verify this finger (1:1)' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Verify (1:1)' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Start verification' }))
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'The connection to the server ended. A completed result may already have been saved. Check the server before starting a new verification.')
   })
@@ -1725,7 +1738,7 @@ describe('fingerprint verification (H35)', () => {
     server.verification = [VERIFIED]
     open('/fingerprint')
     fireEvent.click(within(await screen.findByRole('group', { name: 'יד שמאל' })).getByRole('button', { name: /מורה/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'אימות האצבע הזו (1:1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'אימות (1:1)' }))
     fireEvent.click(await screen.findByRole('button', { name: 'התחלת האימות' }))
     expect(await screen.findByRole('heading', { name: 'נמצאה התאמה לטביעת האצבע' })).toBeTruthy()
     expect(screen.getByText('הנחה 4')).toBeTruthy()
@@ -1744,7 +1757,7 @@ describe('the same capture with another method (H59)', () => {
       { ...VERIFIED, accepted: false, score: 31, capture: { ...origin, reused: false } }]
     open('/fingerprint')
     fireEvent.click(within(await screen.findByRole('group', { name: he ? 'יד שמאל' : 'Left hand' })).getByRole('button', { name: he ? /מורה/ : /Index/ }))
-    fireEvent.click(screen.getByRole('button', { name: he ? 'אימות האצבע הזו (1:1)' : 'Verify this finger (1:1)' }))
+    fireEvent.click(screen.getByRole('button', { name: he ? 'אימות (1:1)' : 'Verify (1:1)' }))
     fireEvent.click(await screen.findByRole('button', { name: he ? 'התחלת האימות' : 'Start verification' }))
     // A non-match offers another method too.
     fireEvent.click(await screen.findByRole('button', { name: he ? 'החלפת שיטה' : 'Change method' }))
@@ -1778,7 +1791,7 @@ describe('the same capture with another method (H59)', () => {
     server.verification = [{ type: 'captured', image: 'cG5n', checks: [] }, { ...VERIFIED, capture: { ...taken, reused: false } }]
     await openFingerprint()
     fireEvent.click(within(screen.getByRole('group', { name: 'Left hand' })).getByRole('button', { name: /Index/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Verify this finger (1:1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Start verification' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Change method' }))
     fireEvent.click(await screen.findByRole('radio', { name: 'Pore SIFT' }))
@@ -1793,7 +1806,7 @@ describe('the same capture with another method (H59)', () => {
     const identified = IDENTIFIED as Extract<IdentificationEvent, { type: 'identified' }>
     server.identification = [{ type: 'captured', image: 'cG5n', checks: [] }, { ...identified, capture: { ...origin, reused: false } }]
     await openFingerprint()
-    fireEvent.click(await screen.findByRole('button', { name: 'Identify a fingerprint (1:N)' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Identify (1:N)' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Start identification' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Change method' }))
     expect((await screen.findByText(/^The capture from /)).closest('figure')!.textContent).toContain('OpenCV SIFT: found, score 90')
@@ -1823,7 +1836,7 @@ describe('learned verification and generic enrolment clarity (H39)', () => {
     const hands = await screen.findByRole('group', { name: he ? 'יד שמאל' : 'Left hand' })
     expect(screen.queryByRole('radio')).toBeNull()
     fireEvent.click(within(hands).getByRole('button', { name: he ? /מורה/ : /Index/ }))
-    fireEvent.click(screen.getByRole('button', { name: he ? 'אימות האצבע הזו (1:1)' : 'Verify this finger (1:1)' }))
+    fireEvent.click(screen.getByRole('button', { name: he ? 'אימות (1:1)' : 'Verify (1:1)' }))
     fireEvent.click(await screen.findByRole('radio', { name: 'Pore CNN' }))
     expect(server.verifications).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: he ? 'התחלת האימות' : 'Start verification' }))
@@ -1858,10 +1871,10 @@ describe('learned verification and generic enrolment clarity (H39)', () => {
     server.fingers = [7]
     await openFingerprint()
     fireEvent.click(within(screen.getByRole('group', { name: 'Left hand' })).getByRole('button', { name: /Index/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Verify this finger (1:1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
     fireEvent.click(await screen.findByRole('radio', { name: 'Pore CNN' }))
     fireEvent.click(screen.getByRole('button', { name: 'Back to the fingers' }))
-    expect(screen.getByRole('button', { name: 'Enrol this finger again' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Enrol again' })).toBeTruthy()
     expect(server.verifications).toEqual([])
     expect(server.verificationCancels).toEqual([])
   })
@@ -1914,7 +1927,7 @@ describe('fingerprint identification (H41)', () => {
     server.fingers = [7]
     server.identification = [IDENTIFIED]
     open('/fingerprint', true)
-    fireEvent.click(await screen.findByRole('button', { name: he ? 'זיהוי טביעת אצבע (1:N)' : 'Identify a fingerprint (1:N)' }))
+    fireEvent.click(await screen.findByRole('button', { name: he ? 'זיהוי (1:N)' : 'Identify (1:N)' }))
     expect(server.identifications).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: he ? 'התחלת הזיהוי' : 'Start identification' }))
     expect(await screen.findByRole('heading', { name: he ? 'נמצאה טביעת אצבע תואמת' : 'A matching fingerprint was found' })).toBeTruthy()
@@ -1943,7 +1956,7 @@ describe('fingerprint identification (H41)', () => {
       ...IDENTIFIED, match_view: { rank: 2, finger: 7, placement: 3, reference_image: 'OWN', count: 1, pairs: btoa(String.fromCharCode(...data)) },
     }]
     open('/fingerprint', true)
-    fireEvent.click(await screen.findByRole('button', { name: he ? 'זיהוי טביעת אצבע (1:N)' : 'Identify a fingerprint (1:N)' }))
+    fireEvent.click(await screen.findByRole('button', { name: he ? 'זיהוי (1:N)' : 'Identify (1:N)' }))
     fireEvent.click(screen.getByRole('button', { name: he ? 'התחלת הזיהוי' : 'Start identification' }))
     expect(await screen.findByText(he ? /לאצבע שלך: מורה שמאל, במקום 2 ברשימה/ : /with your left index, rank 2 in the list/)).toBeTruthy()
     const drawing = screen.getByRole('img', { name: he ? 'טביעת האצבע החדשה והשמורה עם 1 זוגות נקודות תואמות' : 'New and stored fingerprints with 1 matched point pairs' })
@@ -1960,7 +1973,7 @@ describe('fingerprint identification (H41)', () => {
       ...IDENTIFIED, candidates: [{ rank: 1, own: false, finger: null, score: 90, accepted: true }],
     }]
     await openFingerprint()
-    fireEvent.click(screen.getByRole('button', { name: 'Identify a fingerprint (1:N)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Identify (1:N)' }))
     fireEvent.click(screen.getByRole('button', { name: 'Start identification' }))
     expect(await screen.findByText('None of your own prints is among the candidates shown, so there is no drawing. Other users’ prints are never drawn.')).toBeTruthy()
     expect(screen.queryByRole('img', { name: /matched point pairs/ })).toBeNull()
@@ -1968,7 +1981,7 @@ describe('fingerprint identification (H41)', () => {
 
   it('requires enrolment before starting identification', async () => {
     await openFingerprint()
-    fireEvent.click(screen.getByRole('button', { name: 'Identify a fingerprint (1:N)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Identify (1:N)' }))
     expect(screen.getByText('Enrol at least one of your fingers before using fingerprint identification.')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Back to home' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Choose a finger to enrol' }))
@@ -1983,7 +1996,7 @@ describe('fingerprint identification (H41)', () => {
       { type: 'searching', completed: 4, total: 9 },
     ]
     await openFingerprint()
-    fireEvent.click(screen.getByRole('button', { name: 'Identify a fingerprint (1:N)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Identify (1:N)' }))
     fireEvent.click(screen.getByRole('button', { name: 'Start identification' }))
     await screen.findByText('Compared 4 of 9 stored templates…')
     expect(screen.getByRole('progressbar')).toHaveProperty('value', 4)
@@ -1992,7 +2005,7 @@ describe('fingerprint identification (H41)', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Home' }))
     expect(server.identificationCancels).toEqual([previous])
     fireEvent.click(await cardLink('Fingerprint'))
-    fireEvent.click(await screen.findByRole('button', { name: 'Identify a fingerprint (1:N)' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Identify (1:N)' }))
     act(() => server.emitIdentification(IDENTIFIED, previous))
     expect(screen.queryByText('A matching fingerprint was found')).toBeNull()
     expect(screen.getByRole('button', { name: 'Start identification' })).toBeTruthy()
@@ -2002,7 +2015,7 @@ describe('fingerprint identification (H41)', () => {
     server.fingers = [7]
     server.identification = [{ type: 'rejected', image: 'AAAA', checks: CHECKS, score: 20, minimum: 35 }, { type: 'lift' }]
     await openFingerprint()
-    fireEvent.click(screen.getByRole('button', { name: 'Identify a fingerprint (1:N)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Identify (1:N)' }))
     fireEvent.click(screen.getByRole('button', { name: 'Start identification' }))
     await screen.findByText(/The quality is 20, below the minimum of 35/)
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -2019,7 +2032,7 @@ describe('fingerprint identification (H41)', () => {
     server.fingers = [7]
     server.identification = [{ ...IDENTIFIED, tied_leaders: 2 }]
     await openFingerprint()
-    fireEvent.click(screen.getByRole('button', { name: 'Identify a fingerprint (1:N)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Identify (1:N)' }))
     fireEvent.click(screen.getByRole('button', { name: 'Start identification' }))
     expect(await screen.findByText('2 candidates share the highest score. The result does not select a unique candidate.')).toBeTruthy()
     server.identification = [{ type: 'failed', error: 'gallery_changed' }]
@@ -2044,7 +2057,7 @@ describe('pore-method identification (H42)', () => {
       { type: 'preparing_templates', algorithm, completed: 1, total: 3 },
     ]
     open('/fingerprint', true)
-    fireEvent.click(await screen.findByRole('button', { name: he ? 'זיהוי טביעת אצבע (1:N)' : 'Identify a fingerprint (1:N)' }))
+    fireEvent.click(await screen.findByRole('button', { name: he ? 'זיהוי (1:N)' : 'Identify (1:N)' }))
     expect(screen.getByRole('radio', { name: 'OpenCV SIFT' })).toHaveProperty('checked', true)
     fireEvent.click(screen.getByRole('radio', { name }))
     expect(server.identifications).toEqual([])
@@ -2074,7 +2087,7 @@ describe('pore-method identification (H42)', () => {
     server.fingers = [7]
     server.poreAvailable = server.learnedAvailable = false
     await openFingerprint()
-    fireEvent.click(screen.getByRole('button', { name: 'Identify a fingerprint (1:N)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Identify (1:N)' }))
     expect(screen.getByRole('radio', { name: 'Pore SIFT' })).toHaveProperty('disabled', true)
     expect(screen.getByRole('radio', { name: 'Pore CNN' })).toHaveProperty('disabled', true)
     expect(screen.getByRole('radio', { name: 'OpenCV SIFT' })).toHaveProperty('checked', true)
@@ -2086,7 +2099,7 @@ describe('pore-method identification (H42)', () => {
     server.fingers = [7]
     server.identification = [{ type: 'preparing_templates', algorithm: 'learned-pore', completed: 2, total: 6 }]
     await openFingerprint()
-    fireEvent.click(screen.getByRole('button', { name: 'Identify a fingerprint (1:N)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Identify (1:N)' }))
     fireEvent.click(screen.getByRole('radio', { name: 'Pore CNN' }))
     fireEvent.click(screen.getByRole('button', { name: 'Start identification' }))
     await screen.findByText('Creating Pore CNN templates (2 of 6)…')
@@ -2114,7 +2127,7 @@ describe('OpenCV SIFT match illustration (H43)', () => {
     }]
     open('/fingerprint')
     fireEvent.click(within(await screen.findByRole('group', { name: he ? 'יד שמאל' : 'Left hand' })).getByRole('button', { name: he ? /מורה/ : /Index/ }))
-    fireEvent.click(screen.getByRole('button', { name: he ? 'אימות האצבע הזו (1:1)' : 'Verify this finger (1:1)' }))
+    fireEvent.click(screen.getByRole('button', { name: he ? 'אימות (1:1)' : 'Verify (1:1)' }))
     fireEvent.click(screen.getByRole('button', { name: he ? 'התחלת האימות' : 'Start verification' }))
     const drawing = await screen.findByRole('img', { name: he ? 'טביעת האצבע החדשה והשמורה עם 2 זוגות נקודות תואמות' : 'New and stored fingerprints with 2 matched point pairs' })
     expect([...drawing.querySelectorAll('image')].map((image) => image.getAttribute('href'))).toEqual([
@@ -2163,7 +2176,7 @@ describe('pore match illustrations (H44)', () => {
       }]
       open('/fingerprint')
       fireEvent.click(within(await screen.findByRole('group', { name: he ? 'יד שמאל' : 'Left hand' })).getByRole('button', { name: he ? /מורה/ : /Index/ }))
-      fireEvent.click(screen.getByRole('button', { name: he ? 'אימות האצבע הזו (1:1)' : 'Verify this finger (1:1)' }))
+      fireEvent.click(screen.getByRole('button', { name: he ? 'אימות (1:1)' : 'Verify (1:1)' }))
       fireEvent.click(await screen.findByRole('radio', { name: method }))
       fireEvent.click(screen.getByRole('button', { name: he ? 'התחלת האימות' : 'Start verification' }))
       expect(await screen.findByRole('heading', { name: he ? 'התאמות הנקבוביות בהשוואה הזו' : 'Pore matches in this comparison' })).toBeTruthy()
@@ -2183,7 +2196,7 @@ describe('deleting a finger’s enrolment (H34)', () => {
     server.fingers = [2, 7]
     await openFingerprint()
     const left = screen.getByRole('group', { name: 'Left hand' })
-    expect(within(left).getByRole('button', { name: /Index/ }).textContent).toContain('enrolled')
+    expect(within(left).getByRole('button', { name: 'Index, enrolled' })).toBeTruthy()
     fireEvent.click(within(left).getByRole('button', { name: /Index/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Delete this finger’s enrolment' }))
     expect(screen.getByRole('alertdialog').textContent).toContain('Delete the enrolment of the left index?')
@@ -2204,6 +2217,63 @@ describe('deleting a finger’s enrolment (H34)', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Right hand' })).getByRole('button', { name: 'Thumb' }))
     expect(screen.getByRole('button', { name: 'Enrol this finger' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Delete this finger’s enrolment' })).toBeNull()
+  })
+})
+
+// Light Table 3, flow 1 (2026-11-30): the home's tiles, and the fingers' screen with the hands.
+describe('the home and the fingers’ screen (Light Table 3)', () => {
+  it('shows each modality as one tile with its state', async () => {
+    server.fingers = [2, 7]
+    server.face = { enrolled: true }
+    server.add('dana', 'user')
+    open('/sign-in')
+    await signIn('dana', 'dana password 1')
+    const tile = async (name: RegExp) => (await screen.findByRole('link', { name })).textContent
+    expect(await tile(/^Fingerprint/)).toBe('Fingerprint2 of 10 fingers')
+    expect(await tile(/^Face/)).toBe('FaceEnrolled')
+    expect(await tile(/^Voice/)).toBe('VoiceNot enrolled yet')
+    expect(await tile(/^Combined test/)).toBe('Combined testReady')
+    // The fingerprint's tile shows the enrolled fingers on its small hands.
+    const fingerprint = await screen.findByRole('link', { name: /^Fingerprint/ })
+    expect(fingerprint.querySelectorAll('.hand__dot.is-on')).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: 'About the modalities' }))
+    expect(screen.getByRole('dialog', { name: 'About the modalities' }).textContent).toContain('In each modality you enrol once')
+  })
+
+  it('names the chosen finger, and moves the choice from the keyboard in the order the fingers lie', async () => {
+    server.fingers = [7]
+    await openFingerprint()
+    expect(screen.getByText('1 of 10 fingers enrolled')).toBeTruthy()
+    const index = within(screen.getByRole('group', { name: 'Left hand' })).getByRole('button', { name: 'Index, enrolled' })
+    // The headline's words change in place: the old ones leave as the new arrive.
+    const headline = async (text: string) => waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(text))
+    fireEvent.click(index)
+    await headline('left index')
+    expect(screen.getByText('Enrolled')).toBeTruthy()
+    expect(index.getAttribute('aria-pressed')).toBe('true')
+    // One tab stop for the hands: the chosen finger's. The arrows go on to the left thumb, then the right thumb.
+    expect([...document.querySelectorAll<HTMLButtonElement>('.fingertip')].filter((button) => button.tabIndex === 0)).toEqual([index])
+    fireEvent.keyDown(index, { key: 'ArrowRight' })
+    await headline('left thumb')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Thumb', pressed: true }))
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' })
+    await headline('right thumb')
+    expect(screen.getByText('Not enrolled yet')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Verify (1:1)' })).toBeNull()
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' })
+    await headline('left little')
+  })
+
+  it('moves forward into a view of the screen and back out of it', async () => {
+    server.fingers = [7]
+    await openFingerprint()
+    fireEvent.click(within(screen.getByRole('group', { name: 'Left hand' })).getByRole('button', { name: /Index/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
+    expect(await screen.findByRole('heading', { name: 'Fingerprint verification (1:1)' })).toBeTruthy()
+    expect(document.documentElement.dataset.route).toBe('forward')
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the fingers' }))
+    expect(await screen.findByRole('heading', { name: 'left index' })).toBeTruthy()
+    expect(document.documentElement.dataset.route).toBe('back')
   })
 })
 
@@ -3042,7 +3112,7 @@ describe('the combined test (H60)', () => {
     server.add('dana', 'user')
     open('/sign-in')
     await signIn('dana', 'dana password 1')
-    fireEvent.click(await screen.findByRole('link', { name: 'Open the combined test' }))
+    fireEvent.click(await screen.findByRole('link', { name: /^Combined test/ }))
     expect(await screen.findByRole('heading', { name: 'Combined test' })).toBeTruthy()
   })
 
