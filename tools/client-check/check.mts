@@ -160,6 +160,13 @@ app.whenReady().then(async () => {
     },
   })
   win.webContents.setFrameRate(30)
+  // The check looks at the full motion whatever the machine asks for: the hosted runner's Windows asks for reduced
+  // motion, which turned every view transition there into its 160 ms fade (the CI run of 6dc5492 failed so).
+  // Chromium's own emulation sets the preference for this page once it has loaded, through its reloads; the steps
+  // that look at reduced motion set it themselves and set it back.
+  win.webContents.debugger.attach('1.3')
+  const reduce = (on: boolean) => win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',
+    { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] })
   const messages: string[] = []
   win.webContents.on('console-message', (event) => {
     if (event.level === 'error' || event.level === 'warning') messages.push(`${event.level}: ${event.message}`)
@@ -367,6 +374,7 @@ app.whenReady().then(async () => {
   try {
     if (pageUrl) await win.loadURL(pageUrl)
     else await win.loadFile(path.join(client, 'out/renderer/index.html'))
+    await reduce(false)
     await page(HELPERS)
 
     // 1. Before anyone signs in: the sign-in screen, in English (H31) and Windows' setting.
@@ -681,12 +689,7 @@ app.whenReady().then(async () => {
       await shot('03l-method-choice-hebrew')
       // H22 after the motion review: with reduced motion the result is drawn finished, and the lines that explain
       // it appear with the verdict by their fade alone, without rising or waiting. Chromium's own emulation sets it.
-      const reduce = (on: boolean) => win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',
-        { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] })
-      if (process.env.MBS_CHECK_MATCH_VIEW) {
-        win.webContents.debugger.attach('1.3')
-        await reduce(true)
-      }
+      if (process.env.MBS_CHECK_MATCH_VIEW) await reduce(true)
       await click('התחלת האימות')
       await waitText('נמצאה התאמה לטביעת האצבע', 90_000)
       if (process.env.MBS_CHECK_MATCH_VIEW) {
@@ -698,7 +701,6 @@ app.whenReady().then(async () => {
           return lines.length > 0 && lines.every((line) => line.classList.contains('shown') && getComputedStyle(line).transitionDelay === '0s')`),
         `${settled} ms`)
         await reduce(false)
-        win.webContents.debugger.detach()
       }
       check('verification runs in Hebrew and right to left', await direction() === 'rtl')
       if (process.env.MBS_CHECK_PORE) check('Pore SIFT result is explained in Hebrew', await has('נקבוביות תואמות') && await has('הסף הזה זמני'))

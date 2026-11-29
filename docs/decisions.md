@@ -2606,3 +2606,11 @@ on synthetic prints 120 of 120 (248 screenshots, without layout findings); the a
 history at most 40 and a report at most 56, and no frame took over 34 ms while the screen changed.
 The manual check in the client passed on 2026-11-29 in both languages, after the two corrections above: the changes
 of screen and of section, sign-in and sign-out, the scroll rule, and the screens' data arriving at once again.
+The first run of the checks on GitHub after this entry (6dc5492, on 2026-11-30) failed only its Offscreen job, 68 of
+74: the hosted runner's Windows asks for reduced motion, so there every view transition ran as its 160 ms fade, which
+the six checks that read the transitions' keyframes refused (sign-out, sign-in, a screen before sign-in, the settings
+and back, a tab). Run here under Chromium's emulation of reduced motion, the check failed in the same six places. The
+check now sets the preference itself through that emulation once its page has loaded, with no preference, which lasts
+through the page's reloads, so it looks at the full motion on any machine; the step that looks at the result's reduced
+motion sets it and sets it back as before. Without engines 74 of 74, with the face and the voice 119 of 119, and with
+the fingerprint on synthetic prints 120 of 120.
