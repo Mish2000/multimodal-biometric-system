@@ -11,7 +11,7 @@ import { Plate } from '../ui/Plate'
 import { Steps } from '../ui/Steps'
 import { withRatios } from '../ui/ratios'
 import { CAPTURE } from './flow'
-import { Checks } from './Journey'
+import { Checks } from './checks'
 
 /** The side, in CSS pixels, at which the glass's print is drawn; its box decides how large it shows. */
 export const PRINT_SIDE = 560

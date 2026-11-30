@@ -43,6 +43,8 @@ def test_pore_templates_and_scores_equal_the_research_worker(tmp_path):
             result, parts = ask(engine, {"op": "extract"}, Path(image["path"]).read_bytes())
             assert result["ok"]
             actual_points, actual_descriptors = pore_sift.from_template(parts[0])
+            # H22, flow 3: the same pores as x, y for the template screen, the template keeping (row, column).
+            assert np.array_equal(np.frombuffer(parts[1], "<f4").reshape(-1, 2), actual_points[:, ::-1].astype(np.float32))
             with np.load(features / f"{image['image_id']}.npz") as expected:
                 assert np.array_equal(actual_points, expected["points"])
                 assert np.array_equal(actual_descriptors, expected["descriptors"])

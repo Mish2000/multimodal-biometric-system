@@ -2737,3 +2737,65 @@ The CI run of that commit failed one client test of H63, older than this flow: w
 threshold first, the notice arrives as the threshold editor starts to leave, and the test looked for the editor gone at
 that moment, while motion removes it on the next frame; on the hosted runner that frame came after the test looked. The
 test now waits for the editor to be removed. The client's 271 tests, type checks and lint pass; nothing visible changes.
+
+## 2026-11-30: the fingerprint's enrolment and its stored template in Light Table 3
+
+Under H22, the third of the user flows, approved on 2026-11-30 as described, with the layer of pores. The enrolment's
+rules stay (H15, H33): three placements, OpenCV SIFT as the referee above its current threshold, at most six kept
+placements and twelve captures, NFIQ 2 at least 35, a template of every available method, and the sealing. Nothing
+stored, compared or decided changes.
+
+- The server's enrolment stream gains three things: `checking` as soon as the finger is captured, as verification has,
+  so the glass stops showing the sensor's red once the scanner no longer waits; `matched` with the three placements
+  that match each other, as soon as they are found and before the other methods' templates are made; and, with the
+  saved enrolment, where Pore SIFT found the pores of each kept capture, as float32 x, y in the capture's pixels. The
+  Pore SIFT engine now returns these positions beside its template; a reply whose positions are not whole pairs ends
+  the enrolment as the engine's failure, and nothing is saved.
+- The enrolment: flow 2's scan, a column (the eyebrow with the finger, the steps placements, match, templates and
+  saved, a headline that changes with the server's events, a line, NFIQ 2's score and Cancel) beside the scanner's
+  glass, which is the chosen fingertip grown from the fingers' screen (a shared element, 420 ms). Each kept capture
+  develops on the glass, rests, then flies to its place in a tray under it (420 ms); OpenCV SIFT's pair scores are
+  arcs between the places, each drawn in 300 ms with its score counting up, in the mark's colour above the threshold
+  and in ink below it. When no three match, the tray makes room for one more placement, and the one that matched
+  none is not kept. The three that match light together, and a dot on each fills as Pore SIFT and Pore CNN make its
+  templates; meanwhile the line says the finger can be lifted. About 20 words at rest, against about 90.
+- The stored template: the three kept captures fly from the tray to it, the first to the stack and the others to their
+  plates. The capture and what the methods made of it, the pores, OpenCV SIFT's points, its table of values and the
+  sealed row, are glass sheets over it, which rise from it as the screen opens: the stack tilts in 600 ms, then each
+  sheet rises in 450 ms, 60 ms after the one below; a press or Escape ends it within 150 ms. A layer chosen from the
+  column's list turns the stack to face the reader with that sheet in front, in 550 ms; on the points, a point chosen
+  by the pointer or the arrows opens its 128 values in SIFT's 4 x 4 x 8 layout, with the numbers on request. What
+  each layer is, the row's fields, the pair scores, the other methods' and a placement not kept are behind info
+  controls. About 35 words at rest, against 110 to 210 on each of the six steps before.
+- With reduced motion, every flight is a 160 ms fade and the stack stays flat, its pores and points over the capture.
+- In the server: `fingerprint.py` (the two events, `extract_native_with_points`, the pores in the saved answer) and
+  `engines/pore_sift.py` (`pore_positions`). In the client: `fingerprint/Enrolment.tsx` and `fingerprint/Template.tsx`
+  (new), `fingerprint/checks.tsx` (the capture's checks, moved from `Journey.tsx`, which is removed with its styles and
+  texts), `Hands.tsx` (the fingertip shared with the glass), `pages/Fingerprint.tsx`, the bridge's types, the texts in
+  both languages and the styles. Nothing was downloaded.
+- Found while building: the sheets lifted away and faded caught the clicks meant for the points, which now alone take
+  the pointer; and a spring on the stack's turn swung it past its angle, to 112 degrees on its way from 54 to 0 (177
+  when slowed four times), measured frame by frame in Electron, so the turn is a 550 ms ease-out, which never
+  overshoots.
+- Checks: the server's 426 tests with the live checks (1 new: positions that are not whole pairs end the enrolment and
+  save nothing; the enrolment's sequences now with `checking` and `matched`), ruff and mypy; the engines' Pore SIFT
+  tests, its positions equal to its template's points; the client's 272 tests (1 new: one more placement when no three
+  match; the enrolment and template tests rewritten), type checks, lint and build. In Electron, slowed four times, in
+  English and in Hebrew: the fingertip flew to the glass and the three placements to the stored template (1680 ms),
+  frames mid-way drew 13.7 to 17.2 % of the window, the stack tilted from 0 to 54 degrees and its sheets rose after
+  it; with reduced motion the flights were fades and the stack flat. On the pilot harness, with numbers from the
+  system's engines on synthetic prints, both screens fitted 1024 x 680 without scrolling.
+The offscreen check follows the new screens: the fingertip’s flight to the glass and the placements’ flight to the
+stored template, its words at rest (35, 4 of them small), the capture’s checks behind its info control, a point’s
+values, the sealed layer and the three pairs above the threshold, and, with Pore SIFT, the layer of pores (1,100 on a
+synthetic capture) and the other methods’ pair scores. Its runs also found faults of the check itself, none in the
+screens: a second identification read the earlier result, which says "Match found" too, before it had left; the test
+server stopped waiting for the pore methods after 300 s and the check gave up after 420 s, too soon now that the
+screens before them move (now the server’s own 30 minutes, and 900 s, 1500 s with screenshots); and three method
+choices were looked at before their change of screen had brought them. On the final check: without engines 79 of 79,
+with the face and the voice 124 of 124, with the fingerprint on synthetic prints 133 of 133 (244 screenshots in both
+themes and both window sizes, without layout findings), and with Pore SIFT and Pore CNN on them 137 of 137.
+The manual check in the client with the HiScan PRO passed on 2026-11-30, along the steps given for it: the fingertip
+growing into the scanner’s glass, each placement checked, developing on the glass and flying to its place, the arcs of
+the pair scores, the three lighting while the other methods made their templates, the stored template with its layers
+of pores and points, a point’s values, another placement and why it was accepted, and the finger marked as enrolled.

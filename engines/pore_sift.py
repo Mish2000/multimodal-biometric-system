@@ -4,6 +4,7 @@ The project Python verifies the research pin and resolves its settings once at s
 then imports the unchanged research worker, detector, NMS, descriptors and basic matcher. The NMS file
 outputs are redirected to memory. Native templates keep the research's points/descriptors NPZ layout.
 A comparison with `view` also returns the pore pairs that its score counts, in native coordinates.
+An extraction also returns where the pores are, as float32 x, y, for the template screen (H22, flow 3).
 """
 
 from __future__ import annotations
@@ -83,6 +84,12 @@ def template_bytes(points, descriptors) -> bytes:
     np.savez(output, points=np.asarray(points, np.int32).reshape(-1, 2),
              descriptors=np.asarray(descriptors, np.float32).reshape(-1, 128))
     return output.getvalue()
+
+
+def pore_positions(points) -> bytes:
+    """The pores as little-endian float32 x, y in the capture's pixels; the template keeps (row, column)."""
+    import numpy as np
+    return np.asarray(points, np.float32).reshape(-1, 2)[:, ::-1].astype("<f4").tobytes()
 
 
 def from_template(data: bytes):
@@ -180,7 +187,7 @@ def main(project_python: str) -> None:
 
     def extract(_header, parts):
         points, descriptors = method.extract(parts[0])
-        return {"keypoints": len(points)}, template_bytes(points, descriptors)
+        return {"keypoints": len(points)}, [template_bytes(points, descriptors), pore_positions(points)]
 
     def compare(_header, parts):
         if len(parts) != 2:

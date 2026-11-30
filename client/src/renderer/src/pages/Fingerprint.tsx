@@ -6,21 +6,22 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, ViewTransition, type ReactNode, type Ref } from 'react'
 import { useNavigate } from 'react-router'
-import type { Check, EnrolmentEvent, Pair, SavedEnrolment, FingerprintAlgorithm, FingerprintMethod } from '../../../shared/bridge'
+import type { SavedEnrolment, FingerprintAlgorithm, FingerprintMethod } from '../../../shared/bridge'
 import { useFreshCapture, type LastCapture } from '../fingerprint/capture'
 import { move, type Move } from '../fingerprint/flow'
 import { knownModalities, rememberModalities, type Modalities } from '../frame/known'
 import { Hands } from '../fingerprint/Hands'
-import { Checks, Journey, Pairs, type Captured } from '../fingerprint/Journey'
+import type { Captured } from '../fingerprint/checks'
+import { Enrolment } from '../fingerprint/Enrolment'
+import { Template } from '../fingerprint/Template'
 import { FINGER_TITLE, Methods } from '../fingerprint/Methods'
 import { Verification } from '../fingerprint/Verification'
 import { Identification } from '../fingerprint/Identification'
 import { Arriving, IconButton, InfoTip, TextSwap, Toast, useDismiss, useFloating } from '../motion/parts'
 import { D, ms, tween } from '../motion/time'
-import { errorText, type Texts } from '../texts'
+import { errorText } from '../texts'
 import { useSession } from '../session'
-import { Notice, type Tone } from '../ui/Notice'
-import { Plate } from '../ui/Plate'
+import { Notice } from '../ui/Notice'
 import { withRatios } from '../ui/ratios'
 
 // The views of the fingerprint screen: the fingers; verification's method and its scan and result; enrolment and its
@@ -168,7 +169,7 @@ export function Fingerprint() {
     )
   else if (view === 'journey' && result !== null && chosen !== null)
     screen = (
-      <Journey
+      <Template
         saved={result.saved}
         captures={result.captures}
         finger={chosen}
@@ -182,6 +183,7 @@ export function Fingerprint() {
     screen = (
       <Enrolment
         finger={chosen}
+        extraMethods={methods.filter((method) => method.available && method.code !== 'opencv-sift').map((method) => method.code)}
         onSaved={(saved, captures) => go('journey', 'forward', () => setResult({ saved, captures }))}
         onLeave={() => go('fingers', 'back', load)}
       />
@@ -379,179 +381,3 @@ function DeleteFinger({ finger, onRemove }: { finger: number; onRemove(position:
   )
 }
 
-interface Run {
-  phase: 'starting' | 'place' | 'lift' | 'templates' | 'saving' | 'failed'
-  placement: number
-  placements: number
-  minimum: number
-  threshold: number
-  message: string
-  latest: Captured | null
-  /** The latest capture was refused (its quality), so its plate shows it faded. */
-  latestRejected: boolean
-  kept: Array<{ placement: number; image: string; checks: Check[]; keypoints: number }>
-  pairs: Pair[]
-  error: string
-}
-
-const START: Run = { phase: 'starting', placement: 1, placements: 3, minimum: 35, threshold: 57, message: '', latest: null, latestRejected: false, kept: [], pairs: [], error: '' }
-
-function Enrolment({ finger, onSaved, onLeave }: { finger: number; onSaved: (saved: SavedEnrolment, captures: Record<number, Captured>) => void; onLeave: () => void }) {
-  const { t } = useSession()
-  const f = t.fingerprint
-  const [run, setRun] = useState<Run>(START)
-  const [attempt, setAttempt] = useState(0)
-  const captures = useRef<Record<number, Captured>>({})
-  const done = useRef(false)
-
-  useEffect(() => {
-    let active = true
-    let started = false
-    done.current = false
-    captures.current = {}
-    setRun(START)
-    const stop = window.mbs.onEnrolment((event: EnrolmentEvent) => {
-      if (!active || done.current) return
-      setRun((current) => next(current, event, t))
-      if (event.type === 'kept') captures.current[event.placement] = { image: event.image, checks: event.checks }
-      if (event.type === 'saved') {
-        done.current = true
-        onSaved(event, captures.current)
-      }
-      if (event.type === 'failed') done.current = true
-    })
-    // H35: start only after React's synchronous development effect check has finished.
-    queueMicrotask(() => {
-      if (!active) return
-      started = true
-      void window.mbs.enrolFingerprint(finger).then((answer) => {
-        if (active && !answer.ok && !done.current) {
-          done.current = true
-          setRun((current) => ({ ...current, phase: 'failed', error: f.errors[answer.error] ?? errorText(answer, t) }))
-        }
-      })
-    })
-    return () => {
-      active = false
-      stop()
-      if (started && !done.current) window.mbs.cancelEnrolment() // leaving the screen stops the scanner too
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [finger, attempt])
-
-  const prompt =
-    run.phase === 'starting' ? f.starting : run.phase === 'lift' ? f.lift : run.phase === 'saving' ? f.saving : run.phase === 'place' ? f.place : ''
-  // The scanner's red dot while it waits for a finger or for its lift; a turning ring while the system works.
-  const tone: Tone = run.phase === 'place' || run.phase === 'lift' ? 'live' : 'busy'
-
-  return (
-    <section className="enrolment">
-      <h1>
-        {f.enrolling}
-        <bdi>{f.fingers[finger]}</bdi>
-      </h1>
-      <p className="lead">{f.placementOf(Math.min(run.placement, run.placements), run.placements)}</p>
-      <p className="aside">{f.enrolmentRole}</p>
-      <ol className="placements" aria-label={f.keptTitle}>
-        {Array.from({ length: Math.max(run.placements, run.kept.length) }, (_, i) => (
-          <li key={i} className={i < run.kept.length ? 'kept' : i === run.kept.length ? 'now' : ''} />
-        ))}
-      </ol>
-      {run.phase === 'failed' ? (
-        <>
-          <Notice tone="alert" role="alert">
-            {run.error}
-          </Notice>
-          <div className="actions">
-            <button type="button" className="primary" onClick={() => setAttempt(attempt + 1)}>
-              {f.tryAgain}
-            </button>
-            <button type="button" className="quiet" onClick={onLeave}>
-              {f.back}
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="prompt" role="status" aria-live="polite">
-            {(run.message || prompt) && (
-              <Notice tone={tone}>
-                <p>
-                  {run.message && <span>{run.message} </span>}
-                  {prompt && <strong>{prompt}</strong>}
-                </p>
-              </Notice>
-            )}
-          </div>
-          <button type="button" className="secondary" onClick={() => window.mbs.cancelEnrolment()}>
-            {f.cancel}
-          </button>
-        </>
-      )}
-      {run.latest !== null && (
-        <div className="beside">
-          <Plate image={run.latest.image} size={280} state={run.latestRejected ? 'rejected' : 'captured'} />
-          <div>
-            <h2>{f.checksTitle}</h2>
-            <Checks checks={run.latest.checks} />
-          </div>
-        </div>
-      )}
-      {run.kept.length > 0 && (
-        <>
-          <h2>{f.keptTitle}</h2>
-          <ul className="thumbs">
-            {run.kept.map((kept) => (
-              <li key={kept.placement}>
-                <Plate image={kept.image} size={96} />
-                <span>{f.placementTab(kept.placement)}</span>
-                <span className="aside">{f.keypoints(kept.keypoints)}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {run.pairs.length > 0 && (
-        <>
-          <h2>{f.pairsTitle}</h2>
-          <Pairs pairs={run.pairs} threshold={run.threshold} />
-        </>
-      )}
-    </section>
-  )
-}
-
-function next(run: Run, event: EnrolmentEvent, t: Texts): Run {
-  const f = t.fingerprint
-  switch (event.type) {
-    case 'started':
-      return { ...run, placements: event.placements, minimum: event.quality_minimum, threshold: event.threshold }
-    case 'place':
-      return { ...run, phase: 'place', placement: event.placement }
-    case 'rejected':
-      return { ...run, latest: { image: event.image, checks: event.checks }, latestRejected: true, message: f.rejected(event.score, event.minimum) }
-    case 'kept': {
-      const kept = [...run.kept, { placement: event.placement, image: event.image, checks: event.checks, keypoints: event.keypoints }]
-      const enough = kept.length >= run.placements
-      return {
-        ...run,
-        kept,
-        latest: { image: event.image, checks: event.checks },
-        latestRejected: false,
-        pairs: [...run.pairs, ...event.pairs],
-        message: f.kept(event.placement),
-        phase: enough ? 'saving' : run.phase,
-      }
-    }
-    case 'another_placement':
-      return { ...run, message: f.another, placements: run.kept.length + 1 }
-    case 'lift':
-      return { ...run, phase: 'lift' }
-    case 'templates':
-      return { ...run, phase: 'templates', message: f.preparingTemplates(f.methodNames[event.algorithm] ?? event.algorithm, event.completed, event.total) }
-    case 'failed':
-      return { ...run, phase: 'failed', error: f.errors[event.error] ?? t.errors[event.error] ?? t.unexpected }
-    default:
-      return run
-  }
-}

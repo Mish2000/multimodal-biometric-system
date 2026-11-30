@@ -9,7 +9,9 @@ placement is asked for. The kept captures and their templates are sealed, each b
 subject (H25); a new enrolment of the same finger replaces the old one, which stays.
 
 The data the template screen shows is sent once, from memory, to the user who enrols; no stored template
-is opened for it, since only the engines read templates (H14).
+is opened for it, since only the engines read templates (H14). Since flow 3 of H22 (2026-11-30) the stream
+also says when a capture is being checked, which three placements matched, and, with the saved enrolment,
+where Pore SIFT found the pores of each kept capture.
 """
 
 from __future__ import annotations
@@ -194,6 +196,13 @@ def detect_pores(service: FingerprintService, png: bytes) -> bytes:
 
 def extract_native(service: FingerprintService, code: str, png: bytes, pores: bytes | None = None) -> bytes:
     """H39: reuse Pore SIFT's points when present, otherwise detect once without computing SIFT."""
+    return extract_native_with_points(service, code, png, pores)[0]
+
+
+def extract_native_with_points(service: FingerprintService, code: str, png: bytes,
+                               pores: bytes | None = None) -> tuple[bytes, bytes | None]:
+    """The native template, and for Pore SIFT also where it found the pores, as little-endian float32 x, y in
+    the capture's pixels (H22, flow 3: the template screen draws them); None when the engine sends none."""
     engine = engine_for(service, code)
     if engine is None:
         raise EngineError("method is unavailable")
@@ -205,7 +214,10 @@ def extract_native(service: FingerprintService, code: str, png: bytes, pores: by
     _, native = engine.request({"op": "extract"}, parts)
     if not native or not native[0]:
         raise EngineError("missing native template")
-    return native[0]
+    points = native[1] if code == PORE_SIFT and len(native) > 1 else None
+    if points is not None and len(points) % 8:
+        raise EngineError("malformed pore coordinates")
+    return native[0], points
 
 
 def match_pairs(reply: dict, parts: list[bytes], score: int) -> bytes:
@@ -397,6 +409,7 @@ async def _enrol(service, databases, keys, subject, finger, run) -> AsyncGenerat
             return
         captures += 1
         captured_at = datetime.now(UTC)
+        yield {"type": "checking"}  # H22, flow 3: the scanner no longer waits; the capture is being checked
         try:
             score, checks = await run_in_threadpool(capture_quality, service, header, png)
         except EngineError:
@@ -434,7 +447,10 @@ async def _enrol(service, databases, keys, subject, finger, run) -> AsyncGenerat
                 trio = best_three(kept, scores, threshold)
                 if trio is not None:
                     chosen = [kept[i] for i in trio]
+                    # H22, flow 3: the three that match each other, before the other methods' templates are made.
+                    yield {"type": "matched", "placements": [capture.placement for capture in chosen]}
                     extra: dict[str, list[bytes]] = {}
+                    pore_points: list[bytes | None] = []
                     comparisons = []
                     for code in PORE_METHODS:
                         engine = engine_for(service, code)
@@ -448,8 +464,11 @@ async def _enrol(service, databases, keys, subject, finger, run) -> AsyncGenerat
                                 raise EngineError("method version differs from the research pin")
                             for index, capture in enumerate(chosen):
                                 pores = extra[PORE_SIFT][index] if code == LEARNED_PORE else None
-                                native = await run_in_threadpool(extract_native, service, code, capture.png, pores)
+                                native, points = await run_in_threadpool(extract_native_with_points, service, code,
+                                                                         capture.png, pores)
                                 extra[code].append(native)
+                                if code == PORE_SIFT:
+                                    pore_points.append(points)
                                 yield {"type": "templates", "algorithm": code,
                                        "completed": len(extra[code]), "total": PLACEMENTS}
                             pairs = []
@@ -467,7 +486,7 @@ async def _enrol(service, databases, keys, subject, finger, run) -> AsyncGenerat
                     saved = await run_in_threadpool(_save, databases, keys, subject, finger, chosen, version,
                                                     extra.get(PORE_SIFT), extra.get(LEARNED_PORE))
                     yield _saved_event(saved, chosen, kept, scores, trio, threshold, comparisons,
-                                       referee["threshold_provisional"])
+                                       referee["threshold_provisional"], pore_points)
                     return
                 if len(kept) >= MOST_KEPT:
                     yield {"type": "failed", "error": "placements_do_not_match"}
@@ -537,7 +556,9 @@ def _sealed_parts(sealed: bytes) -> dict:
 
 
 def _saved_event(saved: Saved, chosen: list[Kept], kept: list[Kept], scores: dict, trio: tuple, threshold: float,
-                 comparisons: list[dict] | None = None, provisional: bool = False) -> dict:
+                 comparisons: list[dict] | None = None, provisional: bool = False,
+                 pore_points: Sequence[bytes | None] = ()) -> dict:
+    pores = [*pore_points, *[None] * (len(chosen) - len(pore_points))]
     pairs = []
     for a, b in itertools.combinations(trio, 2):
         score = scores.get((a, b))
@@ -555,8 +576,8 @@ def _saved_event(saved: Saved, chosen: list[Kept], kept: list[Kept], scores: dic
         "templates": [{"id": str(t.id), "sample_id": str(t.sample_id), "placement": c.placement, "algorithm": t.algorithm,
                        "version": t.version, "created_at": t.created_at.isoformat(), "keypoints": c.keypoints,
                        "points": base64_text(c.points), "descriptors": base64_text(c.descriptors), "template_length": len(c.template),
-                       "sealed": _sealed_parts(sealed_data(t))}
-                      for t, c in zip(saved.templates, chosen, strict=True)],
+                       "sealed": _sealed_parts(sealed_data(t)), "pores": None if p is None else base64_text(p)}
+                      for t, c, p in zip(saved.templates, chosen, pores, strict=True)],
         "pairs": pairs, "threshold": threshold,
         "pending_methods": [code for code in PORE_METHODS if code not in {method["algorithm"] for method in prepared}],
         "prepared_methods": prepared,

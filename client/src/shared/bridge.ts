@@ -293,6 +293,8 @@ export interface SavedTemplate {
   descriptors: string
   template_length: number
   sealed: SealedLayout
+  /** H22, flow 3: where Pore SIFT found the pores of this capture, float32 x, y; null without Pore SIFT. */
+  pores?: string | null
 }
 
 export interface SavedEnrolment {
@@ -311,9 +313,11 @@ export interface SavedEnrolment {
 export type EnrolmentEvent =
   | { type: 'started'; finger: number; placements: number; quality_minimum: number; threshold: number; most_kept: number }
   | { type: 'place'; placement: number; kept: number }
+  | { type: 'checking' } // H22, flow 3: the finger was captured and the capture is being checked
   | { type: 'rejected'; reason: 'quality'; image: string; checks: Check[]; score: number | null; minimum: number }
   | { type: 'kept'; placement: number; image: string; checks: Check[]; keypoints: number; pairs: Pair[] }
   | { type: 'another_placement'; kept: number }
+  | { type: 'matched'; placements: number[] } // H22, flow 3: the three that match each other
   | { type: 'lift' }
   | { type: 'templates'; algorithm: string; completed: number; total: number }
   | ({ type: 'saved' } & SavedEnrolment)

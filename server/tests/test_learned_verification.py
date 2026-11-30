@@ -1,5 +1,6 @@
 """H39: shared detection, native method separation and atomic preparation of Pore CNN."""
 
+import base64
 import json
 import struct
 from datetime import UTC, datetime
@@ -60,6 +61,9 @@ def test_new_enrolment_shares_pores_and_seals_all_nine_templates(fp_client, scri
     assert result["pending_methods"] == []
     assert {m["algorithm"]: m["threshold"] for m in result["method_comparisons"]} == {
         "opencv-sift": 57, "pore-sift": 37, "learned-pore": 21}
+    # H22, flow 3: where Pore SIFT found the pores of each kept capture, as the engine sent them (x, y).
+    pores = base64.b64encode(struct.pack("<6f", 11, 21, 31, 41, 51, 61)).decode("ascii")
+    assert [t["pores"] for t in result["templates"]] == [pores] * 3
     subject = subject_of(fp_client, databases, keys, token)
     with Session(databases.biometric) as db:
         assert len(db.scalars(select(Template)).all()) == 9
@@ -67,6 +71,24 @@ def test_new_enrolment_shares_pores_and_seals_all_nine_templates(fp_client, scri
         assert keyring.open_sealed(keys, keyring.TEMPLATE, row.id.bytes + subject.bytes + b"learned-pore", row.data).startswith(b"LEARNED:")
         with pytest.raises(keyring.KeysError):
             keyring.open_sealed(keys, keyring.TEMPLATE, row.id.bytes + subject.bytes + b"pore-sift", row.data)
+
+
+def test_malformed_pore_coordinates_end_the_enrolment_and_save_nothing(fp_client, script, service, databases, monkeypatch):
+    """H22, flow 3: pores that are not whole x, y pairs are the engine's failure, as any malformed reply."""
+    add_learned(service)
+    request = service.pore.request
+
+    def broken(header, parts):
+        reply, native = request(header, parts)
+        return (reply, [native[0], b"12345"]) if header["op"] == "extract" else (reply, native)
+
+    monkeypatch.setattr(service.pore, "request", broken)
+    token = user(fp_client)
+    plan(script, *placements("q60:A1", "q60:A2", "q60:A3"))
+    events = enrol(fp_client, token)
+    assert events[-1] == {"type": "failed", "error": "engine_unavailable"}
+    with Session(databases.biometric) as db:
+        assert db.scalars(select(Enrolment)).all() == [] and db.scalars(select(Template)).all() == []
 
 
 def test_other_methods_pair_scores_do_not_override_the_enrolment_referee(fp_client, script, service, monkeypatch):

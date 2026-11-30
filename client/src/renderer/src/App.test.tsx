@@ -1449,48 +1449,55 @@ async function openFingerprint() {
 }
 
 describe('fingerprint enrolment (H33)', () => {
-  it('enrols the chosen finger with live guidance, then shows how its template is stored', async () => {
+  // Flow 3 (Light Table 3, 2026-11-30): the placements land in a tray under the scanner's glass, OpenCV SIFT's pair
+  // scores between them; the stored template is a stack of layers, one of them chosen at a time.
+  it('enrols the chosen finger on the scanner’s glass, then shows how its template is stored', async () => {
     server.enrolment = [
       STARTED,
-      { type: 'place', placement: 1, kept: 0 }, kept(1, []), { type: 'lift' },
-      { type: 'place', placement: 2, kept: 1 }, kept(2, [[2, 1, 601]]), { type: 'lift' },
-      { type: 'place', placement: 3, kept: 2 }, kept(3, [[3, 1, 384], [3, 2, 562]]),
+      { type: 'place', placement: 1, kept: 0 }, { type: 'checking' }, kept(1, []), { type: 'lift' },
+      { type: 'place', placement: 2, kept: 1 }, { type: 'checking' }, kept(2, [[2, 1, 601]]), { type: 'lift' },
+      { type: 'place', placement: 3, kept: 2 }, { type: 'checking' }, kept(3, [[3, 1, 384], [3, 2, 562]]),
+      { type: 'matched', placements: [1, 2, 3] },
       SAVED,
     ]
     await openFingerprint()
     const left = screen.getByRole('group', { name: 'Left hand' })
     fireEvent.click(within(left).getByRole('button', { name: 'Index' }))
-    expect(screen.getByText('left index')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Enrol this finger' }))
-    await screen.findByRole('heading', { name: 'How your fingerprint is stored' })
+    // The pairs are read out as their arcs are drawn, once the third capture has landed in the tray.
+    expect(await screen.findByText('Placement 3 with 1: 384, a match')).toBeTruthy()
+    await screen.findByRole('heading', { name: 'How it is stored' }, { timeout: 4000 })
     expect(server.enrolments).toEqual([7])
-    expect(screen.getByText(/Shown once, now/)).toBeTruthy()
-    expect(screen.getByText('Quality (NFIQ 2)')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    expect(screen.getByText(/OpenCV SIFT finds 3 distinctive points/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    expect(screen.getByText('Move the pointer over the print to choose a point.')).toBeTruthy()
-    // A point chosen on one placement's template is let go when another placement's tab is chosen.
-    const print = document.querySelector<HTMLCanvasElement>('.print canvas')!
-    print.getBoundingClientRect = () =>
+    expect(screen.getByText('Shown once, from memory, before it was sealed')).toBeTruthy()
+    const layers = screen.getByRole('radiogroup', { name: 'Layers' })
+    expect(within(layers).getByRole('radio', { name: /^All layers/ }).getAttribute('aria-checked')).toBe('true')
+    expect(within(layers).queryByRole('radio', { name: /^Pores/ })).toBeNull() // no Pore SIFT in this enrolment
+    fireEvent.click(within(layers).getByRole('radio', { name: /^Points/ }))
+    await screen.findByRole('heading', { name: '3 points' })
+    // A point chosen on the print opens its 128 values; the arrows step from point to point.
+    const sheet = document.querySelector<HTMLElement>('.template-sheet__canvas--points')!
+    sheet.getBoundingClientRect = () =>
       ({ x: 0, y: 0, left: 0, top: 0, width: 1000, height: 1000, right: 1000, bottom: 1000, toJSON: () => ({}) }) as DOMRect
-    fireEvent.pointerMove(print, { clientX: 400, clientY: 500 })
-    expect(screen.getByText('Point 2 at (400.0, 500.0)')).toBeTruthy()
-    fireEvent.click(screen.getByRole('tab', { name: 'Placement 1' }))
-    expect(screen.getByText('Point 2 at (400.0, 500.0)')).toBeTruthy()
-    fireEvent.click(screen.getByRole('tab', { name: 'Placement 2' }))
-    expect(screen.queryByText(/^Point \d/)).toBeNull()
-    expect(screen.getByText('Move the pointer over the print to choose a point.')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    expect(screen.getByText(/a table of 3 rows \(points\) by 128 columns/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    expect(screen.getByText('opencv-sift')).toBeTruthy()
-    expect(screen.getByText('MBS1 header: 4 bytes')).toBeTruthy()
-    expect(screen.getByText('tag: 16 bytes')).toBeTruthy()
-    expect(screen.getAllByText('Pore SIFT')).toHaveLength(3)
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    expect(screen.getByText('601')).toBeTruthy()
-    expect(screen.getAllByText('above 57: match')).toHaveLength(3)
+    fireEvent.click(sheet, { clientX: 400, clientY: 500 })
+    const values = await screen.findByRole('dialog', { name: 'The point’s 128 values' })
+    expect(within(values).getByText('Point 2 at 400, 500')).toBeTruthy()
+    fireEvent.click(within(values).getByRole('button', { name: 'The numbers' }))
+    expect(within(values).getAllByRole('cell')).toHaveLength(128)
+    fireEvent.keyDown(sheet, { key: 'ArrowRight' })
+    expect(await screen.findByText('Point 3 at 800, 900', { selector: '.point-values__title' })).toBeTruthy()
+    // Another placement's template is its own: nothing of it is chosen yet.
+    fireEvent.click(screen.getByRole('radio', { name: 'Placement 2' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'The point’s 128 values' })).toBeNull())
+    fireEvent.click(within(layers).getByRole('radio', { name: /^The template/ }))
+    await screen.findByRole('heading', { name: '3 × 128' })
+    fireEvent.click(within(layers).getByRole('radio', { name: /^Sealed/ }))
+    await screen.findByRole('heading', { name: 'Sealed' })
+    expect(screen.getByText('MBS1 header · 4 bytes')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Why it was accepted' }))
+    const why = await screen.findByRole('dialog', { name: 'Why it was accepted' })
+    expect(within(why).getByText('OpenCV SIFT · above 57')).toBeTruthy()
+    expect(within(why).getByText('601')).toBeTruthy()
+    expect(within(why).getAllByText('match')).toHaveLength(3)
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     await screen.findByText('Enrolled')
     expect(screen.getByRole('button', { name: 'Enrol again' })).toBeTruthy()
@@ -1499,23 +1506,62 @@ describe('fingerprint enrolment (H33)', () => {
     expect(screen.getByText('A new enrolment replaces the earlier one; the earlier one stays stored.')).toBeTruthy()
   })
 
+  it('asks for one more placement when no three match, and keeps the three that do', async () => {
+    server.enrolment = [
+      STARTED,
+      { type: 'place', placement: 1, kept: 0 }, { type: 'checking' }, kept(1, []), { type: 'lift' },
+      { type: 'place', placement: 2, kept: 1 }, { type: 'checking' }, kept(2, [[2, 1, 601]]), { type: 'lift' },
+      { type: 'place', placement: 3, kept: 2 }, { type: 'checking' }, kept(3, [[3, 1, 8], [3, 2, 8]]),
+      { type: 'another_placement', kept: 3 }, { type: 'lift' },
+    ]
+    await openFingerprint()
+    fireEvent.click(within(screen.getByRole('group', { name: 'Right hand' })).getByRole('button', { name: 'Middle' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Enrol this finger' }))
+    expect(await screen.findByText('They don’t all match yet: one more placement')).toBeTruthy()
+    // The tray makes room for a fourth placement; the arcs of the third say it matches neither.
+    expect(await screen.findByText('Placement 4, not taken yet')).toBeTruthy()
+    expect(await screen.findByText('Placement 3 with 1: 8, no match')).toBeTruthy()
+    const saved: EnrolmentEvent = {
+      ...SAVED,
+      samples: SAVED.samples.map((sample, index) => ({ ...sample, placement: [1, 2, 4][index]! })),
+      templates: [template(1), template(2), template(4)],
+      pairs: [
+        { probe: 2, reference: 1, score: 601, accepted: true },
+        { probe: 4, reference: 1, score: 579, accepted: true },
+        { probe: 4, reference: 2, score: 558, accepted: true },
+      ],
+      not_kept: [3],
+    }
+    for (const event of [{ type: 'place', placement: 4, kept: 3 }, { type: 'checking' },
+      kept(4, [[4, 1, 579], [4, 2, 558], [4, 3, 7]]), { type: 'matched', placements: [1, 2, 4] }, saved] as EnrolmentEvent[]) {
+      act(() => server.emitEnrolment(event))
+    }
+    await screen.findByRole('heading', { name: 'How it is stored' }, { timeout: 4000 })
+    const placements = screen.getByRole('radiogroup', { name: 'Placement' })
+    expect(within(placements).getAllByRole('radio').map((radio) => radio.getAttribute('aria-label'))).toEqual(['Placement 1', 'Placement 2', 'Placement 4'])
+    fireEvent.click(screen.getByRole('button', { name: 'Why it was accepted' }))
+    const why = await screen.findByRole('dialog', { name: 'Why it was accepted' })
+    expect(within(why).getByText('Placement 3 did not match the others.')).toBeTruthy()
+  })
+
   it('says why a capture was not kept, words a failure, and tries again', async () => {
     server.enrolment = [
       STARTED,
-      { type: 'place', placement: 1, kept: 0 },
+      { type: 'place', placement: 1, kept: 0 }, { type: 'checking' },
       { type: 'rejected', reason: 'quality', image: 'AAAA', checks: [...CHECKS.slice(0, 4), { name: 'quality', passed: false, detail: 'NFIQ 2 score 20 (at least 35)', score: 20 }], score: 20, minimum: 35 },
       { type: 'lift' },
     ]
     await openFingerprint()
     fireEvent.click(within(screen.getByRole('group', { name: 'Right hand' })).getByRole('button', { name: 'Thumb' }))
     fireEvent.click(screen.getByRole('button', { name: 'Enrol this finger' }))
-    expect(await screen.findByText(/The quality is 20, below the minimum of 35/)).toBeTruthy()
-    expect(screen.getByText('Lift the finger off the glass.')).toBeTruthy()
+    expect(await screen.findByText('Quality 20; at least 35 is needed')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Lift the finger' })).toBeTruthy()
     act(() => server.emitEnrolment({ type: 'failed', error: 'no_finger' }))
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'No finger was placed within a minute.')
+    expect(await screen.findByRole('heading', { name: 'The enrolment stopped' })).toBeTruthy()
     server.enrolment = [STARTED, { type: 'place', placement: 1, kept: 0 }]
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    expect(await screen.findByText('Place the finger on the scanner and hold it still until it is kept.')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Place your right thumb' })).toBeTruthy()
     expect(server.enrolments).toEqual([1, 1])
   })
 
@@ -1524,13 +1570,13 @@ describe('fingerprint enrolment (H33)', () => {
     await openFingerprint()
     fireEvent.click(within(screen.getByRole('group', { name: 'Left hand' })).getByRole('button', { name: 'Ring' }))
     fireEvent.click(screen.getByRole('button', { name: 'Enrol this finger' }))
-    await screen.findByText('Place the finger on the scanner and hold it still until it is kept.')
+    await screen.findByRole('heading', { name: 'Place your left ring' })
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(server.cancelled).toBe(1)
     act(() => server.emitEnrolment({ type: 'failed', error: 'cancelled' }))
-    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'The enrolment was cancelled.')
+    expect(await screen.findByRole('heading', { name: 'Enrolment cancelled' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    await screen.findByText('Place the finger on the scanner and hold it still until it is kept.')
+    await screen.findByRole('heading', { name: 'Place your left ring' })
     fireEvent.click(screen.getByRole('link', { name: 'Home' }))
     await screen.findByRole('heading', { name: /Hello/ })
     expect(server.cancelled).toBe(2)
@@ -1639,7 +1685,7 @@ describe('fingerprint verification (H35)', () => {
     open('/fingerprint', true)
     fireEvent.click(within(await screen.findByRole('group', { name: 'Left hand' })).getByRole('button', { name: /Index/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Enrol this finger' }))
-    await screen.findByText('Place the finger on the scanner and hold it still until it is kept.')
+    await screen.findByRole('heading', { name: 'Place your left index' })
     expect(server.enrolments).toEqual([7])
     expect(server.cancelled).toBe(0)
   })
@@ -1892,33 +1938,40 @@ describe('learned verification and generic enrolment clarity (H39)', () => {
     expect(server.verificationCancels).toEqual([])
   })
 
-  it('labels the demonstrated template and separates approval from the other methods’ pair scores', async () => {
-    server.enrolment = [STARTED, kept(1, []), kept(2, []), kept(3, []), {
-      ...SAVED,
-      pending_methods: [],
-      prepared_methods: [{ algorithm: 'pore-sift', templates: 3 }, { algorithm: 'learned-pore', templates: 3 }],
-      method_comparisons: [
-        { algorithm: 'opencv-sift', threshold: 57, threshold_provisional: false, pairs: SAVED.pairs },
-        { algorithm: 'pore-sift', threshold: 37, threshold_provisional: true,
-          pairs: SAVED.pairs.map((p) => ({ ...p, score: 0, accepted: false })) },
-        { algorithm: 'learned-pore', threshold: 21, threshold_provisional: true,
-          pairs: SAVED.pairs.map((p) => ({ ...p, score: 30, accepted: true })) },
-      ],
-    }]
+  it('names the stored templates, shows the pores, and separates approval from the other methods’ pair scores', async () => {
+    const pores = b64(new Uint8Array(new Float32Array([120, 220, 520, 620]).buffer))
+    server.enrolment = [STARTED, kept(1, []), kept(2, []), kept(3, []), { type: 'matched', placements: [1, 2, 3] },
+      { type: 'templates', algorithm: 'pore-sift', completed: 3, total: 3 }, {
+        ...SAVED,
+        templates: [template(1), template(2), template(3)].map((each) => ({ ...each, pores })),
+        pending_methods: [],
+        prepared_methods: [{ algorithm: 'pore-sift', templates: 3 }, { algorithm: 'learned-pore', templates: 3 }],
+        method_comparisons: [
+          { algorithm: 'opencv-sift', threshold: 57, threshold_provisional: false, pairs: SAVED.pairs },
+          { algorithm: 'pore-sift', threshold: 37, threshold_provisional: true,
+            pairs: SAVED.pairs.map((p) => ({ ...p, score: 0, accepted: false })) },
+          { algorithm: 'learned-pore', threshold: 21, threshold_provisional: true,
+            pairs: SAVED.pairs.map((p) => ({ ...p, score: 30, accepted: true })) },
+        ],
+      }]
     await openFingerprint()
     fireEvent.click(within(screen.getByRole('group', { name: 'Left hand' })).getByRole('button', { name: /Index/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Enrol this finger' }))
-    await screen.findByRole('heading', { name: 'How your fingerprint is stored' })
+    await screen.findByRole('heading', { name: 'How it is stored' }, { timeout: 4000 })
+    fireEvent.click(screen.getByRole('button', { name: 'About this screen' }))
     expect(screen.getByText('Templates stored for: OpenCV SIFT, Pore SIFT, Pore CNN.')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'The points' }))
-    expect(screen.getByText('Template demonstration: OpenCV SIFT')).toBeTruthy()
+    // The pores Pore SIFT found are a layer of their own.
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Layers' })).getByRole('radio', { name: /^Pores/ }))
+    await screen.findByRole('heading', { name: '2 pores' })
     fireEvent.click(screen.getByRole('button', { name: 'Why it was accepted' }))
-    expect(screen.getByRole('heading', { name: 'Enrolment check: OpenCV SIFT' })).toBeTruthy()
-    const pore = screen.getByRole('region', { name: 'Pore SIFT' })
-    expect(within(pore).getAllByText('not above 37')).toHaveLength(3)
-    const learned = screen.getByRole('region', { name: 'Pore CNN' })
-    expect(within(learned).getAllByText('above 21: match')).toHaveLength(3)
-    expect(screen.queryByRole('radio')).toBeNull()
+    const why = await screen.findByRole('dialog', { name: 'Why it was accepted' })
+    expect(within(why).getByText('OpenCV SIFT · above 57')).toBeTruthy()
+    // Pore SIFT's and Pore CNN's own scores, under their own thresholds with their provisional tags.
+    const pore = within(why).getByText(/^Pore SIFT · above 37/, { selector: '.template__method' }).closest('div')!
+    expect(within(pore).getAllByText('no match')).toHaveLength(3)
+    expect(within(pore).getByText('provisional')).toBeTruthy()
+    const learned = within(why).getByText(/^Pore CNN · above 21/, { selector: '.template__method' }).closest('div')!
+    expect(within(learned).getAllByText('match')).toHaveLength(3)
   })
 })
 

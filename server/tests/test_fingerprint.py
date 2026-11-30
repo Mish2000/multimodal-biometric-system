@@ -100,10 +100,14 @@ def test_three_matching_placements_are_sealed_and_kept(fp_client, script, databa
     token = user(fp_client)
     plan(script, *placements("q64:A1", "q70:A2", "q58:A3"))
     events = enrol(fp_client, token)
-    assert kinds(events) == ["started", "place", "kept", "lift", "place", "kept", "lift", "place", "kept", "saved"]
-    started, saved = events[0], events[-1]
+    # H22, flow 3: "checking" once the finger is captured, and the three that match before they are saved.
+    assert kinds(events) == ["started", "place", "checking", "kept", "lift", "place", "checking", "kept", "lift",
+                             "place", "checking", "kept", "matched", "saved"]
+    started, matched, saved = events[0], events[-2], events[-1]
     assert started["finger"] == 7 and started["threshold"] == 57 and started["quality_minimum"] == 35
-    assert [p["score"] for p in events[5]["pairs"]] == [90]
+    assert [p["score"] for p in [e for e in events if e["type"] == "kept"][1]["pairs"]] == [90]
+    assert matched == {"type": "matched", "placements": [1, 2, 3]}
+    assert [t["pores"] for t in saved["templates"]] == [None, None, None]  # no Pore SIFT engine here
     assert [(p["probe"], p["reference"]) for p in saved["pairs"]] == [(2, 1), (3, 1), (3, 2)]
     assert saved["not_kept"] == [] and saved["pending_methods"] == ["pore-sift", "learned-pore"]
     assert [t["keypoints"] for t in saved["templates"]] == [3, 3, 3]
@@ -152,6 +156,7 @@ def test_without_three_matching_placements_one_more_is_asked_for(fp_client, scri
     events = enrol(fp_client, token)
     assert "another_placement" in kinds(events)
     saved = events[-1]
+    assert events[-2] == {"type": "matched", "placements": [1, 2, 4]}
     assert saved["type"] == "saved" and saved["not_kept"] == [3]
     assert [s["placement"] for s in saved["samples"]] == [1, 2, 4]
     with Session(databases.biometric) as db:
@@ -269,7 +274,7 @@ def test_a_reply_that_is_not_a_comparison_ends_the_enrolment(fp_client, script, 
     monkeypatch.setattr(service.sift, "request", garbled)
     plan(script, *placements("q64:A1", "q64:A2", "q64:A3"))
     events = enrol(fp_client, token)
-    assert kinds(events) == ["started", "place", "kept", "lift", "place", "failed"]
+    assert kinds(events) == ["started", "place", "checking", "kept", "lift", "place", "checking", "failed"]
     assert events[-1] == {"type": "failed", "error": "engine_unavailable"}
     with Session(databases.biometric) as db:
         assert db.scalars(select(Enrolment)).all() == []

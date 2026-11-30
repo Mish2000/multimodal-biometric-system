@@ -19,7 +19,7 @@ function fail(what: string, e: unknown): never {
 process.on('uncaughtException', (e) => fail('uncaught', e))
 process.on('unhandledRejection', (e) => fail('unhandled', e))
 // With MBS_CHECK_SHOTS every screenshot is taken four times, so the check takes longer.
-const WATCHDOG_S = process.env.MBS_CHECK_SHOTS ? 1200 : 420
+const WATCHDOG_S = process.env.MBS_CHECK_SHOTS ? 1500 : 900
 setTimeout(() => fail('watchdog', `gave up after ${WATCHDOG_S} s`), WATCHDOG_S * 1000).unref()
 
 const [client, run, out, pageUrl] = process.argv.slice(2)
@@ -214,7 +214,7 @@ app.whenReady().then(async () => {
     while (walker.nextNode()) {
       const element = walker.currentNode.parentElement
       const text = walker.currentNode.textContent.trim()
-      if (!element || !text || element.closest('.visually-hidden, td')) continue
+      if (!element || !text || element.closest('.visually-hidden, td, [data-glyphs]')) continue
       const rect = element.getBoundingClientRect()
       if (rect.width <= 1 || rect.height <= 1 || rect.bottom < 0 || rect.top > innerHeight) continue
       let shown = true
@@ -252,7 +252,8 @@ app.whenReady().then(async () => {
             const timing = a.effect.getTiming()
             entry.push({ part: part[1] + (pseudo.includes('(app-bar)') ? ' app-bar' : pseudo.includes('(page-edge)') ? ' page-edge'
               : pseudo.includes('(hand-') ? ' hand' : pseudo.includes('(finger-title)') ? ' title'
-              : pseudo.includes('(capture-plate)') ? ' plate' : ''), name: a.animationName,
+              : pseudo.includes('(capture-plate)') ? ' plate' : pseudo.includes('(enrol-glass)') ? ' glass'
+              : pseudo.includes('(template-') ? ' template' : ''), name: a.animationName,
               duration: timing.duration, delay: timing.delay })
           }
         }, () => {})
@@ -291,6 +292,10 @@ app.whenReady().then(async () => {
       }
     }
     return drawn / all
+  }
+  const layer = async (name: string) => {
+    await page(`[...document.querySelectorAll('.layer-list__item')].find((b) => b.textContent.startsWith(${JSON.stringify(name)})).click()`)
+    await pause(900)
   }
   const ran = (entry: Ran[] | undefined, part: string, name: string, duration?: number, delay?: number) =>
     Boolean(entry?.some((a) => a.part === part && a.name === name && (duration === undefined || a.duration === duration) &&
@@ -526,25 +531,40 @@ app.whenReady().then(async () => {
       await until(() => page(`return Boolean(${leftHand})`), 'the hands')
       await page(`${leftHand}.querySelectorAll('button')[1].click()`)
       await shot('03a-fingers')
+      // Flow 3 (Light Table 3, 2026-11-30): the chosen fingertip grows into the scanner's glass; the kept placements fly
+      // from the tray to the stored template, which shows its layers one at a time.
+      await record()
       await click('Enrol this finger')
-      await waitText('How your fingerprint is stored', 90_000)
-      check('three stored placements enrol the finger with the real engines and open the template screen', true)
-      await shot('03b-journey-1-captures')
-      const quality = await page(`return [...document.querySelectorAll('.checks li')].map((li) => li.innerText).join(' | ')`)
-      check("the captures show H7's checks and the NFIQ 2 score", quality.includes('Quality (NFIQ 2)') && quality.includes('NFIQ 2 score'), quality)
-      for (const name of ['2-points', '3-vector', '4-template', '5-database', '6-accepted']) {
-        await click('Next')
-        if (name === '3-vector') {
-          await page(`const c = document.querySelector('.print canvas'); const r = c.getBoundingClientRect();
-            c.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + r.width * 0.52, clientY: r.top + r.height * 0.48, bubbles: true }))`)
-          await waitText('Show the 128 numbers')
-          check('a point under the pointer shows its 128-number vector', await has('Point '))
-        }
-        if (name === '5-database') check('the database step shows the sealed row', (await has('opencv-sift')) && (await has('MBS1 header: 4 bytes')))
-        if (name === '6-accepted') check('the last step shows the three pair scores above 57', (await page(`return document.querySelectorAll('.pairs li.met').length`)) === 3)
-        await shot(`03b-journey-${name}`)
-      }
-      if (await has('Show the 128 numbers')) check('unexpected', false)
+      const toGlass = (await recorded())[0]
+      check('the chosen fingertip grows into the scanner’s glass',
+        ran(toGlass, 'old glass', '-ua-view-transition-fade-out') && ran(toGlass, 'new glass', '-ua-view-transition-fade-in'), toGlass)
+      await waitText('How it is stored', 90_000)
+      check('three stored placements enrol the finger with the real engines and open the stored template', true)
+      const toTemplate = (await recorded(0)).find((entry) => entry.some((a) => a.part === 'new template'))
+      check('the kept placements fly from the tray to the stored template',
+        ran(toTemplate, 'old template', '-ua-view-transition-fade-out') && ran(toTemplate, 'new template', '-ua-view-transition-fade-in'), toTemplate)
+      await pause(1600)
+      const templateWords = await words()
+      check('the stored template says what it is in a few words', templateWords.all <= 60 && templateWords.small <= 15, templateWords)
+      await shot('03b-template')
+      await layer('The capture')
+      await click('About this layer: The capture')
+      const quality = await page(`return [...document.querySelectorAll('.popover .checks li')].map((li) => li.innerText).join(' | ')`)
+      check("the capture's info shows H7's checks and the NFIQ 2 score", quality.includes('Quality (NFIQ 2)') && quality.includes('NFIQ 2 score'), quality)
+      await click('About this layer: The capture')
+      await layer('Points')
+      await page(`const c = document.querySelector('.template-sheet__canvas--points'); const r = c.getBoundingClientRect();
+        c.dispatchEvent(new MouseEvent('click', { clientX: r.left + r.width * 0.52, clientY: r.top + r.height * 0.48, bubbles: true, detail: 1 }))`)
+      await waitText('The numbers')
+      check('a point chosen on the print opens its 128 values', await page(`return Boolean(document.querySelector('.point-values canvas.compasses'))
+        && document.querySelector('.point-values__title').textContent.startsWith('Point ')`))
+      await shot('03b-template-points')
+      await layer('Sealed')
+      check('the sealed layer shows the row’s parts', await has('MBS1 header · 4 bytes'))
+      await shot('03b-template-sealed')
+      await click('Why it was accepted')
+      check('the three pair scores are above the threshold', (await page(`return document.querySelectorAll('.popover .tag[data-tone="mark"]').length`)) === 3)
+      await shot('03b-template-why')
       await click('Done')
       await waitText('Enrol again')
       check('after the enrolment the finger shows as enrolled', await page(`return document.querySelector('[data-finger="7"]').classList.contains('is-on')`))
@@ -644,16 +664,20 @@ app.whenReady().then(async () => {
         await page(`${leftHand}.querySelectorAll('button')[1].click()`)
         await click('Verify (1:1)')
         const poreRadio = `document.querySelector('input[value="pore-sift"]')`
+        // The method's choice enters as a change of screen: its cards are looked at once they are there.
+        const methodCards = () => until(() => page(`return Boolean(${poreRadio})`), 'the method cards')
+        await methodCards()
         // Reopening the page reloads availability after the test server enables the new method.
         await until(async () => {
-          if (await page(`return ${poreRadio} && !${poreRadio}.disabled`)) return true
+          if (await page(`return !${poreRadio}.disabled`)) return true
           await home()
           await openFingers()
           await until(() => page(`return Boolean(${leftHand})`), 'the fingers before refreshed method choice')
           await page(`${leftHand}.querySelectorAll('button')[1].click()`)
           await click('Verify (1:1)')
+          await methodCards()
           return false
-        }, 'Pore SIFT availability')
+        }, 'Pore SIFT availability', 60_000)
         await page(`${poreRadio}.click()`)
         check('the method cards fit the page, the chosen one framed', await page(`return document.documentElement.scrollWidth <= innerWidth &&
           document.querySelectorAll('.method-frame').length === 1 &&
@@ -695,6 +719,7 @@ app.whenReady().then(async () => {
       }
       if (process.env.MBS_CHECK_LEARNED) {
         await click('Verify (1:1)')
+        await until(() => page(`return Boolean(document.querySelector('input[value="learned-pore"]'))`), 'the method cards')
         await page(`document.querySelector('input[value="learned-pore"]').click()`)
         await shot('03l-method-choice-light')
         nativeTheme.themeSource = 'dark'
@@ -721,15 +746,19 @@ app.whenReady().then(async () => {
         const steps = placements.flatMap((name) => [{ wait: 'finger', file: path.join(captures, name) }, { wait: 'lift' }])
         fs.writeFileSync(path.join(run, 'scanner.json'), JSON.stringify(steps.slice(0, -1)))
         await click('Enrol again')
-        await waitText('How your fingerprint is stored', 90_000)
+        await waitText('How it is stored', 90_000)
+        await pause(1600)
+        await click('About this screen')
         check('a new generic enrolment stores templates for all three methods', await has('Templates stored for: OpenCV SIFT, Pore SIFT, Pore CNN.'))
-        await click('The points')
-        check('the point and vector demonstration explicitly names OpenCV SIFT', await has('Template demonstration: OpenCV SIFT'))
-        await shot('03l-template-label')
-        await click('In the database')
-        await shot('03l-three-methods-stored')
+        await click('About this screen')
+        // H22, flow 3: the pores Pore SIFT found, sent once with the saved enrolment, are a layer of their own.
+        await layer('Pores')
+        const poresHead = String(await page(`return document.querySelector('.template__title').innerText`)).trim()
+        check('the pores Pore SIFT found are a layer of the stored template', /^[\d,]+ pores$/.test(poresHead) && Number(poresHead.replace(/\D/g, '')) > 100, poresHead)
+        await shot('03l-template-pores')
         await click('Why it was accepted')
-        check('enrolment approval and the other two methods have separate pair scores', await page('return document.querySelectorAll(".pairs li").length === 9 && document.querySelectorAll(".method-comparison").length === 2'))
+        check('enrolment approval and the other two methods have separate pair scores',
+          await page('return document.querySelectorAll(".popover .popover__list li").length === 9 && document.querySelectorAll(".popover .template__method").length === 2'))
         await shot('03l-enrolment-comparisons-light')
         nativeTheme.themeSource = 'dark'
         await shot('03l-enrolment-comparisons-dark')
@@ -746,6 +775,7 @@ app.whenReady().then(async () => {
       await page(`${leftHebrew}.querySelectorAll('button')[1].click()`)
       nextScan(captureFile(7, 3))
       await click('אימות (1:1)')
+      await until(() => page(`return Boolean(document.querySelector('input[value="opencv-sift"]'))`), 'the Hebrew method cards')
       if (process.env.MBS_CHECK_LEARNED) await page(`document.querySelector('input[value="learned-pore"]').click()`)
       else if (process.env.MBS_CHECK_PORE) await page(`document.querySelector('input[value="pore-sift"]').click()`)
       await shot('03l-method-choice-hebrew')
@@ -836,6 +866,8 @@ app.whenReady().then(async () => {
         }
         nextScan(captureFile(2, 3))
         await click('Identify again')
+        // The earlier result also says "Match found": the new one is awaited once the earlier has left.
+        await until(() => page('return !document.querySelector(".search-result")'), 'the next identification')
         await waitText('Match found', 90_000)
         check('1:N can match a different account while keeping it anonymous',
           await page('return document.querySelector(".search-result").innerText.includes("Another registered user")'))
@@ -980,7 +1012,7 @@ app.whenReady().then(async () => {
       fs.rmSync(closedMark, { force: true })
       fs.writeFileSync(path.join(run, 'scanner.json'), JSON.stringify([{ hang: true }]))
       await click('Enrol again')
-      await waitText('Place the finger on the scanner and hold it still until it is kept.')
+      await waitText('Place your left index')
       await shot('03c-enrolment-waiting')
       check('an enrolment waits for the finger before the reload', !fs.existsSync(closedMark))
       const reloadedDuringEnrolment = loaded()
@@ -996,7 +1028,7 @@ app.whenReady().then(async () => {
         .flatMap((name) => [{ wait: 'finger', file: path.join(captures, name) }, { wait: 'lift' }])
       fs.writeFileSync(path.join(run, 'scanner.json'), JSON.stringify(againSteps.slice(0, -1)))
       await click('Enrol again')
-      await waitText('How your fingerprint is stored', 90_000)
+      await waitText('How it is stored', 90_000)
       check('an enrolment after the reload finds the scanner free and completes', !await has('busy'))
       await click('Why it was accepted')
       await click('Done')

@@ -7,6 +7,7 @@ import { motion } from 'motion/react'
 import { useRef, ViewTransition, type KeyboardEvent } from 'react'
 import { instant, spring } from '../motion/time'
 import { useSession } from '../session'
+import { ENROL_GLASS } from './Enrolment'
 
 type Side = 'left' | 'right'
 type Via = 'pointer' | 'keyboard'
@@ -132,9 +133,12 @@ export function Hands({ enrolled, chosen, via, onChoose }: {
                       >
                         <span className="fingertip__mark" aria-hidden="true" />
                         {chosen === position && (
-                          <motion.span className="fingertip__ring" layoutId="finger-ring" aria-hidden="true"
-                            initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }}
-                            transition={via === 'keyboard' ? instant : spring('slide')} />
+                          // Flow 3: the chosen fingertip grows into the scanner's glass of its enrolment, and back.
+                          <ViewTransition name={ENROL_GLASS} share="vt-plate" default="none">
+                            <motion.span className="fingertip__ring" layoutId="finger-ring" aria-hidden="true"
+                              initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }}
+                              transition={via === 'keyboard' ? instant : spring('slide')} />
+                          </ViewTransition>
                         )}
                         <span className="fingertip__name" aria-hidden="true">{name}</span>
                       </button>

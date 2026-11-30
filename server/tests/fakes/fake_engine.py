@@ -39,7 +39,8 @@ def extract(_header, parts):
         time.sleep(120)
     _, name = label(parts[0])
     if PORE:
-        return {"keypoints": KEYPOINTS}, b"PORE:" + name.encode()
+        # As the real engine: the template, then where its pores are, float32 x, y (H22, flow 3).
+        return {"keypoints": KEYPOINTS}, [b"PORE:" + name.encode(), struct.pack("<6f", 11, 21, 31, 41, 51, 61)]
     if LEARNED:
         assert parts[1] == b"PORE:" + name.encode(), "must use this capture's shared pores"
         return {}, b"LEARNED:" + name.encode()

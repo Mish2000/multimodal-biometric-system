@@ -1051,16 +1051,6 @@ a.button { display: inline-flex; }
 .placements li.kept { background: var(--ink); }
 .placements li.now { background: var(--ink-2); }
 
-.beside {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-24);
-  margin: var(--space-16) 0;
-}
-
-.beside h2 { margin-top: 0; }
-
 .thumbs {
   display: flex;
   flex-wrap: wrap;
@@ -1081,132 +1071,7 @@ a.button { display: inline-flex; }
   background: var(--surface);
 }
 
-/* The pair scores of an enrolment: a rail per pair, the mark's fill against the threshold's ink tick. */
-.pairs {
-  display: grid;
-  gap: var(--space-8);
-  max-width: 44rem;
-  margin: var(--space-8) 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pairs li {
-  display: grid;
-  grid-template-columns: 7rem 1fr 3.5rem auto;
-  align-items: center;
-  gap: var(--space-12);
-  font-size: 15px;
-}
-
-.pairs .bar {
-  position: relative;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--mist);
-}
-
-.pairs .fill {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  border-radius: 3px;
-  background: var(--mark);
-}
-
-.pairs .mark {
-  position: absolute;
-  inset-block: -5px;
-  width: 2px;
-  margin-inline-start: -1px;
-  background: var(--ink);
-}
-
-.pairs strong {
-  color: var(--mark-text);
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-  text-align: end;
-}
-
-/* A pair below the threshold is a result in ink, like a non-match. */
-.pairs li.missing strong { color: var(--ink); }
-.pairs li.missing .fill { background: var(--ink); }
-
-/* The stored template's six steps: Light Table's steps rail, each step a button. */
-.journey .steps {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  gap: var(--space-8);
-  margin: var(--space-24) 0 var(--space-8);
-  padding: 0;
-  list-style: none;
-}
-
-.journey .steps li {
-  display: grid;
-  gap: var(--space-8);
-  min-width: 0;
-}
-
-.journey .steps li::before {
-  content: '';
-  height: 3px;
-  border-radius: 2px;
-  background: var(--mist);
-  transition: background-color var(--duration-fast) ease;
-}
-
-.journey .steps li.done::before,
-.journey .steps li.current::before { background: var(--ink); }
-
-.journey .steps button.link {
-  overflow: hidden;
-  color: var(--ink-2);
-  font-size: 13px;
-  font-weight: 400;
-  text-align: start;
-  text-decoration: none;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.journey .steps li.current button.link {
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.journey .step { animation: notice-in 180ms var(--ease-out); }
-
-/* Tabs between the three placements: pills, the chosen one in ink. */
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  margin: var(--space-12) 0;
-}
-
-.tabs button { min-height: var(--control-small); padding: 0 var(--space-16); font-size: 14px; }
-.tabs button.current { border-color: var(--ink); background: var(--ink); color: var(--on-ink); }
-
-.print {
-  position: relative;
-  flex: none;
-}
-
-.print canvas.points {
-  z-index: 1;
-  cursor: crosshair;
-}
-
-.vector {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-  max-width: 22rem;
-}
-
+/* One point's 128 values, in the stored template's popover (flow 3). */
 canvas.compasses {
   width: 256px;
   height: 256px;
@@ -1241,93 +1106,6 @@ table.numbers td {
   text-align: end;
   font-variant-numeric: tabular-nums;
   font-size: 13px;
-}
-
-canvas.heatmap {
-  width: 384px;
-  height: 360px;
-  border: 1px solid var(--mist);
-  border-radius: var(--radius-12);
-  image-rendering: pixelated;
-}
-
-table.row {
-  width: auto;
-  min-width: 28rem;
-  border: 1px solid var(--mist);
-  border-radius: var(--radius-12);
-  background: var(--surface);
-  border-collapse: separate;
-  border-spacing: 0;
-  overflow: hidden;
-}
-
-table.row th {
-  width: 8rem;
-  font-weight: 400;
-}
-
-/* The sealed row, part by part: what each part is says its label, not a colour. */
-.sealed {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  margin: var(--space-16) 0;
-  font-family: Consolas, 'Cascadia Mono', monospace;
-  font-size: 12px;
-}
-
-.sealed .part {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  max-width: 100%;
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--mist);
-  border-radius: var(--radius-6);
-  background: var(--surface);
-}
-
-.sealed .ciphertext { border-style: dashed; }
-.sealed .hex { word-break: break-all; }
-
-.sealed .label {
-  color: var(--ink-2);
-  font-family: var(--font);
-  font-size: 13px;
-}
-
-.structure {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-}
-
-.structure .samples {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-16);
-}
-
-.structure .sample {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-}
-
-.structure .box {
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--mist);
-  border-radius: var(--radius-6);
-  background: var(--surface);
-  font-size: 15px;
-}
-
-.structure .box.filled { border-color: var(--ink); }
-
-.structure .box.pending {
-  border-style: dashed;
-  color: var(--ink-2);
 }
 
 /* Deleting an enrolment (H34): a confirmation, an alert notice with its destructive button, before anything is
@@ -2127,8 +1905,7 @@ progress::-webkit-progress-value { background: var(--ink); }
 
   .busy-ring { animation: busy-pulse 1.2s ease-in-out infinite alternate; }
 
-  .notice,
-  .journey .step { animation-name: fade-in; }
+  .notice { animation-name: fade-in; }
 
   .method-radio::after {
     transform: none;
@@ -3682,3 +3459,237 @@ button.fingertip:active:not(:disabled) { transform: scale(0.94); transition-dura
   ::view-transition-new(.vt-title) { animation: calc(160ms * var(--slow)) ease both vt-fade-in; }
 }
 @keyframes develop-fade { from { opacity: 0; } }
+
+/* The user screens in Light Table 3, flow 3 (H22, 2026-11-30): the fingerprint's enrolment and its stored template. The
+   enrolment is flow 2's scan over a tray of the kept placements, with OpenCV SIFT's pair scores as arcs between them;
+   the chosen fingertip grows into the scanner's glass (vt-plate). The stored template is its capture, and what the
+   methods made of it, as glass sheets over it, turned in CSS 3D. */
+.enrol-stage { display: grid; justify-items: center; align-content: center; gap: var(--space-16); min-width: 0; }
+.enrol-stage .scan-plate { width: min(100%, 360px, calc(100vh - var(--bar-height) - 390px)); }
+.scan-plate__print > .plate { width: 100%; height: 100%; }
+
+/* The tray: a place per placement; an empty one is dashed, the next one darker; a kept one holds its capture. */
+.tray { position: relative; display: grid; justify-items: center; max-width: 100%; }
+.tray__slots { display: flex; gap: var(--gap); margin: 0; padding: 0; list-style: none; }
+.tray__slot { position: relative; width: var(--slot); height: var(--slot); border-radius: 10px; }
+.tray__slot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1.5px dashed var(--mist);
+  border-radius: inherit;
+  transition: border-color calc(150ms * var(--slow)) ease, opacity calc(150ms * var(--slow)) ease;
+}
+.tray__slot[data-state='next']::before { border-color: var(--edge); }
+.tray__slot:is([data-state='kept'], [data-state='chosen'], [data-state='out'])::before { opacity: 0; }
+.tray__plate { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+.tray__swell {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--mist);
+  transition: box-shadow calc(200ms * var(--slow)) ease;
+}
+.tray__swell .plate { width: 100%; height: 100%; }
+.tray__slot[data-state='chosen'] .tray__swell { box-shadow: 0 0 0 2px var(--mark); }
+.tray__slot[data-state='out'] .tray__plate { opacity: 0.38; transition: opacity calc(200ms * var(--slow)) ease; }
+.tray__number,
+.tray__marks {
+  position: absolute;
+  z-index: 2;
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--mist);
+}
+.tray__number {
+  top: 4px;
+  inset-inline-start: 4px;
+  min-width: 18px;
+  padding: 0 5px;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.tray__slot:not([data-state='empty'], [data-state='next']) .tray__number { color: var(--ink); }
+.tray__marks { bottom: 4px; inset-inline-end: 4px; display: flex; gap: 3px; margin: 0; padding: 4px 5px; list-style: none; }
+.tray__marks li {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.2px var(--edge);
+  transition: background-color calc(150ms * var(--slow)) ease, box-shadow calc(150ms * var(--slow)) ease;
+}
+.tray__marks li.is-done { background: var(--ink); box-shadow: none; }
+
+/* OpenCV SIFT's pair scores: an arc under two places, the mark's colour above the threshold, ink below it; once three
+   match, theirs stand out and the rest step back. */
+.tray__arcs { display: block; overflow: visible; margin-top: 4px; direction: ltr; }
+.tray__arc path {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  transition: stroke-width calc(200ms * var(--slow)) ease, opacity calc(200ms * var(--slow)) ease;
+}
+.tray__arc.is-above path { stroke: var(--mark); }
+.tray__arc.is-below path { stroke: var(--ink); opacity: 0.5; }
+.tray__arc.is-trio path { stroke-width: 2.5; }
+.tray__arc { transition: opacity calc(200ms * var(--slow)) ease; }
+.tray__arc.is-out { opacity: 0.25; }
+.tray__arc text { fill: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.tray__arc.is-above text { fill: var(--mark-text); font-weight: 600; }
+
+/* The stored template: the column names the layer; the stage turns the stack. */
+.template__title { min-height: 1.12em; }
+.template__line { min-height: 1.5em; }
+.layer-list { display: grid; gap: 2px; width: 100%; max-width: 330px; margin-top: var(--space-20); }
+.layer-list .layer-list__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  width: 100%;
+  min-height: 38px;
+  padding: 0 var(--space-12);
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink-2);
+  font-size: 15px;
+  font-weight: 400;
+  text-align: start;
+  box-shadow: none;
+}
+.layer-list .layer-list__item:active { transform: none; }
+.layer-list__mark { position: absolute; inset: 0; border-radius: inherit; background: var(--wash); }
+.layer-list__name,
+.layer-list__figure { position: relative; }
+.layer-list .layer-list__item.is-on { color: var(--ink); }
+.layer-list__item.is-on .layer-list__name { font-weight: 600; }
+.layer-list__figure { color: var(--ink-2); font-size: 14px; font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+@media (hover: hover) and (pointer: fine) {
+  .layer-list .layer-list__item:not(.is-on):hover { color: var(--ink); }
+}
+.placements-pick { display: flex; align-items: center; gap: var(--space-12); margin-top: var(--space-20); }
+.placements-pick__label { color: var(--ink-2); font-size: 14px; }
+.placements-pick .placements-pick__item {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  box-shadow: none;
+}
+.placements-pick__plate {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--mist);
+}
+.placements-pick__plate .plate { width: 100%; height: 100%; }
+.placements-pick__number {
+  position: absolute;
+  top: 3px;
+  inset-inline-start: 3px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+.placements-pick__ring { position: absolute; inset: -4px; border-radius: 13px; box-shadow: 0 0 0 2px var(--ink); pointer-events: none; }
+
+/* The stack: the capture at the bottom, then the pores, the points, the template's table and the sealed row, each a sheet
+   of glass; the rig turns them all, each sheet rises on its own. */
+.template-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: calc(100vh - var(--bar-height) - var(--space-48) - var(--space-64));
+  min-height: 300px;
+  perspective: 1500px;
+  perspective-origin: 50% 32%;
+}
+.template-stack { position: relative; width: min(370px, 48vh, 100%); aspect-ratio: 1; transform-style: preserve-3d; }
+.template-sheet { position: absolute; inset: 0; border-radius: 3.5%; transform-style: preserve-3d; pointer-events: none; }
+/* Only the points, facing the reader, take the pointer; a sheet lifted away and faded never catches it. */
+.template-sheet--points[data-on] { pointer-events: auto; }
+.template-sheet:not(.template-sheet--capture) {
+  background: color-mix(in srgb, var(--surface) 40%, transparent);
+  box-shadow: inset 0 0 0 1px var(--mist), 0 26px 50px -34px rgb(23 26 74 / 0.45);
+}
+.template-sheet--capture { background: var(--surface); box-shadow: inset 0 0 0 1px var(--mist), 0 30px 60px -34px rgb(23 26 74 / 0.5); }
+.template-sheet__plate { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
+.template-sheet__plate .plate { width: 100%; height: 100%; }
+.template-sheet__canvas { position: absolute; inset: 0; }
+.template-sheet__canvas > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.template-sheet__canvas--template > canvas { inset: 9%; width: 82%; height: 82%; border-radius: 6px; image-rendering: pixelated; }
+.template-sheet__canvas--points[tabindex='0'] { cursor: crosshair; }
+.template-sheet__canvas--points:focus-visible { border-radius: 3.5%; outline: 2px solid var(--ink); outline-offset: 4px; }
+.point-ring { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; box-shadow: 0 0 0 2px var(--ink); pointer-events: none; }
+.point-values {
+  position: absolute;
+  z-index: 5;
+  width: 236px;
+  padding: 12px;
+  border-radius: 16px;
+  cursor: default;
+  translate: 16px 16px;
+  transform-origin: top left;
+}
+.point-values.is-before { translate: calc(-100% - 16px) 16px; transform-origin: top right; }
+.point-values.is-above { translate: 16px calc(-100% - 16px); transform-origin: bottom left; }
+.point-values.is-before.is-above { translate: calc(-100% - 16px) calc(-100% - 16px); transform-origin: bottom right; }
+.point-values__title { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.point-values canvas.compasses { display: block; width: 100%; height: auto; aspect-ratio: 1; }
+.point-values .strip { margin: 8px 0 10px; }
+.point-values table.numbers { margin-top: 8px; font-size: 11px; }
+.template-sheet__sealed {
+  position: absolute;
+  inset: 9%;
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.sealed-part { display: grid; gap: 2px; }
+.sealed-part__hex { color: var(--ink); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sealed-part__label { font-size: 11px; transition: opacity calc(200ms * var(--slow)) ease; }
+/* Seen among the other sheets the bytes stay quiet; facing the reader they are read with their labels. */
+.template-stage:not([data-layer='sealed']) .sealed-part__hex { color: var(--ink-2); }
+.template-stage:not([data-layer='sealed']) .sealed-part__label { opacity: 0; }
+.template__method { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+/* A sheet's content that arrives after the screen opened (another placement) fades in. */
+.template-stage[data-entered] :is(.template-swap, .template-sheet__canvas, .template-sheet__sealed) {
+  animation: template-swap calc(240ms * var(--slow)) var(--ease-out) both;
+}
+@keyframes template-swap { from { opacity: 0; } }
+
+@media (max-height: 720px) {
+  .enrol-stage .scan-plate { width: min(100%, 300px, calc(100vh - var(--bar-height) - 360px)); }
+  .layer-list { margin-top: var(--space-12); }
+  .layer-list .layer-list__item { min-height: 32px; }
+  .placements-pick { margin-top: var(--space-12); }
+  .placements-pick .placements-pick__item { width: 44px; height: 44px; }
+  .template-stack { width: min(320px, 46vh, 100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .template-stage[data-entered] :is(.template-swap, .template-sheet__canvas, .template-sheet__sealed) {
+    animation: template-swap calc(160ms * var(--slow)) ease both;
+  }
+}

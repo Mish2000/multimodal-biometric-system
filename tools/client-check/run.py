@@ -105,7 +105,7 @@ def main() -> int:
     try:
         with open(check_log, "w", encoding="utf-8") as log:
             status = subprocess.run(command + ([args.page] if args.page else []), env=env, stdout=log,
-                                    stderr=subprocess.STDOUT, timeout=1300 if args.shots else 600,
+                                    stderr=subprocess.STDOUT, timeout=1600 if args.shots else 1000,
                                     creationflags=NO_WINDOW).returncode
     except subprocess.TimeoutExpired:
         status = 1

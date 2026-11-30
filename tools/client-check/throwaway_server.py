@@ -98,7 +98,8 @@ def check_fingerprints(run: Path, config):
         (run / "enable-pore").unlink(missing_ok=True)
         pore_python = settings.pore_python()
         def enable_pore():
-            deadline = time.monotonic() + 300
+            # As long as the server may live (30 minutes): the steps before the pore methods grew with flows 2 and 3.
+            deadline = time.monotonic() + 1800
             while not (run / "enable-pore").exists():
                 if (run / "stop").exists() or time.monotonic() >= deadline:
                     return
