@@ -1577,15 +1577,17 @@ describe('fingerprint verification (H35)', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Pore SIFT' }))
     expect(server.verifications).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: 'Start verification' }))
-    expect(await screen.findByText('Creating Pore SIFT templates (1 of 3)…')).toBeTruthy()
+    expect(await screen.findByText('Preparing Pore SIFT')).toBeTruthy()
+    expect(screen.getByText('Templates 1 of 3')).toBeTruthy()
     expect(server.verifications[0]?.algorithm).toBe('pore-sift')
     act(() => server.emitVerification({ ...VERIFIED, algorithm: 'pore-sift', score: 45, threshold: 37,
       threshold_provisional: true,
       comparisons: VERIFIED.comparisons.map((c) => ({ ...c, score: 45, accepted: true })) }))
     expect(await screen.findByRole('heading', { name: 'Fingerprint matches' })).toBeTruthy()
     expect(screen.getByRole('meter', { name: 'Matching pores' })).toHaveProperty('value', 45)
-    expect(screen.getByText(/This threshold is provisional on the HiScan PRO/)).toBeTruthy()
     expect(screen.getByText('Match above 37')).toBeTruthy()
+    // Light Table 3 (flow 2): where the threshold comes from is behind the result's info control.
+    expect(await about('About this result')).toMatch(/This threshold is provisional on the HiScan PRO/)
   })
 
   it('cancels preparation and retries with the selected method (H38)', async () => {
@@ -1596,9 +1598,9 @@ describe('fingerprint verification (H35)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
     fireEvent.click(screen.getByRole('radio', { name: 'Pore SIFT' }))
     fireEvent.click(screen.getByRole('button', { name: 'Start verification' }))
-    await screen.findByText('Creating Pore SIFT templates (0 of 3)…')
+    await screen.findByText('Templates 0 of 3')
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    await screen.findByText('Verification cancelled.')
+    await screen.findByText('Verification cancelled')
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await waitFor(() => expect(server.verifications).toHaveLength(2))
     expect(server.verifications.map((run) => run.algorithm)).toEqual(['pore-sift', 'pore-sift'])
@@ -1612,7 +1614,9 @@ describe('fingerprint verification (H35)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
     expect(screen.getByRole('radio', { name: 'Pore SIFT' })).toHaveProperty('disabled', true)
     expect(screen.getByRole('radio', { name: 'OpenCV SIFT' })).toHaveProperty('disabled', false)
-    expect(screen.getByText('This method is unavailable on this computer. Check the server configuration.')).toBeTruthy()
+    // Light Table 3 (flow 2): a short tag on its card, the reason behind the card's info control.
+    expect(screen.getAllByText('unavailable').length).toBeGreaterThan(0)
+    expect(await about('How Pore SIFT works')).toContain('This method is unavailable on this computer. Check the server configuration.')
   })
 
   it('starts just one verification in development StrictMode', async () => {
@@ -1623,7 +1627,7 @@ describe('fingerprint verification (H35)', () => {
     fireEvent.click(within(await screen.findByRole('group', { name: 'Left hand' })).getByRole('button', { name: /Index/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Start verification' }))
-    await screen.findByText('Place the selected finger on the scanner and hold it still.')
+    await screen.findByText('Place your left index')
     expect(server.verifications).toHaveLength(1)
     expect(server.verificationCancels).toEqual([])
   })
@@ -1667,13 +1671,16 @@ describe('fingerprint verification (H35)', () => {
     await startVerification()
     expect(await screen.findByRole('heading', { name: 'Fingerprint matches' })).toBeTruthy()
     expect(screen.getByRole('meter')).toHaveProperty('value', 88)
-    expect(screen.getByText('Placement 4')).toBeTruthy()
-    expect(screen.getAllByText('At or below the threshold')).toHaveLength(2)
-    expect(screen.getByText('The result and its encrypted capture were saved.')).toBeTruthy()
-    expect(screen.getByText('Processing time 0.43 s')).toBeTruthy()
+    // Light Table 3 (flow 2): the three comparisons and the time are behind the result's info control, and the saving is a
+    // toast that follows the result.
+    const details = await about('About this result')
+    expect(details).toMatch(/Placement 1s*40/)
+    expect(details).toMatch(/Placement 4s*88s*Highest score/)
+    expect(details).toMatch(/Processing times*0.43 s/)
+    expect(await screen.findByText('The result and its encrypted capture were saved.', {}, { timeout: 3000 })).toBeTruthy()
     server.verification = [VERIFY_STARTED, { type: 'place', capture: 1, maximum: 12 }]
     fireEvent.click(screen.getByRole('button', { name: 'Verify again' }))
-    expect(await screen.findByText('Place the selected finger on the scanner and hold it still.')).toBeTruthy()
+    expect(await screen.findByText('Place your left index')).toBeTruthy()
     expect(screen.queryByText('Fingerprint matches')).toBeNull()
     expect(server.verifications).toHaveLength(2)
     expect(server.verifications[0]?.runId).not.toBe(server.verifications[1]?.runId)
@@ -1694,9 +1701,9 @@ describe('fingerprint verification (H35)', () => {
     server.verification = [VERIFY_STARTED, { type: 'rejected', image: 'AAAA', checks: CHECKS, score: 20, minimum: 35 }, { type: 'lift' }]
     await startVerification()
     expect(await screen.findByText(/The quality is 20, below the minimum of 35/)).toBeTruthy()
-    expect(screen.getByText('Lift the finger off the glass.')).toBeTruthy()
+    expect(screen.getByText('Lift the finger')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(await screen.findByText('Verification cancelled.')).toBeTruthy()
+    expect(await screen.findByText('Verification cancelled')).toBeTruthy()
     expect(screen.queryByText('The result and its encrypted capture were saved.')).toBeNull()
     expect(server.verificationCancels).toEqual([server.verifications[0]?.runId])
   })
@@ -1705,7 +1712,7 @@ describe('fingerprint verification (H35)', () => {
     server.fingers = [7]
     server.verification = [VERIFY_STARTED, { type: 'place', capture: 1, maximum: 12 }]
     await startVerification()
-    await screen.findByText('Place the selected finger on the scanner and hold it still.')
+    await screen.findByText('Place your left index')
     const previous = server.verifications[0]!.runId
     fireEvent.click(screen.getByRole('link', { name: 'Home' }))
     await screen.findByRole('heading', { name: /Hello/ })
@@ -1714,7 +1721,7 @@ describe('fingerprint verification (H35)', () => {
     fireEvent.click(within(await screen.findByRole('group', { name: 'Left hand' })).getByRole('button', { name: /Index/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Start verification' }))
-    await screen.findByText('Place the selected finger on the scanner and hold it still.')
+    await screen.findByText('Place your left index')
     act(() => server.emitVerification(VERIFIED, previous))
     expect(screen.queryByText('Fingerprint matches')).toBeNull()
   })
@@ -1741,7 +1748,7 @@ describe('fingerprint verification (H35)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'אימות (1:1)' }))
     fireEvent.click(await screen.findByRole('button', { name: 'התחלת האימות' }))
     expect(await screen.findByRole('heading', { name: 'נמצאה התאמה לטביעת האצבע' })).toBeTruthy()
-    expect(screen.getByText('הנחה 4')).toBeTruthy()
+    expect(await about('על התוצאה')).toMatch(/הנחה 4s*88/)
     expect(appDirection()).toBe('rtl')
   })
 })
@@ -1768,18 +1775,20 @@ describe('the same capture with another method (H59)', () => {
     expect(screen.getByRole('button', { name: he ? 'התחלת האימות' : 'Start verification' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: he ? 'להשוות את אותה סריקה' : 'Compare the same capture' })).toBeNull()
     fireEvent.click(screen.getByRole('radio', { name: 'Pore SIFT' }))
-    expect([...screen.getByRole('button', { name: he ? 'לסרוק מחדש' : 'Scan again' }).closest('.actions')!.querySelectorAll('button')]
-      .map((button) => button.textContent)).toEqual(he
-      ? ['להשוות את אותה סריקה', 'לסרוק מחדש', 'חזרה לבחירת האצבע'] : ['Compare the same capture', 'Scan again', 'Back to the fingers'])
+    expect([...screen.getByRole('button', { name: he ? 'לסרוק מחדש' : 'Scan again' }).closest('.flow__actions')!.querySelectorAll('button')]
+      .map((button) => button.textContent)).toEqual(he ? ['להשוות את אותה סריקה', 'לסרוק מחדש'] : ['Compare the same capture', 'Scan again'])
     server.verification = []
     fireEvent.click(screen.getByRole('button', { name: he ? 'להשוות את אותה סריקה' : 'Compare the same capture' }))
     await waitFor(() => expect(server.verifications).toHaveLength(2))
     expect(server.verifications[1]).toMatchObject({ finger: 7, algorithm: 'pore-sift', captureFrom: origin.attempt_id })
-    expect(await screen.findByText(he ? /^Pore SIFT משווה את הסריקה מ־/ : /^Pore SIFT compares the capture from .* without scanning/)).toBeTruthy()
+    // The capture is on the scanner's glass at once, and nothing is scanned.
+    expect(await screen.findByText(he ? 'אותה סריקה' : 'The same capture')).toBeTruthy()
+    expect(screen.getByText(he ? /^הסריקה מ־/ : /^The capture from /)).toBeTruthy()
     act(() => server.emitVerification({ type: 'captured', image: 'cG5n', checks: [], reused: origin }))
     act(() => server.emitVerification({ ...VERIFIED, attempt_id: '00000000-0000-4000-8000-000000000002', algorithm: 'pore-sift',
       score: 45, threshold: 37, capture: { ...origin, reused: true } }))
-    expect(await screen.findByText(he ? /^אותה סריקה כמו ב־.*\(OpenCV SIFT\)\.$/ : /^The same capture as at .* \(OpenCV SIFT\)\.$/)).toBeTruthy()
+    await screen.findByRole('button', { name: he ? 'החלפת שיטה' : 'Change method' })
+    expect(await about(he ? 'על התוצאה' : 'About this result')).toMatch(he ? /אותה סריקה כמו ב־.*\(OpenCV SIFT\)\./ : /The same capture as at .* \(OpenCV SIFT\)\./)
     // Both methods are now marked for that capture, and verifying again scans.
     fireEvent.click(screen.getByRole('button', { name: he ? 'החלפת שיטה' : 'Change method' }))
     expect(await screen.findAllByText(he ? 'כבר הושוותה' : 'already compared')).toHaveLength(2)
@@ -1817,7 +1826,8 @@ describe('the same capture with another method (H59)', () => {
     expect(server.identificationMethods[1]).toBe('learned-pore')
     expect(server.identificationCaptures).toEqual([undefined, origin.attempt_id])
     act(() => server.emitIdentification({ ...identified, algorithm: 'learned-pore', capture: { ...origin, reused: true } }))
-    expect(await screen.findByText(/^The same capture as at .* \(OpenCV SIFT\)\.$/)).toBeTruthy()
+    await screen.findByRole('button', { name: 'Identify again' })
+    expect(await about('About this result')).toMatch(/The same capture as at .* \(OpenCV SIFT\)\./)
     // Identifying again scans anew.
     server.identification = [{ type: 'place', capture: 1, maximum: 12 }]
     fireEvent.click(screen.getByRole('button', { name: 'Identify again' }))
@@ -1840,7 +1850,8 @@ describe('learned verification and generic enrolment clarity (H39)', () => {
     fireEvent.click(await screen.findByRole('radio', { name: 'Pore CNN' }))
     expect(server.verifications).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: he ? 'התחלת האימות' : 'Start verification' }))
-    expect(await screen.findByText(he ? 'יוצרים תבניות Pore CNN (1 מתוך 3)…' : 'Creating Pore CNN templates (1 of 3)…')).toBeTruthy()
+    expect(await screen.findByText(he ? 'מכינים את Pore CNN' : 'Preparing Pore CNN')).toBeTruthy()
+    expect(screen.getByText(he ? 'תבניות 1 מתוך 3' : 'Templates 1 of 3')).toBeTruthy()
     expect(server.verifications[0]?.algorithm).toBe('learned-pore')
     act(() => server.emitVerification({ ...VERIFIED, algorithm: 'learned-pore', score: 30, threshold: 21, threshold_provisional: true }))
     expect(await screen.findByRole('heading', { name: he ? 'נמצאה התאמה לטביעת האצבע' : 'Fingerprint matches' })).toBeTruthy()
@@ -1848,9 +1859,10 @@ describe('learned verification and generic enrolment clarity (H39)', () => {
     expect(screen.getByText(he ? 'התאמה מעל 21' : 'Match above 21')).toBeTruthy()
     // H40: changing method keeps the finger and does not start or cancel a completed scan.
     const change = screen.getByRole('button', { name: he ? 'החלפת שיטה' : 'Change method' })
-    expect([...change.closest('.actions')!.querySelectorAll('button')].map((button) => button.textContent)).toEqual(
-      he ? ['אימות נוסף', 'החלפת שיטה', 'חזרה לבחירת האצבע'] : ['Verify again', 'Change method', 'Back to the fingers'],
+    expect([...change.closest('.flow__actions')!.querySelectorAll('button')].map((button) => button.textContent).filter(Boolean)).toEqual(
+      he ? ['אימות נוסף', 'החלפת שיטה'] : ['Verify again', 'Change method'],
     )
+    expect(screen.getByRole('button', { name: he ? 'חזרה לבחירת האצבע' : 'Back to the fingers' })).toBeTruthy()
     const previous = server.verifications[0]!.runId
     fireEvent.click(change)
     expect(await screen.findByRole('radio', { name: 'Pore CNN' })).toHaveProperty('checked', true)
@@ -1930,7 +1942,7 @@ describe('fingerprint identification (H41)', () => {
     fireEvent.click(await screen.findByRole('button', { name: he ? 'זיהוי (1:N)' : 'Identify (1:N)' }))
     expect(server.identifications).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: he ? 'התחלת הזיהוי' : 'Start identification' }))
-    expect(await screen.findByRole('heading', { name: he ? 'נמצאה טביעת אצבע תואמת' : 'A matching fingerprint was found' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: he ? 'נמצאה התאמה' : 'Match found' })).toBeTruthy()
     expect(server.identifications).toHaveLength(1)
     expect(server.identificationCancels).toEqual([])
     expect(screen.getAllByText(he ? 'משתמש רשום אחר' : 'Another registered user')).toHaveLength(2)
@@ -1958,13 +1970,13 @@ describe('fingerprint identification (H41)', () => {
     open('/fingerprint', true)
     fireEvent.click(await screen.findByRole('button', { name: he ? 'זיהוי (1:N)' : 'Identify (1:N)' }))
     fireEvent.click(screen.getByRole('button', { name: he ? 'התחלת הזיהוי' : 'Start identification' }))
-    expect(await screen.findByText(he ? /לאצבע שלך: מורה שמאל, במקום 2 ברשימה/ : /with your left index, rank 2 in the list/)).toBeTruthy()
+    expect(await screen.findByText(he ? 'האצבע שלך: מורה שמאל, מקום 2' : 'Your left index, rank 2')).toBeTruthy()
     const drawing = screen.getByRole('img', { name: he ? 'טביעת האצבע החדשה והשמורה עם 1 זוגות נקודות תואמות' : 'New and stored fingerprints with 1 matched point pairs' })
     expect([...drawing.querySelectorAll('image')].map((image) => image.getAttribute('href'))).toEqual([
       'data:image/png;base64,PROBE', 'data:image/png;base64,OWN',
     ])
     expect(drawing.querySelector('.match-connections')?.getAttribute('d')).toBe('M10 20L1130 40')
-    expect(screen.queryByText(he ? /אף אחת מהטביעות שלך/ : /None of your own prints/)).toBeNull()
+    expect(screen.queryByText(he ? /אף אחת מהטביעות שלך/ : /None of your prints/)).toBeNull()
   })
 
   it('explains the missing drawing when none of the shown candidates is the caller’s', async () => {
@@ -1975,7 +1987,8 @@ describe('fingerprint identification (H41)', () => {
     await openFingerprint()
     fireEvent.click(screen.getByRole('button', { name: 'Identify (1:N)' }))
     fireEvent.click(screen.getByRole('button', { name: 'Start identification' }))
-    expect(await screen.findByText('None of your own prints is among the candidates shown, so there is no drawing. Other users’ prints are never drawn.')).toBeTruthy()
+    expect(await screen.findByText('None of your prints is among them')).toBeTruthy()
+    expect(await about('About this result')).toContain('Other users appear anonymously.')
     expect(screen.queryByRole('img', { name: /matched point pairs/ })).toBeNull()
   })
 
@@ -1983,7 +1996,6 @@ describe('fingerprint identification (H41)', () => {
     await openFingerprint()
     fireEvent.click(screen.getByRole('button', { name: 'Identify (1:N)' }))
     expect(screen.getByText('Enrol at least one of your fingers before using fingerprint identification.')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Back to home' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Choose a finger to enrol' }))
     expect(await screen.findByRole('group', { name: 'Left hand' })).toBeTruthy()
     expect(server.identifications).toEqual([])
@@ -1998,7 +2010,7 @@ describe('fingerprint identification (H41)', () => {
     await openFingerprint()
     fireEvent.click(screen.getByRole('button', { name: 'Identify (1:N)' }))
     fireEvent.click(screen.getByRole('button', { name: 'Start identification' }))
-    await screen.findByText('Compared 4 of 9 stored templates…')
+    await screen.findByText('Searching 4 of 9')
     expect(screen.getByRole('progressbar')).toHaveProperty('value', 4)
     expect(screen.getByRole('progressbar')).toHaveProperty('max', 9)
     const previous = server.identifications[0]!
@@ -2007,7 +2019,7 @@ describe('fingerprint identification (H41)', () => {
     fireEvent.click(await cardLink('Fingerprint'))
     fireEvent.click(await screen.findByRole('button', { name: 'Identify (1:N)' }))
     act(() => server.emitIdentification(IDENTIFIED, previous))
-    expect(screen.queryByText('A matching fingerprint was found')).toBeNull()
+    expect(screen.queryByText('Match found')).toBeNull()
     expect(screen.getByRole('button', { name: 'Start identification' })).toBeTruthy()
   })
 
@@ -2019,13 +2031,13 @@ describe('fingerprint identification (H41)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start identification' }))
     await screen.findByText(/The quality is 20, below the minimum of 35/)
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(await screen.findByText('Identification cancelled.')).toBeTruthy()
+    expect(await screen.findByText('Identification cancelled')).toBeTruthy()
     expect(screen.queryByRole('meter')).toBeNull()
     server.identification = [{ ...IDENTIFIED, accepted: false, score: 57,
       candidates: IDENTIFIED.candidates.map((c) => ({ ...c, score: 57, accepted: false })) }]
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    expect(await screen.findByRole('heading', { name: 'No matching fingerprint was found' })).toBeTruthy()
-    expect(screen.getByText('The result and its encrypted capture were saved.')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'No match found' })).toBeTruthy()
+    expect(await screen.findByText('The result and its encrypted capture were saved.', {}, { timeout: 3000 })).toBeTruthy()
   })
 
   it('explains tied leaders and gallery changes', async () => {
@@ -2034,7 +2046,8 @@ describe('fingerprint identification (H41)', () => {
     await openFingerprint()
     fireEvent.click(screen.getByRole('button', { name: 'Identify (1:N)' }))
     fireEvent.click(screen.getByRole('button', { name: 'Start identification' }))
-    expect(await screen.findByText('2 candidates share the highest score. The result does not select a unique candidate.')).toBeTruthy()
+    expect(await screen.findByText('2 candidates share the lead')).toBeTruthy()
+    expect(await about('About this result')).toContain('2 candidates share the highest score. The result does not select a unique candidate.')
     server.identification = [{ type: 'failed', error: 'gallery_changed' }]
     fireEvent.click(screen.getByRole('button', { name: 'Identify again' }))
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'A searched enrolment or account changed. Start a new search to use the current registrations.')
@@ -2063,13 +2076,14 @@ describe('pore-method identification (H42)', () => {
     expect(server.identifications).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: he ? 'התחלת הזיהוי' : 'Start identification' }))
     await waitFor(() => expect(server.identificationMethods).toEqual([algorithm]))
-    expect(await screen.findByText(he ? `יוצרים תבניות ${name} (1 מתוך 3)…` : `Creating ${name} templates (1 of 3)…`)).toBeTruthy()
+    expect(await screen.findByText(he ? `מכינים את ${name}` : `Preparing ${name}`)).toBeTruthy()
+    expect(screen.getByText(he ? 'תבניות 1 מתוך 3' : 'Templates 1 of 3')).toBeTruthy()
     expect(screen.getByRole('progressbar')).toHaveProperty('value', 1)
     expect(screen.getByRole('progressbar')).toHaveProperty('max', 3)
     const previous = server.identifications[0]!
     act(() => server.emitIdentification({ ...IDENTIFIED, algorithm, threshold, score, threshold_provisional: true }))
     expect(await screen.findByRole('meter', { name: he ? 'נקבוביות תואמות' : 'Matching pores' })).toHaveProperty('value', score)
-    expect(screen.getByText(he ? /הסף הזה זמני בסורק HiScan PRO/ : /This threshold is provisional on the HiScan PRO/)).toBeTruthy()
+    expect(await about(he ? 'על התוצאה' : 'About this result')).toMatch(he ? /הסף הזה זמני בסורק HiScan PRO/ : /This threshold is provisional on the HiScan PRO/)
     fireEvent.click(screen.getByRole('button', { name: he ? 'החלפת שיטה' : 'Change method' }))
     expect(screen.getByRole('radio', { name })).toHaveProperty('checked', true)
     expect(server.identifications).toHaveLength(1)
@@ -2102,9 +2116,9 @@ describe('pore-method identification (H42)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Identify (1:N)' }))
     fireEvent.click(screen.getByRole('radio', { name: 'Pore CNN' }))
     fireEvent.click(screen.getByRole('button', { name: 'Start identification' }))
-    await screen.findByText('Creating Pore CNN templates (2 of 6)…')
+    await screen.findByText('Templates 2 of 6')
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    await screen.findByText('Identification cancelled.')
+    await screen.findByText('Identification cancelled')
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await waitFor(() => expect(server.identificationMethods).toEqual(['learned-pore', 'learned-pore']))
     expect(screen.queryByRole('meter')).toBeNull()
@@ -2269,11 +2283,51 @@ describe('the home and the fingers’ screen (Light Table 3)', () => {
     await openFingerprint()
     fireEvent.click(within(screen.getByRole('group', { name: 'Left hand' })).getByRole('button', { name: /Index/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
-    expect(await screen.findByRole('heading', { name: 'Fingerprint verification (1:1)' })).toBeTruthy()
+    expect(await screen.findByText('Which method should compare?')).toBeTruthy()
     expect(document.documentElement.dataset.route).toBe('forward')
     fireEvent.click(screen.getByRole('button', { name: 'Back to the fingers' }))
     expect(await screen.findByRole('heading', { name: 'left index' })).toBeTruthy()
     expect(document.documentElement.dataset.route).toBe('back')
+  })
+})
+
+// Flow 2 (Light Table 3, 2026-11-30): the methods are cards on the stage, the scan is the scanner's glass, and what only
+// explains is behind info controls.
+describe('the fingerprint’s verification and identification (Light Table 3)', () => {
+  it('chooses a method on its card, explains it behind its info control, and shows the glass waiting and a refused capture', async () => {
+    server.fingers = [7]
+    server.verification = [VERIFY_STARTED, { type: 'place', capture: 1, maximum: 12 }]
+    await openFingerprint()
+    fireEvent.click(within(screen.getByRole('group', { name: 'Left hand' })).getByRole('button', { name: /Index/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
+    expect(await screen.findByText('Which method should compare?')).toBeTruthy()
+    expect(await about('How Pore CNN works')).toContain('convolutional neural network')
+    expect(document.querySelectorAll('.method-frame')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('radio', { name: 'Pore SIFT' }))
+    expect(screen.getByRole('radio', { name: 'Pore SIFT' }).closest('.method-option')!.querySelector('.method-frame')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Start verification' }))
+    expect(await screen.findByText('Place your left index')).toBeTruthy()
+    expect(document.querySelector('.scan-plate')!.getAttribute('data-sensing')).toBe('yes')
+    expect(document.querySelector('.scan__quality')!.getAttribute('data-shown')).toBeNull()
+    act(() => server.emitVerification({ type: 'rejected', image: 'AAAA', checks: CHECKS, score: 20, minimum: 35 }))
+    expect(document.querySelector('.scan-plate')!.getAttribute('data-state')).toBe('rejected')
+    expect(document.querySelector('.scan__quality')!.getAttribute('data-shown')).toBe('yes')
+    expect(await about('Checks of this capture')).toContain('Quality (NFIQ 2)')
+  })
+
+  it('lights the gallery as the search reaches it, and reads its progress out', async () => {
+    server.fingers = [7]
+    server.identification = [
+      { type: 'started', algorithm: 'opencv-sift', threshold: 57, quality_minimum: 35, gallery_size: 9, enrolments: 3 },
+      { type: 'searching', completed: 6, total: 9 },
+    ]
+    await openFingerprint()
+    fireEvent.click(screen.getByRole('button', { name: 'Identify (1:N)' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Start identification' }))
+    await screen.findByText('Searching 6 of 9')
+    expect(document.querySelectorAll('.gallery__plate')).toHaveLength(3)
+    expect(document.querySelectorAll('.gallery__plate.is-done')).toHaveLength(2)
+    expect(screen.getByRole('progressbar', { name: 'Gallery search progress' })).toHaveProperty('value', 6)
   })
 })
 

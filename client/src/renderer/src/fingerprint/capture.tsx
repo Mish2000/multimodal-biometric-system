@@ -1,10 +1,11 @@
 // H59: the capture of a screen's last fingerprint result. For ten minutes from when it was taken, another method may
 // compare it again without scanning; the server opens it from the attempt's sealed probe, so only the attempt's id
 // travels back, never the image.
-import { useEffect, useState } from 'react'
+import { useEffect, useState, ViewTransition } from 'react'
 import type { CaptureOrigin, Check, FingerprintAlgorithm } from '../../../shared/bridge'
 import { useSession } from '../session'
 import { Plate } from '../ui/Plate'
+import { CAPTURE } from './flow'
 
 export const CAPTURE_REUSE_MS = 10 * 60 * 1000
 
@@ -56,7 +57,8 @@ export function captureTime(at: string, language: string): string {
   return new Date(at).toLocaleTimeString(language === 'he' ? 'he-IL' : 'en-GB', { hour: '2-digit', minute: '2-digit' })
 }
 
-/** The capture on its plate, with when it was taken and what the last method made of it (key screen 4b). */
+/** The capture on its plate, with when it was taken and what the last method made of it (key screen 4b). In flow 2
+ * (Light Table 3, 2026-11-30) its plate is the capture that flies to the scanner's glass when it is compared again. */
 export function CaptureCard({ capture, mode }: { capture: LastCapture; mode: 'verify' | 'identify' }) {
   const { t, language } = useSession()
   const f = t.fingerprint
@@ -67,11 +69,12 @@ export function CaptureCard({ capture, mode }: { capture: LastCapture; mode: 've
     : (capture.accepted ? c.verdicts.found : c.verdicts.notFound)
   return (
     <figure className="capture-card">
-      <Plate image={capture.image} size={104} />
+      <ViewTransition name={CAPTURE} share="vt-plate" default="none">
+        <div className="capture-card__plate"><Plate image={capture.image} size={88} fill /></div>
+      </ViewTransition>
       <figcaption>
         <strong>{c.title(time)}</strong>
         <span>{c.before(f.methodNames[capture.algorithm] ?? capture.algorithm, verdict, capture.score)}</span>
-        <span className="capture-card-window">{c.window}</span>
       </figcaption>
     </figure>
   )

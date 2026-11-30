@@ -2663,3 +2663,73 @@ screenshots, without layout findings).
 The manual check in the client passed on 2026-11-30: the home's tiles and their moment after sign-in, the hands flying
 to the fingers' screen and back, the ring between fingers, the keyboard, the views of the fingerprint's screen coming in
 from their side and going back, the info controls and the deletion's popover, in both languages and themes.
+
+## 2026-11-30: the fingerprint's verification and identification in Light Table 3
+
+Under H22, the second of the user flows (the entry above), approved on 2026-11-30 as described: verification first, then,
+at his request, identification with it. Every behaviour, rule and answer of the server stays; only the look, the words and
+the motion change.
+
+- The method's choice, for verification and identification alike: a column (back to the fingers, the eyebrow, for
+  verification the finger as the headline, which flies there from the fingers' headline as a shared element, and one line
+  with the comparison's explanation behind an info control) beside the methods as cards on the stage. Each card holds its
+  name, its threshold with the provisional tag and the two figures people choose by; how the method works, its QxJ figure
+  and, for identification, the cost of each stored template are behind the card's info control, and where the figures come
+  from behind one under the cards. An ink frame slides to the chosen card (a 0.3 s spring; from the keyboard at once).
+  After a result, the capture waits in the column on its own plate (H59). About 41 words at rest, against about 150.
+- The scan: a column (the eyebrow with the method, the steps, a headline that changes with the server's events, a line,
+  NFIQ 2's score rolling to its value with its minimum, and Cancel) beside the scanner's glass. Its rim is the sensor's red
+  while the scanner waits for the finger or for its lift; the capture develops on it in 480 ms; a refused one stays faded
+  with its reason in the column; the capture's checks are behind its info control; dots count the three comparisons.
+  About 18 words at rest.
+- The 1:1 result: the capture flies from the glass to the result's stage (420 ms) and lands flat beside the stored one,
+  where the stage's first frame draws them; only then does the stage tilt both into reliefs and draw the pairs, as before.
+  The verdict and the count stand over the stage, and the rail carries the threshold with its provisional tag. The
+  decision's sentence, the three comparisons, the time, the threshold's origin and the capture's checks are behind an info
+  control; the saving is a toast; after a non-match the hint stays as one line. About 36 words at rest.
+- Identification: the run starts as its screen opens. While the gallery is searched, the glass moves aside and a small
+  anonymous plate per enrolment, at most 30, lights as the search reaches it, by the server's own progress (H18). The
+  result names the verdict and who leads (the caller, another registered user, or a tie), puts the leader's score on the
+  rail, lists the five leading candidates, and draws the caller's own print on the stage when it is among them (H45), the
+  capture flying to it; otherwise it shows the searched gallery with a line that none of the caller's prints is among
+  them. The gallery, the privacy line, the time and the threshold's origin are behind an info control. About 46 words at
+  rest.
+- The same capture compared again (H59): the card's plate flies to the scanner's glass and on to the result. It does not
+  fly back from the result to the card, since the result draws its capture as a relief by then.
+- Every change between the method's choice, the scan and the result, again and back, moves as a change of screen does;
+  with reduced motion every flight is a 160 ms fade.
+- In the client: `fingerprint/flow.ts` (the change of view, the shared capture, the end of a view transition),
+  `Methods.tsx` and `Scan.tsx` (new), `MethodChoices.tsx`, `MatchResult.tsx` (the stage's view, with the flat plates under
+  its canvas), `Verification.tsx`, `Identification.tsx`, `capture.tsx`, `relief.ts`, `ui/Plate.tsx` (drawn as it is
+  placed, from the decoded capture), `pages/Fingerprint.tsx`, the texts in both languages and the styles. Nothing was
+  downloaded.
+- Found while building: the landing ended after about 100 ms, because an update during the view transition made React
+  run the result's effects early and the stage took over mid flight; the stage now waits for the view transition to end,
+  and a plate no longer updates React when it is drawn. A rule of the stage's canvas also hid the flat plates' canvases,
+  so the capture landed on nothing until the rule kept to the stage's own canvas. His look at the result found the
+  threshold's words and its provisional tag drawn over each other on the rail, because the rule that places the rail's
+  ends placed the tag inside them too; only the ends are placed now.
+- Checks: the client's 271 tests (2 new: a method's card with its info control and its frame, the glass waiting for the
+  finger and a refused capture; the gallery lighting with the search, its progress read out; the verification,
+  identification and H59 tests rewritten for the new screens), type checks, lint and build. In Electron, slowed four
+  times, in English and in Hebrew, the finger's name flew to the method's headline, the capture flew in the landing of
+  1:1, of the same capture and of identification, and every transition ran to its end (1680 ms at four times), the stage
+  taking over after the landing; with reduced motion the flights were fades. On the pilot harness at 1024 x 680, every
+  screen of the flow fitted without scrolling.
+The offscreen check follows the new screens: the method's cards and their frame, the scan's headlines, the result's
+details read from behind its info control, the saving's toast, the ranking of identification and its drawing on the
+stage (as many threads as the caller's own score), and every changed word in both languages; a control is found by its
+words or by its accessible name. It also checks that the finger's name flies to the method's headline and the capture
+from the scanner's glass to the result's stage, and the words at rest of the method's choice (45, 7 of them small, with
+two methods unavailable) and of every result on the stage (at most 55, 11 of them small). Its first run with the
+fingerprint stopped at 60 of 63: an unavailable method said so in a sentence of its own on its card, which made the
+method's choice 65 words, 36 of them small, and is now a short tag with the reason behind the card's info control, the
+figures' labels at 14 px; the check of reduced motion still looked for a line a match no longer has, and the Hebrew
+identification for its former verdict. Without engines 79 of 79 (116 screenshots in both themes and both window sizes,
+without layout findings), with the face and the voice 124 of 124 (256 screenshots, without layout findings), and with
+the fingerprint on synthetic prints 130 of 130 (252 screenshots, without layout findings).
+The manual check in the client with the HiScan PRO passed on 2026-11-30, along the steps given for it: the method's
+choice with the finger's name flying to it and the cards' info controls, the scan with the sensor's rim, the capture
+developing and flying to the result's stage, the result's details and its toast, the same capture compared again with
+Pore CNN beside its provisional tag, a non-match, identification with its gallery, its ranking and the own drawing, a
+cancellation and a new try, in both languages and themes.

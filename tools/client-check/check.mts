@@ -106,7 +106,7 @@ window.__t = {
     input.dispatchEvent(new Event('input', { bubbles: true }))
   },
   button(name, scope = document) {
-    return [...scope.querySelectorAll('button, a')].find((b) => b.textContent.trim() === name && !b.disabled) ?? null
+    return [...scope.querySelectorAll('button, a')].find((b) => (b.textContent.trim() === name || b.getAttribute('aria-label') === name) && !b.disabled) ?? null
   },
   named(name, scope = document) {
     return [...scope.querySelectorAll('button[aria-label]')].find((b) => b.getAttribute('aria-label') === name) ?? null
@@ -251,7 +251,8 @@ app.whenReady().then(async () => {
             if (!part) continue
             const timing = a.effect.getTiming()
             entry.push({ part: part[1] + (pseudo.includes('(app-bar)') ? ' app-bar' : pseudo.includes('(page-edge)') ? ' page-edge'
-              : pseudo.includes('(hand-') ? ' hand' : ''), name: a.animationName,
+              : pseudo.includes('(hand-') ? ' hand' : pseudo.includes('(finger-title)') ? ' title'
+              : pseudo.includes('(capture-plate)') ? ' plate' : ''), name: a.animationName,
               duration: timing.duration, delay: timing.delay })
           }
         }, () => {})
@@ -343,17 +344,30 @@ app.whenReady().then(async () => {
   const direction = () => page(`return document.querySelector('.app')?.getAttribute('dir')`)
   // H44: a pore method's result shows its counted pore pairs, one line per point of the deciding score.
   // H22: a 1:1 result on its stage: the moment plays to its end, the verdict's words are shown, the count is the
-  // deciding score, and the arrow keys and the pointer follow single pairs. The count reads 0 before the moment
-  // starts, so the moment has ended only once the verdict is shown and the pair line has its hint, or, for a
-  // comparison without pairs, the count is still 0.
+  // deciding score, and the arrow keys and the pointer follow single pairs. The stage marks the end of its moment
+  // (flow 2, 2026-11-30: no hint stands on the screen any more).
   const stageSettled = () => until(() => page(`return Boolean(document.querySelector('.match-headline h2.shown')) &&
-    ((document.querySelector('.match-pair')?.textContent ?? '') !== '' ||
-    document.querySelector('.match-count strong')?.textContent === '0')`), 'the result moment to end', 15_000)
+    Boolean(document.querySelector('.match-stage[data-done]'))`), 'the result moment to end', 15_000)
+  // The result's details are behind its info control (flow 2): opened, read and closed again.
+  const details = async (): Promise<string> => {
+    const button = `document.querySelector('.flow-result .flow__actions .info button')`
+    await until(() => page(`return Boolean(${button})`), 'the result\'s details')
+    await page(`${button}.click()`)
+    await until(() => page(`return Boolean(document.querySelector('.popover--floating'))`), 'the details popover')
+    const text = await page(`return document.querySelector('.popover--floating').innerText`)
+    await page(`${button}.click()`)
+    await pause(250)
+    return text
+  }
+  // The saving is a toast that follows the result (flow 2).
+  const saved = () => until(() => has('The result and its encrypted capture were saved.'), 'the saved toast', 8_000)
   const checkStage = async (what: string) => {
     await stageSettled()
     await pause(400)
+    const resultWords = await words()
+    check(`${what}: the result keeps to the words at rest`, resultWords.all <= 60 && resultWords.small <= 15, resultWords)
     check(`${what}: the stage shows the verdict and counts the deciding score`, await page(`
-      const canvas = document.querySelector('.match-stage canvas')
+      const canvas = document.querySelector('.match-stage > canvas')
       const score = Number(document.querySelector('.match-count strong').textContent)
       const saved = Number((document.body.innerText.match(/highest of the three scores is ([0-9]+)/) ?? [])[1])
       return canvas.width > 0 && canvas.height > 0 && score === saved &&
@@ -555,14 +569,26 @@ app.whenReady().then(async () => {
       }
       const nextScan = (file: string) => fs.writeFileSync(path.join(run, 'scanner.json'), JSON.stringify([{ wait: 'finger', file }]))
       nextScan(captureFile(2, 1))
+      await record()
       await click('Verify (1:1)')
       // The method's view arrives by a view transition, which keeps the fingers on screen a frame or two after the press.
-      await waitText('Choose how to compare')
-      check('choosing a method does not start the scanner', !await has('Place the selected finger'))
+      await waitText('Which method should compare?')
+      // Flow 2 (2026-11-30): the finger's name flies to the method's headline; the capture flies from the scanner's glass
+      // to the result's stage; every screen of the flow keeps to the words at rest.
+      const toMethods = (await recorded())[0]
+      check("the finger's name flies to the method's headline",
+        ran(toMethods, 'old title', '-ua-view-transition-fade-out') && ran(toMethods, 'new title', '-ua-view-transition-fade-in'), toMethods)
+      const methodWords = await words()
+      check("the method's choice keeps to the words at rest", methodWords.all <= 60 && methodWords.small <= 15, methodWords)
+      check('choosing a method does not start the scanner', !await has('Place your'))
+      await record()
       await click('Start verification')
       await waitText('Fingerprint does not match', 90_000)
-      check('a different finger is a completed non-match', await has('The result and its encrypted capture were saved.'))
-      check('all three comparison scores are shown', await page('return document.querySelectorAll("tbody tr").length === 3'))
+      const landing = (await recorded(100)).at(-1)
+      check("the capture flies from the scanner's glass to the result's stage",
+        ran(landing, 'old plate', '-ua-view-transition-fade-out') && ran(landing, 'new plate', '-ua-view-transition-fade-in'), landing)
+      check('a different finger is a completed non-match', Boolean(await saved()))
+      check('all three comparison scores are behind the result\'s info control', (await details()).match(/Placement \d/g)?.length === 3)
       await shot('03d-verification-non-match')
       if (process.env.MBS_CHECK_MATCH_VIEW) {
         await checkStage('a completed non-match')
@@ -577,15 +603,16 @@ app.whenReady().then(async () => {
         // a result was shown before it, and ends in 800 ms on its own.
         const pressed = Date.now()
         await page(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
-        await until(() => page(`return (document.querySelector('.match-pair')?.textContent ?? '') !== ''`), 'the moment to end after Escape', 5_000)
+        await until(() => page(`return Boolean(document.querySelector('.match-stage[data-done]'))`), 'the moment to end after Escape', 5_000)
         const ended = Date.now() - pressed
         check('Escape on the page plays out the rest of the moment at once', ended < 500, `${ended} ms`)
       }
-      check('the same finger matches the stored templates', await has('The result and its encrypted capture were saved.'))
+      check('the same finger matches the stored templates', Boolean(await saved()))
       nativeTheme.themeSource = 'light'
       await shot('03e-verification-match-light')
-      await page('document.querySelector(".verification-details").open = true')
+      await page(`document.querySelector('.flow-result .flow__actions .info button').click()`)
       await shot('03f-verification-details')
+      await page(`document.querySelector('.flow-result .flow__actions .info button').click()`)
       nativeTheme.themeSource = 'dark'
       await shot('03g-verification-match-dark')
       nativeTheme.themeSource = 'light'
@@ -628,16 +655,17 @@ app.whenReady().then(async () => {
           return false
         }, 'Pore SIFT availability')
         await page(`${poreRadio}.click()`)
-        check('method choices fit the page and keep native radio sizes', await page(`return document.documentElement.scrollWidth <= innerWidth &&
-          [...document.querySelectorAll('.method-choice input')].every((input) => input.getBoundingClientRect().width < 40)`))
+        check('the method cards fit the page, the chosen one framed', await page(`return document.documentElement.scrollWidth <= innerWidth &&
+          document.querySelectorAll('.method-frame').length === 1 &&
+          document.querySelector('input[value="pore-sift"]').closest('.method-option').querySelector('.method-frame') !== null`))
         await shot('03p-method-choice')
         nextScan(captureFile(7, 3))
         await click('Start verification')
-        await waitText('Creating Pore SIFT templates', 90_000)
+        await waitText('Preparing Pore SIFT', 90_000)
         await shot('03p-preparing-existing')
         await waitText('Fingerprint matches', 90_000)
         check('Pore SIFT prepares existing captures and saves its own verification', await has('Matching pores'))
-        check('Pore SIFT marks its threshold provisional', await has('This threshold is provisional'))
+        check('Pore SIFT marks its threshold provisional', await has('provisional threshold'))
         await shot('03p-result-light')
         nativeTheme.themeSource = 'dark'
         await shot('03p-result-dark')
@@ -646,7 +674,7 @@ app.whenReady().then(async () => {
         nextScan(captureFile(2, 1))
         await click('Verify again')
         await waitText('Fingerprint does not match', 90_000)
-        check('Pore SIFT rejects a different finger', await has('The result and its encrypted capture were saved.'))
+        check('Pore SIFT rejects a different finger', Boolean(await saved()))
         if (process.env.MBS_CHECK_MATCH_VIEW) await checkStage('a Pore SIFT non-match')
         // H59: a non-match offers another method too, which compares the same capture again: no scan is queued, so a
         // new scan would wait for a finger that never comes.
@@ -661,7 +689,7 @@ app.whenReady().then(async () => {
         await waitText('Fingerprint does not match', 90_000)
         check('OpenCV SIFT compares the same capture again without the scanner (H59)',
           JSON.parse(fs.readFileSync(path.join(run, 'scanner.json'), 'utf8')).length === scans &&
-          await has('The same capture as at') && await has('(Pore SIFT).'))
+          /The same capture as at .*\(Pore SIFT\)\./.test(await details()))
         await shot('03r-capture-again-result')
         await click('Back to the fingers')
       }
@@ -674,7 +702,7 @@ app.whenReady().then(async () => {
         nativeTheme.themeSource = 'light'
         nextScan(captureFile(7, 3))
         await click('Start verification')
-        await waitText('Creating Pore CNN templates', 90_000)
+        await waitText('Preparing Pore CNN', 90_000)
         await shot('03l-preparing-existing')
         await waitText('Fingerprint matches', 90_000)
         check('Pore CNN prepares existing captures and matches its own native templates', await has('Matching pores') && await has('Match above 21'))
@@ -686,7 +714,7 @@ app.whenReady().then(async () => {
         nextScan(captureFile(2, 1))
         await click('Verify again')
         await waitText('Fingerprint does not match', 90_000)
-        check('Pore CNN rejects a different finger', await has('The result and its encrypted capture were saved.'))
+        check('Pore CNN rejects a different finger', Boolean(await saved()))
         await click('Back to the fingers')
         const placements = captureFiles.filter((name) => /_f07_p[123]_.*\.png$/.test(name)).sort()
         if (placements.length !== 3) throw new Error('expected three stored left-index placements')
@@ -728,16 +756,17 @@ app.whenReady().then(async () => {
       await waitText('נמצאה התאמה לטביעת האצבע', 90_000)
       if (process.env.MBS_CHECK_MATCH_VIEW) {
         const arrived = Date.now()
-        await until(() => page(`return (document.querySelector('.match-pair')?.textContent ?? '') !== ''`), 'the result with reduced motion', 5_000)
+        await until(() => page(`return Boolean(document.querySelector('.match-stage[data-done]'))`), 'the result with reduced motion', 5_000)
         const settled = Date.now() - arrived
         check('with reduced motion the result is drawn finished, and its lines neither rise nor wait', settled < 600 && await page(`
           const lines = [...document.querySelectorAll('.match-later')]
-          return lines.length > 0 && lines.every((line) => line.classList.contains('shown') && getComputedStyle(line).transitionDelay === '0s')`),
+          return document.querySelector('.match-headline h2.shown') !== null &&
+            lines.every((line) => line.classList.contains('shown') && getComputedStyle(line).transitionDelay === '0s')`),
         `${settled} ms`)
         await reduce(false)
       }
       check('verification runs in Hebrew and right to left', await direction() === 'rtl')
-      if (process.env.MBS_CHECK_PORE) check('Pore SIFT result is explained in Hebrew', await has('נקבוביות תואמות') && await has('הסף הזה זמני'))
+      if (process.env.MBS_CHECK_PORE) check('Pore SIFT result is explained in Hebrew', await has('נקבוביות תואמות') && await has('סף זמני'))
       await shot('03g-verification-hebrew-light')
       nativeTheme.themeSource = 'dark'
       await shot('03g-verification-hebrew-dark')
@@ -758,10 +787,10 @@ app.whenReady().then(async () => {
       fs.writeFileSync(path.join(run, 'scanner.json'), JSON.stringify([{ hang: true }]))
       await click('Verify (1:1)')
       await click('Start verification')
-      await waitText('Place the selected finger on the scanner')
+      await waitText('Place your left index')
       await shot('03h-verification-capture')
       await click('Cancel')
-      await waitText('Verification cancelled.')
+      await waitText('Verification cancelled')
       check('cancelling a real stream ends the scanner wait', true)
       nextScan(captureFile(7, 3))
       await click('Try again')
@@ -775,63 +804,64 @@ app.whenReady().then(async () => {
       if (process.env.MBS_CHECK_IDENTIFY) {
         nextScan(captureFile(7, 3))
         await click('Identify (1:N)')
-        await waitText('Find the closest enrolled fingerprint')
+        await waitText('Search every enrolled finger')
         check('identification waits for an explicit start without selecting a finger',
           JSON.parse(fs.readFileSync(path.join(run, 'scanner.json'), 'utf8')).length === 1)
         await shot('03n-ready')
         await click('Start identification')
-        await waitText('A matching fingerprint was found', 90_000)
+        await waitText('Match found', 90_000)
         check('1:N finds the callers finger in the real two-account gallery',
-          await has('Your left index') && await has('2 finger enrolments, 6 templates'))
+          await has('Your left index') && (await details()).includes('2 finger enrolments, 6 templates'))
         check('the ranking contains anonymous candidates without other account details',
           await has('Another registered user') && !await has('gallery-user') && !await has('gallery@example.org') &&
-          await page('return document.querySelectorAll("tbody tr").length === 2'))
+          await page('return document.querySelectorAll(".ranking li").length === 2'))
         await shot('03n-own-result-light')
         nativeTheme.themeSource = 'dark'
         await shot('03n-own-result-dark')
         nativeTheme.themeSource = 'light'
         // H45: the drawing shows the caller's own highest-ranked print, one line per point of its score.
+        // Flow 2: the drawing is the result's stage, with as many threads as the own print's score.
         const ownDrawing = (rank: number) => page(`
-          const row = [...document.querySelectorAll('tbody tr')].find((tr) => tr.innerText.includes('Your left index'))
-          const score = Number(row?.querySelectorAll('td')[2]?.textContent ?? -1)
-          const paths = document.querySelector('.match-connections')?.getAttribute('d') ?? ''
-          return document.body.innerText.includes('rank ${rank} in the list') && score >= 0 &&
-            (paths.match(/M/g) ?? []).length === score && document.querySelectorAll('.match-drawing image').length === 2
+          const row = [...document.querySelectorAll('.ranking li')].find((li) => li.innerText.includes('Your left index'))
+          const score = Number(row?.querySelector('.ranking__score')?.textContent ?? -1)
+          const stage = document.querySelector('.search-result .match-stage')
+          return document.body.innerText.includes('Your left index, rank ${rank}') && score >= 0 && stage !== null &&
+            Number(stage.dataset.pairs) === score
         `)
         if (process.env.MBS_CHECK_MATCH_VIEW) {
           check('the 1:N result draws the caller’s own leading print', await ownDrawing(1))
-          await page('document.querySelector(".match-view").scrollIntoView({ block: "start" })')
+          await page('document.querySelector(".search-result .match-stage").scrollIntoView({ block: "center" })')
           await shot('03r-own-matches-light')
           await page('window.scrollTo(0, 0)')
         }
         nextScan(captureFile(2, 3))
         await click('Identify again')
-        await waitText('A matching fingerprint was found', 90_000)
+        await waitText('Match found', 90_000)
         check('1:N can match a different account while keeping it anonymous',
-          await page('return document.querySelector(".verification-result").innerText.includes("Another registered user")'))
+          await page('return document.querySelector(".search-result").innerText.includes("Another registered user")'))
         await shot('03n-other-result')
         if (process.env.MBS_CHECK_MATCH_VIEW) {
           check('when another user leads, only the caller’s own print is drawn', await ownDrawing(2))
-          await page('document.querySelector(".match-view").scrollIntoView({ block: "start" })')
+          await page('document.querySelector(".search-result .match-stage").scrollIntoView({ block: "center" })')
           await shot('03r-other-leads')
           await page('window.scrollTo(0, 0)')
         }
         nextScan(captureFile(4, 1))
         await click('Identify again')
-        await waitText('No matching fingerprint was found', 90_000)
-        check('1:N saves a completed non-match', await has('The result and its encrypted capture were saved.'))
+        await waitText('No match found', 90_000)
+        check('1:N saves a completed non-match', Boolean(await saved()))
         await shot('03n-not-found')
         fs.writeFileSync(path.join(run, 'scanner.json'), JSON.stringify([{ hang: true }]))
         await click('Identify again')
-        await waitText('Place the finger you want to identify')
+        await waitText('Place a finger')
         await shot('03n-capture-progress')
         await click('Cancel')
-        await waitText('Identification cancelled.')
+        await waitText('Identification cancelled')
         check('1:N cancellation ends the real streamed capture', !await has('The result and its encrypted capture were saved.'))
         await pause(300)
         nextScan(captureFile(7, 3))
         await click('Try again')
-        await waitText('A matching fingerprint was found', 90_000)
+        await waitText('Match found', 90_000)
         check('1:N completes after cancellation', await has('Your left index'))
         if (process.env.MBS_CHECK_IDENTIFY_METHODS) {
           const poreRadio = 'document.querySelector(\'input[value="pore-sift"]\')'
@@ -865,27 +895,27 @@ app.whenReady().then(async () => {
           await shot('03n-pore-method-choice-dark')
           nativeTheme.themeSource = 'light'
           await click('Start identification')
-          await waitText('Creating Pore SIFT templates', 90_000)
+          await waitText('Preparing Pore SIFT', 90_000)
           await until(() => preparation().some((event) => event.completed === 1), 'a completed pore template', 90_000)
           await shot('03n-pore-gallery-preparation')
           await click('Cancel')
-          await waitText('Identification cancelled.')
+          await waitText('Identification cancelled')
           check('cancelling 1:N gallery preparation leaves the scanner unused',
             JSON.parse(fs.readFileSync(path.join(run, 'scanner.json'), 'utf8')).length === 1 &&
             !lastRun().events.some((event) => event.type === 'identified'))
           await pause(350)
           await click('Try again')
-          await waitText('A matching fingerprint was found', 120_000)
+          await waitText('Match found', 120_000)
           check('Pore SIFT prepares both accounts and finds the enrolled finger on retry',
             lastRun().algorithm === 'pore-sift' && preparation().at(-1)?.completed === 6 &&
             await has('Your left index') && await has('Match above 37') && await has('Matching pores') &&
-            await has('This threshold is provisional'))
+            await has('provisional threshold'))
           await shot('03n-pore-identification-light')
           nextScan(captureFile(2, 3))
           await click('Identify again')
-          await waitText('A matching fingerprint was found', 90_000)
+          await waitText('Match found', 90_000)
           check('Pore SIFT reuses prepared templates and finds another account anonymously',
-            preparation().length === 0 && await page('return document.querySelector(".verification-result").innerText.includes("Another registered user")'))
+            preparation().length === 0 && await page('return document.querySelector(".search-result").innerText.includes("Another registered user")'))
           await click('Change method')
           await until(() => page(`return ${learnedRadio} && !${learnedRadio}.disabled`), 'the Pore CNN choice')
           check('the change-method shortcut keeps the previous choice until it is changed', await page(`return ${poreRadio}.checked`))
@@ -895,21 +925,21 @@ app.whenReady().then(async () => {
           await shot('03s-capture-again-identification')
           const scans = JSON.parse(fs.readFileSync(path.join(run, 'scanner.json'), 'utf8')).length
           await click('Compare the same capture')
-          await waitText('A matching fingerprint was found', 90_000)
+          await waitText('Match found', 90_000)
           check('Pore CNN prepares its own gallery and shows its threshold and ranking',
             lastRun().algorithm === 'learned-pore' && preparation().at(-1)?.completed === 6 &&
             await has('Pore CNN') && await has('Match above 21') && await has('Matching pores') &&
-            await page('return document.querySelector(".verification-result").innerText.includes("Another registered user")'))
+            await page('return document.querySelector(".search-result").innerText.includes("Another registered user")'))
           check('Pore CNN searches the same capture again without the scanner (H59)',
             typeof lastRun().captureFrom === 'string' &&
             JSON.parse(fs.readFileSync(path.join(run, 'scanner.json'), 'utf8')).length === scans &&
-            await has('The same capture as at') && await has('(Pore SIFT).'))
+            /The same capture as at .*\(Pore SIFT\)\./.test(await details()))
           await shot('03n-learned-identification-light')
           nextScan(captureFile(4, 1))
           await click('Identify again')
-          await waitText('No matching fingerprint was found', 90_000)
+          await waitText('No match found', 90_000)
           check('Pore CNN records a non-match and reuses prepared templates',
-            preparation().length === 0 && await has('The result and its encrypted capture were saved.'))
+            preparation().length === 0 && Boolean(await saved()))
         }
         await settings()
         await page(`window.__t.choose('עברית')`)
@@ -923,11 +953,11 @@ app.whenReady().then(async () => {
           await page(`${radio}.click()`)
         }
         await click('התחלת הזיהוי')
-        await waitText('נמצאה טביעת אצבע תואמת', 90_000)
+        await waitText('נמצאה התאמה', 90_000)
         check('1:N is anonymous and right to left in Hebrew', await direction() === 'rtl' && await has('משתמש רשום אחר'))
         if (process.env.MBS_CHECK_IDENTIFY_METHODS) check('the Hebrew result shows the selected method, pore score and threshold',
           await has('Pore CNN') && await has('נקבוביות תואמות') && await has('התאמה מעל 21'))
-        check('the Hebrew identification heading preserves the 1:N notation', await page(`const notation = document.querySelector('.identification h1 bdi'); return notation?.textContent === '(1:N)' && getComputedStyle(notation).direction === 'ltr'`))
+        check('the Hebrew identification keeps the 1:N notation left to right', await page(`const notation = document.querySelector('.search-result .eyebrow bdi'); return notation?.textContent === '1:N' && getComputedStyle(notation).direction === 'ltr'`))
         await shot('03n-result-hebrew-light')
         nativeTheme.themeSource = 'dark'
         await shot('03n-result-hebrew-dark')

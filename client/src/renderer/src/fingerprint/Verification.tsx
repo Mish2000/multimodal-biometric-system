@@ -1,33 +1,45 @@
-// The one-capture verification flow (H15, H35). Progress follows real server events; a result appears
-// only after persistence. A fresh run id prevents a cancelled operation from updating the next one.
-import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
-import type { VerificationEvent, VerificationResult, FingerprintAlgorithm } from '../../../shared/bridge'
+// The one-capture verification flow (H15, H35). Progress follows real server events; a result appears only after
+// persistence. A fresh run id prevents a cancelled operation from updating the next one. In Light Table 3 (flow 2,
+// 2026-11-30) the scan is a column beside the scanner's glass, and the result is the stage the capture flies to; every
+// change between them is a change of screen, and what only explains is behind info controls.
+import { AnimatePresence } from 'motion/react'
+import { useEffect, useRef, useState, ViewTransition, type ReactNode } from 'react'
+import type { Check, VerificationEvent, VerificationResult, FingerprintAlgorithm } from '../../../shared/bridge'
+import { IconButton, InfoRows, InfoTip, Toast } from '../motion/parts'
+import { D, ms } from '../motion/time'
 import { useSession } from '../session'
 import { errorText } from '../texts'
 import { provisionalText } from '../thresholdOrigin'
-import { Notice, type Tone } from '../ui/Notice'
-import { Plate } from '../ui/Plate'
+import { Notice } from '../ui/Notice'
 import { ScoreMeter } from '../ui/ScoreMeter'
-import { Steps } from '../ui/Steps'
 import { Tag } from '../ui/Tag'
+import { withRatios } from '../ui/ratios'
 import { captureOf, captureTime, type LastCapture } from './capture'
-import { Checks, type Captured } from './Journey'
+import { move } from './flow'
+import { Checks } from './Journey'
 import { MatchResult } from './MatchResult'
-import { stageSupported } from './stage'
 import { MatchView } from './MatchView'
+import { decodedCapture } from './relief'
+import { Quality, ScanHead, ScanLayout, ScanPlate, qualityOf } from './Scan'
+import { stageSupported } from './stage'
 
 type Phase = 'starting' | 'preparing' | 'place' | 'checking' | 'lift' | 'comparing' | 'saving' | 'verified' | 'failed' | 'cancelled'
 interface Run {
   phase: Phase
-  latest: Captured | null
+  latest: { image: string; checks: Check[] } | null
+  /** The capture on the glass came from the scanner in this run, so it develops there. */
+  fresh: boolean
+  refused: boolean
   rejection: string
   completed: number
   total: number
+  minimum: number
   error: string
   result: VerificationResult | null
 }
-const START: Run = { phase: 'starting', latest: null, rejection: '', completed: 0, total: 3, error: '', result: null }
+const START: Run = { phase: 'starting', latest: null, fresh: false, refused: false, rejection: '', completed: 0, total: 3, minimum: 35, error: '', result: null }
+/** H59: a capture compared again is on the glass from the start, as it was when it was taken. */
+const startOf = (reuse: LastCapture | null): Run => reuse === null ? START : { ...START, latest: { image: reuse.image, checks: reuse.checks } }
 
 export function Verification({ finger, enrolled, algorithm, reuse = null, onLeave, onEnrol, onChangeMethod }: {
   finger: number
@@ -43,12 +55,14 @@ export function Verification({ finger, enrolled, algorithm, reuse = null, onLeav
   const { t, language, call } = useSession()
   const f = t.fingerprint
   const v = f.verification
+  const s = f.scan
   const c = f.capture
-  const [run, setRun] = useState<Run>(START)
+  const [run, setRun] = useState<Run>(() => startOf(reuse))
   const [attempt, setAttempt] = useState(0)
   // H22: once a result has been shown on this screen, the next one starts from the reliefs and skips the tilt.
   const [earlier, setEarlier] = useState(false)
   const [stopping, setStopping] = useState(false)
+  const [toast, setToast] = useState<number | null>(null)
   const control = useRef<string | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
 
@@ -58,28 +72,36 @@ export function Verification({ finger, enrolled, algorithm, reuse = null, onLeav
   useEffect(() => {
     heading.current?.focus()
   }, [verified, failed, cancelled])
+  useEffect(() => {
+    if (toast === null) return
+    const timer = window.setTimeout(() => setToast(null), ms(D.toastStay))
+    return () => window.clearTimeout(timer)
+  }, [toast])
 
   useEffect(() => {
     if (!enrolled) return
     const runId = crypto.randomUUID()
     control.current = runId
     // H59: only the screen's first run compares the earlier capture; "Verify again" scans.
-    const captureFrom = attempt === 0 ? reuse?.attemptId : undefined
+    const reusing = attempt === 0 ? reuse : null
+    const captureFrom = reusing?.attemptId
     let active = true
     let finished = false
     let started = false
-    setRun(START)
+    let saved = 0
+    let image = reusing?.image ?? null
+    setRun(startOf(reusing))
     setStopping(false)
     const fail = (code: string) => {
       finished = true
       setStopping(false)
-      setRun((current) => ({ ...current, phase: code === 'cancelled' ? 'cancelled' : 'failed', error: code }))
+      move('side', () => setRun((current) => ({ ...current, phase: code === 'cancelled' ? 'cancelled' : 'failed', error: code })))
     }
     const stop = window.mbs.onVerification(runId, (event: VerificationEvent) => {
       if (!active || finished) return
       switch (event.type) {
         case 'started':
-          setRun((current) => ({ ...current, total: event.references }))
+          setRun((current) => ({ ...current, total: event.references, minimum: event.quality_minimum }))
           break
         case 'preparing_templates':
           setRun((current) => ({ ...current, phase: 'preparing', completed: event.completed, total: event.total }))
@@ -91,21 +113,32 @@ export function Verification({ finger, enrolled, algorithm, reuse = null, onLeav
           setRun((current) => ({ ...current, phase: event.type }))
           break
         case 'rejected':
-          setRun((current) => ({ ...current, latest: event, rejection: f.rejected(event.score, event.minimum) }))
+          image = event.image
+          setRun((current) => ({ ...current, latest: event, fresh: true, refused: true, rejection: f.rejected(event.score, event.minimum) }))
           break
         case 'captured':
           // H59: a capture compared again keeps the checks it passed when it was taken.
-          setRun((current) => ({ ...current, rejection: '',
-            latest: event.reused && reuse ? { image: event.image, checks: reuse.checks } : event }))
+          image = event.image
+          setRun((current) => ({ ...current, rejection: '', refused: false,
+            fresh: !event.reused, latest: event.reused && reusing ? { image: event.image, checks: reusing.checks } : event }))
           break
         case 'comparing':
           setRun((current) => ({ ...current, phase: 'comparing', completed: event.completed, total: event.total }))
           break
-        case 'verified':
+        case 'verified': {
           finished = true
           setStopping(false)
-          setRun((current) => ({ ...current, phase: 'verified', result: event }))
+          // The capture flies to the result's stage, so both captures are decoded before the change of screen starts.
+          const land = () => {
+            if (!active) return
+            move('forward', () => setRun((current) => ({ ...current, phase: 'verified', result: event })))
+            saved = window.setTimeout(() => setToast(Date.now()), ms(1200))
+          }
+          const view = event.match_view
+          if (view && image && stageSupported()) void Promise.all([decodedCapture(image), decodedCapture(view.reference_image)]).then(land, land)
+          else land()
           break
+        }
         case 'failed':
           fail(event.error)
           break
@@ -124,6 +157,7 @@ export function Verification({ finger, enrolled, algorithm, reuse = null, onLeav
     })
     return () => {
       active = false
+      window.clearTimeout(saved)
       stop()
       if (started && !finished) window.mbs.cancelVerification(runId)
       control.current = null
@@ -134,142 +168,158 @@ export function Verification({ finger, enrolled, algorithm, reuse = null, onLeav
 
   const reusing = attempt === 0 && reuse !== null
   const methodName = f.methodNames[algorithm] ?? algorithm
-  const prompts = {
-    starting: reusing && reuse ? c.comparing(methodName, captureTime(reuse.takenAt, language)) : v.preparing, place: v.place, checking: v.checking, lift: f.lift,
-    preparing: f.preparingTemplates(f.methodNames[algorithm] ?? algorithm, run.completed, run.total),
-    comparing: v.comparing(run.completed, run.total), saving: v.saving,
-    verified: '', failed: '', cancelled: v.cancelled,
-  }
-  const stages: Record<Phase, number> = {
-    starting: reusing ? 2 : 0, preparing: -1, place: 0, lift: 0, checking: 1, comparing: 2, saving: 3, verified: 3, failed: -1, cancelled: -1,
-  }
-  // The scanner's red dot while it waits for the finger or for its lift; a turning ring while the system works.
-  const tone: Tone = run.phase === 'cancelled' ? 'info' : !stopping && (run.phase === 'place' || run.phase === 'lift') ? 'live' : 'busy'
+  const fingerName = f.fingers[finger] ?? ''
   const result = run.result
-  const scoreLabel = algorithm === 'opencv-sift' ? v.score : v.pores
-  // H22: the result on its stage, where the page can draw one; otherwise the same comparison is drawn flat.
-  const staged = stageSupported()
-  const ended = result !== null || run.phase === 'failed' || run.phase === 'cancelled'
+  const ended = result !== null || failed || cancelled
   const error = run.error === 'server_unreachable'
     ? v.networkError
     : v.errors[run.error] ?? f.errors[run.error] ?? errorText({ ok: false, status: 0, error: run.error }, t)
   const needsEnrolment = ['not_enrolled', 'templates_unavailable', 'template_version_mismatch'].includes(run.error)
+  const again = () => move('side', () => {
+    if (result) setEarlier(true)
+    setToast(null)
+    setRun(START)
+    setAttempt((value) => value + 1)
+  })
+
+  // The result's details, behind its info control: the decision, the three comparisons, the time, the threshold's
+  // origin, and the capture with its checks.
+  const details = (result: VerificationResult): Array<[ReactNode, ReactNode]> => {
+    const comparisons = (
+      <ul className="popover__list">
+        {result.comparisons.map((comparison) => (
+          <li key={comparison.placement}>
+            <span>{f.placementTab(comparison.placement)}</span>
+            <span className="number">{comparison.computed ? comparison.score : v.noFeatures}</span>
+            {comparison.score === result.score && <Tag tone="ink">{v.highest}</Tag>}
+          </li>
+        ))}
+      </ul>
+    )
+    const origin = <><bdi>{result.threshold_origin}</bdi>{result.threshold_provisional ? <> {provisionalText(result, t)}</> : null}</>
+    const rows: Array<[ReactNode, ReactNode]> = [
+      [f.result.decision, v.explanation(result.score, result.threshold)],
+      [v.comparisons, comparisons],
+      [v.duration, v.seconds(result.duration_ms)],
+      [v.origin, origin],
+      [v.at, new Date(result.at).toLocaleString(language === 'he' ? 'he-IL' : 'en-GB')],
+    ]
+    if (run.latest) {
+      const capture = (
+        <>
+          <Checks checks={run.latest.checks} />
+          {result.capture.reused && reuse && (
+            <span className="capture-same">{c.same(captureTime(result.capture.at, language),
+              f.methodNames[reuse.compared[0] ?? reuse.algorithm] ?? reuse.algorithm)}</span>
+          )}
+        </>
+      )
+      rows.push([f.result.capture, capture])
+    }
+    return rows
+  }
+
+  let screen
+  if (!enrolled) {
+    screen = (
+      <ScanLayout column={<>
+        <p className="eyebrow">{withRatios(v.eyebrow)}</p>
+        <h1 ref={heading} tabIndex={-1} className="scan__title">{fingerName}</h1>
+        <Notice still>{v.enrolFirst}</Notice>
+        <div className="flow__actions">
+          <button type="button" className="primary" onClick={onEnrol}>{f.enrol}</button>
+          <button type="button" className="quiet" onClick={onLeave}>{f.back}</button>
+        </div>
+      </>} stage={null} />
+    )
+  } else if (result !== null) {
+    const staged = stageSupported() && result.match_view !== undefined && run.latest !== null
+    screen = (
+      <section className="flow-result">
+        <div className="flow-result__top">
+          <IconButton icon="back" label={f.back} className="icon-btn--back" onClick={onLeave} />
+          <p className="eyebrow">{withRatios(v.eyebrow)} · <bdi>{fingerName}</bdi> · <span className="latin">{methodName}</span></p>
+        </div>
+        <h1 ref={heading} tabIndex={-1} className="visually-hidden">{v.title}</h1>
+        {staged && result.match_view && run.latest ? (
+          <MatchResult key={result.attempt_id} result={result} view={result.match_view} image={run.latest.image} tilted={earlier} shared />
+        ) : (
+          <div className="verification-result" role="status">
+            <ScoreMeter score={result.score} threshold={result.threshold} scale="count"
+              label={algorithm === 'opencv-sift' ? v.score : v.pores} thresholdLabel={v.threshold(result.threshold)}
+              accepted={result.accepted} verdict={<h2>{result.accepted ? v.accepted : v.rejected}</h2>}
+              explanation={v.explanation(result.score, result.threshold)} />
+            {result.match_view && run.latest && <MatchView view={result.match_view} image={run.latest.image} algorithm={result.algorithm} />}
+            {!result.accepted && <p>{v.retryHint}</p>}
+          </div>
+        )}
+        <div className="flow__actions">
+          <button type="button" className="primary" onClick={again}>{v.again}</button>
+          <button type="button" className="secondary" onClick={() => {
+            onChangeMethod(run.latest ? captureOf(result, run.latest, reuse) : null)
+          }}>{v.changeMethod}</button>
+          <InfoTip label={f.result.about} floating>
+            <InfoRows rows={details(result)} />
+          </InfoTip>
+        </div>
+        <AnimatePresence>{toast !== null && <Toast key={toast} text={v.saved} />}</AnimatePresence>
+      </section>
+    )
+  } else {
+    const phase = run.phase
+    const title = stopping ? s.stopping
+      : phase === 'failed' ? v.title
+      : phase === 'cancelled' ? v.cancelled.replace(/\.$/, '')
+      : phase === 'starting' ? (reusing ? s.same : s.starting)
+      : phase === 'preparing' ? s.preparing(methodName)
+      : phase === 'place' ? s.place(fingerName)
+      : phase === 'checking' ? s.checking
+      : phase === 'lift' ? s.lift
+      : phase === 'comparing' ? s.comparing(run.completed, run.total)
+      : s.saving
+    const line = phase === 'preparing' ? s.preparingLine(run.completed, run.total)
+      : reusing && reuse && (phase === 'starting' || phase === 'comparing' || phase === 'saving') ? c.title(captureTime(reuse.takenAt, language))
+      : undefined
+    const stages: Record<Phase, number> = {
+      starting: reusing ? 2 : 0, preparing: -1, place: 0, lift: 0, checking: 1, comparing: 2, saving: 3, verified: 3, failed: -1, cancelled: -1,
+    }
+    const comparing = phase === 'comparing' || phase === 'saving'
+    screen = (
+      <ScanLayout column={<>
+        <ScanHead ref={heading} eyebrow={`${v.eyebrow} · ${methodName}`} steps={v.stages} label={v.title} current={ended ? -1 : stages[phase]}
+          reached={(index) => index < stages[phase]} title={title} line={line} refusal={run.rejection || undefined} />
+        <Quality score={qualityOf(run.latest?.checks)} minimum={run.minimum} />
+        {failed && <Notice tone="alert" role="alert">{error}</Notice>}
+        <div className="flow__actions">
+          {ended ? (
+            <>
+              {needsEnrolment ? (
+                <button type="button" className="primary" onClick={onEnrol}>{f.enrolAgain}</button>
+              ) : (
+                <button type="button" className="primary" onClick={again}>{f.tryAgain}</button>
+              )}
+              <button type="button" className="quiet" onClick={onLeave}>{f.back}</button>
+            </>
+          ) : (
+            <button type="button" className="secondary" disabled={stopping || phase === 'saving'} onClick={() => {
+              if (control.current !== null) {
+                setStopping(true)
+                window.mbs.cancelVerification(control.current)
+              }
+            }}>{f.cancel}</button>
+          )}
+        </div>
+      </>} stage={
+        <ScanPlate image={run.latest?.image ?? null} refused={run.refused} develop={run.fresh} checks={run.latest?.checks}
+          sensing={!stopping && (phase === 'place' || phase === 'lift')} shared
+          marks={comparing ? { done: phase === 'saving' ? run.total : run.completed, total: run.total } : null} />
+      } />
+    )
+  }
 
   return (
-    <section className="verification">
-      <h1 ref={heading} tabIndex={-1}>{v.title}</h1>
-      <p className="lead"><bdi>{f.fingers[finger]}</bdi></p>
-      <p><strong>{f.methodNames[algorithm]}</strong></p>
-      {!enrolled ? (
-        <>
-          <Notice still>{v.enrolFirst}</Notice>
-          <div className="actions">
-            <button type="button" className="primary" onClick={onEnrol}>{f.enrol}</button>
-            <Link to="/">{v.home}</Link>
-            <button type="button" className="quiet" onClick={onLeave}>{f.back}</button>
-          </div>
-        </>
-      ) : (
-        <>
-          <p className="aside">{f.methodComparison[algorithm]}</p>
-          <Steps label={v.title} steps={v.stages} current={ended ? -1 : stages[run.phase]}
-            reached={(index) => result !== null || index < stages[run.phase]} />
-          {result !== null && staged && result.match_view && run.latest ? (
-            <MatchResult key={result.attempt_id} result={result} view={result.match_view} image={run.latest.image} tilted={earlier} />
-          ) : result !== null ? (
-            <div className="verification-result" role="status">
-              <ScoreMeter score={result.score} threshold={result.threshold} scale="count" label={scoreLabel}
-                thresholdLabel={v.threshold(result.threshold)} accepted={result.accepted}
-                verdict={<h2>{result.accepted ? v.accepted : v.rejected}</h2>}
-                explanation={v.explanation(result.score, result.threshold)} />
-              {result.threshold_provisional && <Notice still>{provisionalText(result, t)}</Notice>}
-              <p>{v.saved}</p>
-              {!result.accepted && <p>{v.retryHint}</p>}
-            </div>
-          ) : run.phase === 'failed' ? (
-            <Notice tone="alert" role="alert">{error}</Notice>
-          ) : (
-            <div className="prompt" role="status" aria-live="polite">
-              <Notice tone={tone}>
-                {run.rejection && <p>{run.rejection}</p>}
-                <strong>{stopping ? v.stopping : prompts[run.phase]}</strong>
-              </Notice>
-            </div>
-          )}
-          <div className="actions">
-            {ended ? (
-              <>
-                {needsEnrolment ? (
-                  <button type="button" className="primary" onClick={onEnrol}>{f.enrolAgain}</button>
-                ) : (
-                  <button type="button" className="primary" onClick={() => {
-                    if (result) setEarlier(true)
-                    setAttempt((value) => value + 1)
-                  }}>{result ? v.again : f.tryAgain}</button>
-                )}
-                {result && <button type="button" className="secondary" onClick={() => {
-                  onChangeMethod(run.latest ? captureOf(result, run.latest, reuse) : null)
-                }}>{v.changeMethod}</button>}
-                <button type="button" className="quiet" onClick={onLeave}>{f.back}</button>
-              </>
-            ) : (
-              <button type="button" className="secondary" disabled={stopping || run.phase === 'saving'} onClick={() => {
-                if (control.current !== null) {
-                  setStopping(true)
-                  window.mbs.cancelVerification(control.current)
-                }
-              }}>{f.cancel}</button>
-            )}
-          </div>
-          {result !== null && (
-            <>
-              {!staged && result.match_view && run.latest && (
-                <MatchView key={result.attempt_id} view={result.match_view} image={run.latest.image} algorithm={result.algorithm} />
-              )}
-              <div className="table-wrap">
-                <table>
-                  <caption>{v.comparisons}</caption>
-                  <thead>
-                    <tr><th>{v.placement}</th><th>{scoreLabel}</th><th>{v.decision}</th></tr>
-                  </thead>
-                  <tbody>
-                    {result.comparisons.map((comparison) => (
-                      <tr key={comparison.placement} className={comparison.score === result.score ? 'decides' : undefined}>
-                        <td>{f.placementTab(comparison.placement)}</td>
-                        <td>
-                          <span className="score-cell">
-                            <span className="number">{comparison.score}</span>
-                            {comparison.score === result.score && <Tag tone="ink">{v.highest}</Tag>}
-                          </span>
-                        </td>
-                        <td>{!comparison.computed ? v.noFeatures : comparison.accepted ? v.match : v.noMatch}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p className="aside">{v.duration} {v.seconds(result.duration_ms)}</p>
-              {result.capture.reused && reuse && (
-                <p className="aside capture-same">{c.same(captureTime(result.capture.at, language),
-                  f.methodNames[reuse.compared[0] ?? reuse.algorithm] ?? reuse.algorithm)}</p>
-              )}
-            </>
-          )}
-          {run.latest !== null && (
-            <details className="verification-details" open={result === null}>
-              <summary>{v.details}</summary>
-              <div className="beside">
-                <Plate image={run.latest.image} size={280} label={v.image} state={run.rejection ? 'rejected' : 'captured'} />
-                <div><h2>{f.checksTitle}</h2><Checks checks={run.latest.checks} /></div>
-              </div>
-              {result && <dl>
-                <dt>{v.at}</dt><dd>{new Date(result.at).toLocaleString(language === 'he' ? 'he-IL' : 'en-GB')}</dd>
-                <dt>{v.origin}</dt><dd><bdi>{result.threshold_origin}</bdi></dd>
-              </dl>}
-            </details>
-          )}
-        </>
-      )}
-    </section>
+    <ViewTransition key={result !== null ? `result-${result.attempt_id}` : `scan-${attempt}`} enter="vt-route-in" exit="vt-route-out" default="none">
+      <div className="view">{screen}</div>
+    </ViewTransition>
   )
 }

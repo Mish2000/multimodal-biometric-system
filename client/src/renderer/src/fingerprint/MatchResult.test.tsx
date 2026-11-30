@@ -20,11 +20,12 @@ const stages = vi.hoisted(() => ({ made: [] as Array<{
   pick: ReturnType<typeof vi.fn>
   dispose: ReturnType<typeof vi.fn>
   setColors: ReturnType<typeof vi.fn>
-}>, decode: vi.fn(async () => ({}) as HTMLImageElement) }))
+}>, decode: vi.fn(async () => ({ image: {} as HTMLImageElement, relief: {} })) }))
 
+// The captures are decoded through relief.ts's shared cache (flow 2, 2026-11-30).
+vi.mock('./relief', async (original) => ({ ...(await original<typeof import('./relief')>()), decodedCapture: stages.decode }))
 vi.mock('./stage', () => ({
   stageSupported: () => true,
-  decodeCapture: stages.decode,
   MatchStage: class {
     running = true
     play = vi.fn()
@@ -55,9 +56,14 @@ const result = (accepted: boolean): VerificationResult => ({
 })
 const v = TEXTS.en.fingerprint.verification
 
+// The stage waits for the change of screen to end (none runs here) and for both captures.
+const flush = async () => {
+  for (let i = 0; i < 6; i += 1) await Promise.resolve()
+}
+
 async function shown(accepted = true, tilted = false) {
   const rendered = render(<MatchResult result={result(accepted)} view={view} image="bmV3" tilted={tilted} />)
-  await act(async () => { await Promise.resolve() })
+  await act(flush)
   return { ...rendered, stage: stages.made.at(-1)! }
 }
 
@@ -84,10 +90,8 @@ describe('the result of a fingerprint 1:1 verification on its stage (H22)', () =
   it('holds the verdict and its explanation back until the count decides them, while the count and the rail follow the threads', async () => {
     const { stage, container } = await shown()
     const heading = screen.getByRole('heading', { name: 'Fingerprint matches' })
-    const explanation = screen.getByText(v.explanation(3, 2))
     const status = screen.getByRole('status')
     expect(heading.className).toBe('')
-    expect(explanation.className).toBe('match-later')
     expect(status.textContent).toBe('')
     expect(container.querySelector('.match-count strong')!.textContent).toBe('0')
     act(() => stage.options.onCount(2))
@@ -96,7 +100,6 @@ describe('the result of a fingerprint 1:1 verification on its stage (H22)', () =
     expect(heading.className).toBe('')
     act(() => stage.options.onChange({ verdict: true, done: false }))
     expect(heading.className).toBe('shown')
-    expect(explanation.className).toBe('match-later shown')
     expect(status.textContent).toBe(`Fingerprint matches. ${v.explanation(3, 2)}`)
     expect(container.querySelector('.match-pair')!.textContent).toBe('')
   })
@@ -112,7 +115,6 @@ describe('the result of a fingerprint 1:1 verification on its stage (H22)', () =
     const { stage, container } = await shown(false)
     const hint = screen.getByText(v.retryHint)
     expect(hint.className).toBe('match-later match-note')
-    expect(screen.getByText(v.saved)).toBeTruthy()
     act(() => stage.options.onCount(3))
     act(() => stage.options.onChange({ verdict: true, done: true }))
     expect(screen.getByRole('heading', { name: 'Fingerprint does not match' }).className).toBe('shown')
@@ -129,7 +131,8 @@ describe('the result of a fingerprint 1:1 verification on its stage (H22)', () =
     expect(stage.select).not.toHaveBeenCalled()
     stage.running = false
     act(() => stage.options.onChange({ verdict: true, done: true }))
-    expect(container.querySelector('.match-pair')!.textContent).toBe('Move over a print, or use the arrow keys, to follow one pair.')
+    // No hint stands on the screen (Light Table 3): the pair's line shows once a pair is chosen.
+    expect(container.querySelector('.match-pair')!.textContent).toBe('')
     // A key chooses at once; the pointer lets the other threads dim gradually.
     fireEvent.keyDown(group, { key: 'ArrowLeft' })
     expect(stage.select).toHaveBeenLastCalledWith(2, true)
@@ -158,13 +161,15 @@ describe('the result of a fingerprint 1:1 verification on its stage (H22)', () =
 
   it('keeps a press made before the stage exists for the moment it starts', async () => {
     let release = () => {}
-    stages.decode.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve({} as HTMLImageElement) }))
+    stages.decode.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve({ image: {} as HTMLImageElement, relief: {} }) }))
     render(<MatchResult result={result(true)} view={view} image="bmV3" />)
+    // The captures are being decoded: the stage is not made yet.
+    await act(flush)
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(stages.made).toHaveLength(0)
     await act(async () => {
       release()
-      await Promise.resolve()
+      await flush()
     })
     const stage = stages.made.at(-1)!
     expect(stage.play).toHaveBeenCalledTimes(1)
@@ -182,13 +187,14 @@ describe('the result of a fingerprint 1:1 verification on its stage (H22)', () =
     expect(stage.dispose).toHaveBeenCalledTimes(1)
   })
 
-  it('draws the comparison flat, with the verdict and its notes at once, when the stage cannot be made', async () => {
+  it('draws the comparison flat, with the verdict, the count and its notes at once, when the stage cannot be made', async () => {
     stages.decode.mockRejectedValueOnce(new Error('no image'))
     const { container } = await shown(false)
-    expect(screen.getByRole('heading', { name: 'Fingerprint does not match' })).toBeTruthy()
+    await act(flush)
+    expect(screen.getByRole('heading', { name: 'Fingerprint does not match' }).className).toBe('shown')
     expect(container.querySelector('.match-drawing')).not.toBeNull()
     expect(container.querySelector('.match-stage')).toBeNull()
-    expect(screen.getByText(v.saved)).toBeTruthy()
-    expect(screen.getByText(v.retryHint).className).toBe('')
+    expect(container.querySelector('.match-count strong')!.textContent).toBe('3')
+    expect(screen.getByText(v.retryHint).className).toBe('match-later match-note shown')
   })
 })

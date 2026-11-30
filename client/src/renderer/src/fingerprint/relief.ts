@@ -151,17 +151,34 @@ export function paintPlate(canvas: HTMLCanvasElement, image: HTMLImageElement | 
 export interface DecodedCapture { image: HTMLImageElement; relief: Relief }
 
 const decoded = new Map<string, Promise<DecodedCapture>>()
+const ready = new Map<string, DecodedCapture>()
 
 export function decodedCapture(base64: string): Promise<DecodedCapture> {
   let found = decoded.get(base64)
   if (!found) {
-    found = decodeCapture(base64).then((image) => ({ image, relief: reliefOf(image) }))
+    found = decodeCapture(base64).then((image) => {
+      const value = { image, relief: reliefOf(image) }
+      if (decoded.has(base64)) ready.set(base64, value)
+      return value
+    })
     found.catch(() => decoded.delete(base64))
     decoded.set(base64, found)
     // A few screens' captures at most: the oldest goes first.
-    if (decoded.size > 24) decoded.delete(decoded.keys().next().value!)
+    if (decoded.size > 24) {
+      const oldest = decoded.keys().next().value!
+      decoded.delete(oldest)
+      ready.delete(oldest)
+    }
   }
   return found
+}
+
+/**
+ * The capture, if it is decoded already: a plate that arrives in a change of screen draws it in the change's first
+ * frame (flow 2, 2026-11-30), so the capture that flies to it lands on a drawn print.
+ */
+export function decodedNow(base64: string): DecodedCapture | null {
+  return ready.get(base64) ?? null
 }
 
 /**

@@ -1378,132 +1378,6 @@ table.row th {
   font-weight: 600;
 }
 
-/* Method card: a choice between algorithms, read at a glance: the name, how it works, then the two numbers people
-   choose by. Three in a row from 17rem each. */
-
-.method-choices {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
-  gap: var(--space-16);
-  min-width: 0;
-  margin: var(--space-24) 0 0;
-  padding: 0;
-  border: 0;
-}
-
-.method-choices > legend {
-  margin-bottom: var(--space-12);
-  padding: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.method-choice {
-  position: relative;
-  display: grid;
-  grid-template-rows: auto auto 1fr auto;
-  gap: var(--space-12);
-  padding: var(--space-24);
-  border: 1px solid var(--mist);
-  border-radius: var(--radius-12);
-  background: var(--surface);
-  cursor: pointer;
-  transition:
-    border-color var(--duration-fast) ease,
-    box-shadow var(--duration-fast) ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .method-choice:hover { border-color: var(--edge); }
-  .method-choice.unavailable:hover { border-color: var(--mist); }
-}
-
-.method-choice:has(input:checked) {
-  border-color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--ink);
-}
-
-.method-choice:has(input:focus-visible) {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
-}
-
-.method-choice input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.method-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-}
-
-/* Method names are Latin and stay left to right inside Hebrew. */
-.method-name {
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.35;
-  direction: ltr;
-  unicode-bidi: isolate;
-}
-
-.method-radio {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 20px;
-  height: 20px;
-  border: 1.5px solid var(--edge);
-  border-radius: 50%;
-  transition: border-color var(--duration-fast) ease;
-}
-
-/* The chosen method's dot settles into its ring from just below its size; nothing appears from nothing. */
-.method-radio::after {
-  content: '';
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--ink);
-  opacity: 0;
-  transform: scale(0.9);
-  transition:
-    opacity var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
-}
-
-.method-choice:has(input:checked) .method-radio { border-color: var(--ink); }
-.method-choice:has(input:checked) .method-radio::after { opacity: 1; transform: none; }
-
-/* A method chosen from the keyboard, with the arrow keys, changes at once; one chosen with the pointer keeps the
-   short change above. */
-.method-choices:has(input:focus-visible) .method-choice,
-.method-choices:has(input:focus-visible) .method-radio,
-.method-choices:has(input:focus-visible) .method-radio::after { transition: none; }
-
-.method-description {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: 15px;
-  line-height: 1.5;
-}
-
-.method-figures {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-16);
-  align-self: end;
-  margin: 0;
-  padding-top: var(--space-16);
-  border-top: 1px solid var(--mist);
-}
-
 .figure {
   display: grid;
   align-content: start;
@@ -1533,46 +1407,6 @@ table.row th {
   font-size: 13px;
   line-height: 1.4;
 }
-
-.method-threshold {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-  margin: 0;
-  font-size: 13px;
-}
-
-.method-choice.unavailable {
-  background: transparent;
-  cursor: default;
-}
-
-.method-choice.unavailable > :not(.method-problem) { opacity: 0.45; }
-
-.method-problem {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-8);
-  margin: 0;
-  color: var(--alert);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.method-problem .icon { width: 16px; height: 16px; margin-top: 1px; }
-
-.method-note {
-  grid-column: 1 / -1;
-  max-width: none;
-  margin: 0;
-  color: var(--ink-2);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.method-choices > .notice,
-.method-choices > div { grid-column: 1 / -1; }
 
 /* A single method's card, where there is nothing to choose (SFace, ECAPA-TDNN). */
 .setting.method-card {
@@ -2181,7 +2015,7 @@ progress::-webkit-progress-value { background: var(--ink); }
   margin-top: var(--space-16);
 }
 
-.match-stage canvas {
+.match-stage > canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -2191,13 +2025,13 @@ progress::-webkit-progress-value { background: var(--ink); }
 
 /* The stage enters as one: its first frame and its labels fade in together once the captures are decoded, and the
    tilt, which hardly moves in its first 150 ms, carries on beneath the fade. */
-.match-stage canvas,
+.match-stage > canvas,
 .match-plates {
   opacity: 0;
   transition: opacity 160ms var(--ease-out);
 }
 
-.match-stage.ready canvas,
+.match-stage.ready > canvas,
 .match-stage.ready .match-plates { opacity: 1; }
 
 /* The captures keep their own left and right in both languages, like the images themselves (H43). */
@@ -2246,25 +2080,31 @@ progress::-webkit-progress-value { background: var(--ink); }
 
 .match-ends {
   position: relative;
-  height: 20px;
+  height: 22px;
   margin-top: var(--space-8);
   color: var(--ink-2);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
-.match-ends span {
+/* The rail's two ends: 0, and the threshold's words at its tick, with the provisional tag beside them when it is one
+   (flow 2): only the ends themselves are placed, never what they hold. */
+.match-ends > span {
   position: absolute;
   inset-inline-start: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: 22px;
   white-space: nowrap;
 }
 
-.match-ends span + span {
+.match-ends > span + span {
   color: var(--ink);
   translate: -50% 0;
 }
 
-.app[dir='rtl'] .match-ends span + span { translate: 50% 0; }
+.app[dir='rtl'] .match-ends > span + span { translate: 50% 0; }
 
 .match-pair {
   min-height: 1.5em;
@@ -2313,36 +2153,6 @@ progress::-webkit-progress-value { background: var(--ink); }
 :root.theme-changing *,
 :root.theme-changing *::before,
 :root.theme-changing *::after { transition: none !important; }
-
-/* H59: after a result, the capture another method may compare again (key screen 4b): the screen's heading and the
-   words that offer it, beside the capture on its plate with when it was taken and what the last method made of it. */
-.again-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: var(--space-16) var(--space-32);
-}
-
-.capture-card {
-  display: grid;
-  grid-template-columns: 104px minmax(0, 19rem);
-  align-items: center;
-  gap: var(--space-16);
-  margin: 0;
-  padding: var(--space-12);
-  padding-inline-end: var(--space-16);
-  border: 1px solid var(--mist);
-  border-radius: var(--radius-12);
-  background: var(--surface);
-}
-
-.capture-card figcaption { display: grid; gap: 2px; color: var(--ink-2); font-size: 13px; line-height: 1.45; }
-.capture-card figcaption strong { color: var(--ink); font-size: 15px; font-weight: 600; }
-.capture-card-window { margin-top: var(--space-4); }
-
-@media (max-width: 900px) {
-  .again-head { grid-template-columns: minmax(0, 1fr); }
-}
 
 /* H60: the combined test, as its key screens were approved: the points of each modality, the steps with the camera or
    the microphone beside them, and the result's rail of 100 points stacked from the three modalities. */
@@ -3619,3 +3429,256 @@ button.fingertip:active:not(:disabled) { transform: scale(0.94); transition-dura
   ::view-transition-old(.vt-hand) { animation: calc(160ms * var(--slow)) ease both vt-fade-out; }
   ::view-transition-new(.vt-hand) { animation: calc(160ms * var(--slow)) ease both vt-fade-in; }
 }
+
+/* The user screens in Light Table 3, flow 2 (H22, 2026-11-30): the fingerprint's verification and identification. The
+   method's choice and the scan are a column beside a stage, as the fingers' screen is; a result is its stage. The
+   capture flies from the method's card or the scanner's glass to the result as one shared element (vt-plate), and the
+   finger's name flies from the fingers' headline to the method's (vt-title). */
+.flow {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
+  gap: var(--space-48);
+  align-items: center;
+  min-height: calc(100vh - var(--bar-height) - var(--space-48) - var(--space-64));
+}
+.flow__column { display: grid; justify-items: start; align-content: center; gap: 4px; min-width: 0; }
+.flow__back { margin: 0 0 var(--space-16); margin-inline-start: -8px; }
+.flow__title { min-height: 1.12em; margin: 0; }
+.flow__name { display: inline-block; }
+.flow__name::first-letter { text-transform: uppercase; }
+.flow__line { display: flex; align-items: center; gap: var(--space-4); margin: 0; }
+.flow__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); min-height: var(--control); margin-top: var(--space-24); }
+.flow__column .notice { justify-self: stretch; margin-block: var(--space-16) 0; }
+.flow__stage { min-width: 0; }
+
+/* The methods: a card each on the stage, the chosen one framed in ink. The whole card chooses; its info control
+   explains the method without choosing it. */
+.methods__cards { display: grid; gap: var(--space-12); }
+.method-choices { display: grid; gap: var(--space-12); min-width: 0; margin: 0; padding: 0; border: 0; }
+.method-option { position: relative; }
+.method-choice {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem 7.5rem;
+  align-items: center;
+  gap: var(--space-16);
+  min-height: 88px;
+  padding: 14px 20px;
+  padding-inline-end: 60px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--mist);
+  cursor: pointer;
+  transition: box-shadow calc(150ms * var(--slow)) ease, transform calc(160ms * var(--slow)) var(--ease-out);
+}
+.method-choice:active:not(.unavailable) { transform: scale(0.99); transition-duration: calc(150ms * var(--slow)), calc(100ms * var(--slow)); }
+@media (hover: hover) and (pointer: fine) {
+  .method-choice:not(.unavailable):hover { box-shadow: inset 0 0 0 1px var(--edge); }
+}
+.method-choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.method-choice:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
+.method-frame { position: absolute; inset: 0; border-radius: 16px; box-shadow: inset 0 0 0 2px var(--ink); pointer-events: none; }
+.method-main { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 12px; min-width: 0; }
+.method-radio { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--edge); }
+.method-radio::after {
+  content: '';
+  display: block;
+  width: 8px;
+  height: 8px;
+  margin: 5px;
+  border-radius: 50%;
+  background: var(--ink);
+  opacity: 0;
+  transform: scale(0.9);
+  transition: opacity calc(150ms * var(--slow)) ease, transform calc(160ms * var(--slow)) var(--ease-out);
+}
+.method-choice:has(input:checked) .method-radio { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.method-choice:has(input:checked) .method-radio::after { opacity: 1; transform: none; }
+.method-choices:has(input:focus-visible) .method-radio::after { transition: none; }
+.method-name { font-size: 18px; font-weight: 600; line-height: 1.3; }
+.method-threshold { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; color: var(--ink-2); font-size: 14px; line-height: 1.4; }
+.method-figure { display: grid; gap: 2px; min-width: 0; }
+.method-figure .figure-value { font-size: 30px; }
+.method-figure .figure-label { font-size: 14px; line-height: 1.35; }
+.method-info { position: absolute; top: 50%; inset-inline-end: 10px; z-index: 2; translate: 0 -50%; }
+.method-choice.unavailable { cursor: not-allowed; }
+.method-choice.unavailable > :not(.method-frame) { opacity: 0.45; }
+.methods__foot { display: flex; justify-content: flex-end; margin-top: var(--space-8); }
+.methods__problem { display: grid; justify-items: start; gap: var(--space-12); }
+
+/* H59: the capture another method may compare again, on its own plate in the column. */
+.capture-card { display: flex; align-items: center; gap: var(--space-12); margin: var(--space-16) 0 0; }
+.capture-card__plate { flex: none; width: 88px; height: 88px; }
+.capture-card__plate .plate, .match-flat__plate .plate { width: 100%; height: 100%; }
+.capture-card figcaption { display: grid; gap: 2px; color: var(--ink-2); font-size: 14px; line-height: 1.45; }
+.capture-card figcaption strong { color: var(--ink); font-size: 15px; font-weight: 600; }
+
+/* The scan: what happens now in the column, the scanner's glass on the stage. */
+.scan__title { min-height: calc(2 * 1.12em); margin: 0; }
+.scan__title .swap__text, .scan__line .swap__text { white-space: normal; }
+.scan .steps-rail { width: 100%; margin: var(--space-16) 0 var(--space-20, 20px); }
+.scan__line { min-height: 1.5em; margin: var(--space-4) 0 0; color: var(--ink-2); }
+.scan__quality { display: grid; gap: 2px; margin-top: var(--space-24); transition: opacity calc(200ms * var(--slow)) ease; }
+.scan__quality:not([data-shown]) { visibility: hidden; opacity: 0; }
+.scan__quality-value { min-height: 1em; color: var(--ink); font-size: 48px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
+.scan__quality-label { color: var(--ink-2); font-size: 13px; }
+.scan-plate {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-16);
+  width: min(100%, 460px, calc(100vh - var(--bar-height) - 230px));
+  margin-inline: auto;
+}
+.scan-plate__glass {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 3.5%;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--mist);
+}
+/* The sensor's red, the scanner's own light, only while it waits for the finger or for its lift. */
+.scan-plate__glass::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 2px var(--sensor), 0 0 32px -8px var(--sensor);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity calc(150ms * var(--slow)) ease;
+}
+.scan-plate[data-sensing] .scan-plate__glass::after { opacity: 1; }
+.scan-plate__print { position: absolute; inset: 0; width: 100%; height: 100%; }
+@keyframes develop { from { opacity: 0; filter: blur(6px); scale: 1.012; } }
+.scan-plate__print.is-developing canvas { animation: develop calc(480ms * var(--slow)) var(--ease-out) both; }
+.scan-plate__info { position: absolute; top: 8px; inset-inline-end: 8px; z-index: 2; }
+.scan-plate__marks { display: flex; justify-content: center; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.scan-plate__marks li {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--edge);
+  transition: background-color calc(150ms * var(--slow)) ease, box-shadow calc(150ms * var(--slow)) ease;
+}
+.scan-plate__marks li.is-done { background: var(--ink); box-shadow: none; }
+
+/* Identification: while the gallery is searched the glass moves aside, and a small anonymous plate per enrolment
+   lights as the search reaches it (H18). */
+.search-stage { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; justify-items: center; gap: var(--space-32); }
+.search-stage.is-searching, .search-stage.is-done { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.search-stage__probe { display: grid; justify-items: center; width: 100%; }
+.search-stage.is-searching .scan-plate, .search-stage.is-done .scan-plate { width: min(100%, 280px); }
+.search-stage__gallery { width: 100%; min-width: 0; }
+.gallery { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; width: 100%; max-width: 320px; }
+.gallery__plate {
+  aspect-ratio: 1;
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--mist);
+  transition: background-color calc(180ms * var(--slow)) ease, box-shadow calc(180ms * var(--slow)) ease;
+}
+.gallery__plate.is-done { background: var(--wash); box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+.gallery__more { grid-column: 1 / -1; color: var(--ink-2); font-size: 13px; }
+
+/* A result: the verdict and its count over the stage, the actions under it. */
+.flow-result { display: grid; }
+.flow-result__top { display: flex; align-items: center; gap: var(--space-8); margin-inline-start: -8px; }
+.flow-result__top .eyebrow { margin: 0; }
+.flow-result .match-result { margin-block: var(--space-8) 0; }
+.flow-result .match-stage { height: clamp(250px, calc(100vh - var(--bar-height) - 420px), 480px); margin-top: var(--space-8); container-type: size; }
+.flow-result .match-pair { min-height: 1.4em; margin: var(--space-4) 0 0; }
+.flow-result .flow__actions { margin-top: var(--space-12); }
+.flow-result .verification-result { margin-top: var(--space-16); }
+.popover__list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.popover__list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.popover .checks { margin: 0; }
+.capture-same { display: block; margin-top: 6px; }
+
+/* The captures lie flat where the stage's first frame draws them, so the capture that flies in lands on its place. The
+   stage's camera fits both plates (2.42 by 1.3 units, plates 2 units wide, 1.14 from the middle): each plate's side is
+   the smaller of 76.9 % of the stage's height and 41.3 % of its width. */
+.match-flat { position: absolute; inset: 0; direction: ltr; pointer-events: none; --side: min(76.923cqh, 41.322cqw); }
+.match-flat__plate { position: absolute; top: calc(50cqh - var(--side) / 2); width: var(--side); height: var(--side); }
+.match-flat__plate.is-fresh { left: calc(50cqw - 1.07 * var(--side)); }
+.match-flat__plate.is-stored { left: calc(50cqw + 0.07 * var(--side)); }
+.match-stage > canvas { z-index: 1; }
+.match-plates { z-index: 2; }
+
+/* Identification's result: the verdict and who leads, the drawing of the caller's own print beside the leading
+   candidates. */
+.search-result__head { margin-block: var(--space-8) 0; }
+.search-result__who { margin: 0 0 var(--space-12); color: var(--ink-2); font-size: 18px; }
+.search-result .match-groove i { transform: scaleX(var(--fill, 0)); transition: transform calc(700ms * var(--slow)) var(--ease-out) calc(200ms * var(--slow)); }
+@starting-style { .search-result .match-groove i { transform: scaleX(0); } }
+.search-result__body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 18rem); gap: var(--space-32); align-items: start; margin-top: var(--space-16); }
+.search-result__stage { min-width: 0; }
+.search-result .match-stage { height: clamp(200px, calc(100vh - var(--bar-height) - 470px), 400px); margin-top: 0; }
+.search-result .search-stage { min-height: 200px; }
+.search-result__caption { margin: var(--space-8) 0 0; color: var(--ink-2); font-size: 14px; }
+.ranking { display: grid; margin: 0; padding: 0; list-style: none; }
+.ranking li {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--mist);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.ranking__rank { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ranking__score { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+.ranking li.is-own .ranking__who { font-weight: 600; }
+.ranking li.is-above .ranking__score { color: var(--mark-text); font-weight: 600; }
+
+/* The capture and the finger's name fly as shared elements. */
+::view-transition-group(.vt-plate),
+::view-transition-group(.vt-title) {
+  z-index: 6;
+  animation-duration: calc(420ms * var(--slow));
+  animation-timing-function: var(--ease-in-out);
+}
+::view-transition-old(.vt-plate),
+::view-transition-new(.vt-plate),
+::view-transition-old(.vt-title),
+::view-transition-new(.vt-title) {
+  height: 100%;
+  animation-duration: calc(420ms * var(--slow));
+  animation-timing-function: var(--ease-in-out);
+}
+
+/* At 1024 x 680 every screen fits without scrolling. */
+@media (max-width: 1100px) {
+  .flow { gap: var(--space-32); }
+  .method-choice { grid-template-columns: minmax(0, 1fr) 6rem 6.5rem; gap: var(--space-12); padding-inline-start: 16px; }
+  .method-figure .figure-value { font-size: 26px; }
+  .search-result__body { grid-template-columns: minmax(0, 1fr) minmax(12rem, 15rem); gap: var(--space-24); }
+}
+@media (max-height: 720px) {
+  .flow__back { margin-bottom: var(--space-8); }
+  .method-choice { min-height: 76px; padding-block: 10px; }
+  .scan__quality { margin-top: var(--space-16); }
+  .scan__quality-value { font-size: 40px; }
+  .flow-result .match-headline h2, .flow-result .match-count strong { font-size: 40px; }
+  .flow-result .match-headline h2 { margin-bottom: var(--space-8); }
+  .flow-result .match-count { margin-bottom: var(--space-8); }
+  .flow-result .match-stage { height: clamp(220px, calc(100vh - var(--bar-height) - 376px), 480px); }
+  .search-result .match-stage { height: clamp(190px, calc(100vh - var(--bar-height) - 420px), 400px); }
+}
+
+/* Reduced motion: nothing develops, flies or slides; what changes cross-fades. */
+@media (prefers-reduced-motion: reduce) {
+  .method-choice:active:not(.unavailable) { transform: none; }
+  .scan-plate__print.is-developing canvas { animation: develop-fade calc(160ms * var(--slow)) ease both; }
+  .search-result .match-groove i { transition: none; }
+  ::view-transition-group(.vt-plate),
+  ::view-transition-group(.vt-title) { animation-duration: 0s; }
+  ::view-transition-old(.vt-plate),
+  ::view-transition-old(.vt-title) { animation: calc(160ms * var(--slow)) ease both vt-fade-out; }
+  ::view-transition-new(.vt-plate),
+  ::view-transition-new(.vt-title) { animation: calc(160ms * var(--slow)) ease both vt-fade-in; }
+}
+@keyframes develop-fade { from { opacity: 0; } }

@@ -4,16 +4,17 @@
 // actions are pills, and what only explains is behind info controls. Every change between this screen's views is a view
 // transition, forward when it goes deeper and back when it returns, as a change of screen is (frame/route.ts).
 import { AnimatePresence, motion } from 'motion/react'
-import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, ViewTransition, type ReactNode, type Ref } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, ViewTransition, type ReactNode, type Ref } from 'react'
 import { useNavigate } from 'react-router'
 import type { Check, EnrolmentEvent, Pair, SavedEnrolment, FingerprintAlgorithm, FingerprintMethod } from '../../../shared/bridge'
-import { CaptureCard, useFreshCapture, type LastCapture } from '../fingerprint/capture'
+import { useFreshCapture, type LastCapture } from '../fingerprint/capture'
+import { move, type Move } from '../fingerprint/flow'
 import { knownModalities, rememberModalities, type Modalities } from '../frame/known'
 import { Hands } from '../fingerprint/Hands'
 import { Checks, Journey, Pairs, type Captured } from '../fingerprint/Journey'
+import { FINGER_TITLE, Methods } from '../fingerprint/Methods'
 import { Verification } from '../fingerprint/Verification'
 import { Identification } from '../fingerprint/Identification'
-import { MethodChoices } from '../fingerprint/MethodChoices'
 import { Arriving, IconButton, InfoTip, TextSwap, Toast, useDismiss, useFloating } from '../motion/parts'
 import { D, ms, tween } from '../motion/time'
 import { errorText, type Texts } from '../texts'
@@ -22,13 +23,9 @@ import { Notice, type Tone } from '../ui/Notice'
 import { Plate } from '../ui/Plate'
 import { withRatios } from '../ui/ratios'
 
-type View = 'fingers' | 'method' | 'verify' | 'enrol' | 'journey' | 'identify'
-
-// A change of view inside the screen moves as a change of screen does: deeper is forward, returning is back.
-function move(direction: 'forward' | 'back', update: () => void) {
-  document.documentElement.dataset.route = direction
-  startTransition(update)
-}
+// The views of the fingerprint screen: the fingers; verification's method and its scan and result; enrolment and its
+// template; identification's method and its search and result (flow 2, 2026-11-30).
+type View = 'fingers' | 'method' | 'verify' | 'enrol' | 'journey' | 'identify' | 'search'
 
 export function Fingerprint() {
   const { account, call, t } = useSession()
@@ -40,7 +37,6 @@ export function Fingerprint() {
   const [view, setView] = useState<View>('fingers')
   const [chosen, setChosen] = useState<number | null>(null)
   const [via, setVia] = useState<'pointer' | 'keyboard'>('pointer')
-  const methodHeading = useRef<HTMLHeadingElement>(null)
   const [methods, setMethods] = useState<FingerprintMethod[]>([])
   const [methodError, setMethodError] = useState('')
   const [algorithm, setAlgorithm] = useState<FingerprintAlgorithm>('opencv-sift')
@@ -53,7 +49,12 @@ export function Fingerprint() {
   const [last, setLast] = useState<{ finger: number; capture: LastCapture } | null>(null)
   const [reuse, setReuse] = useState(false)
   const fresh = useFreshCapture(last?.capture ?? null)
-  const go = (to: View, direction: 'forward' | 'back', also?: () => void) => move(direction, () => {
+  // Identification's own method and capture (H41, H59), apart from verification's.
+  const [searchAlgorithm, setSearchAlgorithm] = useState<FingerprintAlgorithm>('opencv-sift')
+  const [searchLast, setSearchLast] = useState<LastCapture | null>(null)
+  const [searchReuse, setSearchReuse] = useState(false)
+  const searchFresh = useFreshCapture(searchLast)
+  const go = (to: View, direction: Move, also?: () => void) => move(direction, () => {
     also?.()
     setView(to)
   })
@@ -84,8 +85,6 @@ export function Fingerprint() {
     setMethodError('')
     askMethods()
   }, [askMethods])
-  const selectedMethod = methods.find((method) => method.code === algorithm)
-  useEffect(() => { if (view === 'method') methodHeading.current?.focus() }, [view])
   useEffect(() => {
     if (toast === null) return
     const timer = window.setTimeout(() => setToast(null), ms(D.toastStay))
@@ -110,42 +109,41 @@ export function Fingerprint() {
 
   let screen: ReactNode
   if (view === 'identify')
-    screen = <Identification enrolled={(enrolled?.length ?? 0) > 0} methods={methods}
-      methodError={methodError} onReloadMethods={loadMethods} onLeave={() => go('fingers', 'back', load)} />
-  else if (view === 'method' && chosen !== null) {
-    const capture = fresh && last?.finger === chosen ? last.capture : null
-    // H59: another method than those the capture was compared with may compare it again, or scan anew.
-    const again = capture !== null && !capture.compared.includes(algorithm)
-    const start = (fromCapture: boolean) => go('verify', 'forward', () => setReuse(fromCapture))
     screen = (
-      <section className="method-selection">
-        <div className={capture !== null ? 'again-head' : undefined}>
-          <div>
-            <h1 ref={methodHeading} tabIndex={-1}>{f.verification.title}</h1>
-            <p className="lead"><bdi>{f.fingers[chosen]}</bdi></p>
-            <p>{capture !== null ? f.capture.lead : f.methodLead}</p>
-          </div>
-          {capture !== null && <CaptureCard capture={capture} mode="verify" />}
-        </div>
-        <MethodChoices methods={methods} algorithm={algorithm} onChoose={setAlgorithm}
-          error={methodError} onRetry={loadMethods} compared={capture?.compared} />
-        <div className="actions">
-          {again ? (
-            <>
-              <button type="button" className="primary" disabled={!selectedMethod?.available}
-                onClick={() => start(true)}>{f.capture.reuse}</button>
-              <button type="button" className="secondary" disabled={!selectedMethod?.available}
-                onClick={() => start(false)}>{f.capture.rescan}</button>
-            </>
-          ) : (
-            <button type="button" className="primary" disabled={!selectedMethod?.available}
-              onClick={() => start(false)}>{f.verification.begin}</button>
-          )}
-          <button type="button" className="quiet" onClick={() => go('fingers', 'back', () => setLast(null))}>{f.back}</button>
-        </div>
-      </section>
+      <Methods mode="identify" finger={null} methods={methods} methodError={methodError} onRetry={loadMethods}
+        algorithm={searchAlgorithm} onChoose={setSearchAlgorithm} capture={searchFresh ? searchLast : null}
+        blocked={enrolled !== null && enrolled.length === 0 ? f.identification.enrolFirst : undefined}
+        onStart={(fromCapture) => go('search', 'forward', () => setSearchReuse(fromCapture))}
+        onBack={() => go('fingers', 'back', () => {
+          setSearchLast(null)
+          load()
+        })} />
     )
-  } else if (view === 'verify' && chosen !== null)
+  else if (view === 'search')
+    screen = (
+      <Identification enrolled={(enrolled?.length ?? 0) > 0} algorithm={searchAlgorithm}
+        reuse={searchReuse && searchFresh ? searchLast : null}
+        onLeave={() => go('fingers', 'back', () => {
+          setSearchLast(null)
+          load()
+        })}
+        onChangeMethod={(capture) => {
+          // H59: keep the result's capture, which another method may search again.
+          go('identify', 'back', () => {
+            setSearchLast(capture)
+            setSearchReuse(false)
+          })
+          loadMethods()
+        }} />
+    )
+  else if (view === 'method' && chosen !== null)
+    screen = (
+      <Methods mode="verify" finger={chosen} methods={methods} methodError={methodError} onRetry={loadMethods}
+        algorithm={algorithm} onChoose={setAlgorithm} capture={fresh && last?.finger === chosen ? last.capture : null}
+        onStart={(fromCapture) => go('verify', 'forward', () => setReuse(fromCapture))}
+        onBack={() => go('fingers', 'back', () => setLast(null))} />
+    )
+  else if (view === 'verify' && chosen !== null)
     screen = (
       <Verification
         finger={chosen}
@@ -246,7 +244,12 @@ function Fingers({ enrolled, loadError, onReload, chosen, via, onChoose, problem
           <IconButton icon="back" label={t.backHome} className="icon-btn--back" onClick={() => navigate('/')} />
         </div>
         <p className="eyebrow">{t.modalities.fingerprint}</p>
-        <h1 className="fingers__title"><TextSwap text={title} className="fingers__name" /></h1>
+        {/* The chosen finger's name flies to the methods' headline (flow 2). */}
+        <h1 className="fingers__title">
+          <ViewTransition name={FINGER_TITLE} share="vt-title" default="none">
+            <span className="fingers__title-text"><TextSwap text={title} className="fingers__name" /></span>
+          </ViewTransition>
+        </h1>
         <p className="lead fingers__state"><TextSwap text={state} /></p>
         {loadError !== '' && enrolled === null ? (
           <Arriving>
