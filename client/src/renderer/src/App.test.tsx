@@ -1318,7 +1318,8 @@ describe('a method’s threshold (H63)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     const notice = await screen.findByRole('alert')
     expect(notice.textContent).toContain(TEXTS.en.errors.threshold_changed)
-    expect(screen.queryByRole('dialog', { name: 'Threshold of OpenCV SIFT' })).toBeNull()
+    // The notice arrives as the editor starts to leave; motion removes it on the next frame.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Threshold of OpenCV SIFT' })).toBeNull())
     fireEvent.click(within(notice).getByRole('button', { name: 'Close' }))
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   })

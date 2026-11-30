@@ -2733,3 +2733,7 @@ choice with the finger's name flying to it and the cards' info controls, the sca
 developing and flying to the result's stage, the result's details and its toast, the same capture compared again with
 Pore CNN beside its provisional tag, a non-match, identification with its gallery, its ranking and the own drawing, a
 cancellation and a new try, in both languages and themes.
+The CI run of that commit failed one client test of H63, older than this flow: when another administrator has changed a
+threshold first, the notice arrives as the threshold editor starts to leave, and the test looked for the editor gone at
+that moment, while motion removes it on the next frame; on the hosted runner that frame came after the test looked. The
+test now waits for the editor to be removed. The client's 271 tests, type checks and lint pass; nothing visible changes.
