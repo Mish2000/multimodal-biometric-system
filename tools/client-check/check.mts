@@ -253,7 +253,7 @@ app.whenReady().then(async () => {
             entry.push({ part: part[1] + (pseudo.includes('(app-bar)') ? ' app-bar' : pseudo.includes('(page-edge)') ? ' page-edge'
               : pseudo.includes('(hand-') ? ' hand' : pseudo.includes('(finger-title)') ? ' title'
               : pseudo.includes('(capture-plate)') ? ' plate' : pseudo.includes('(enrol-glass)') ? ' glass'
-              : pseudo.includes('(template-') ? ' template' : ''), name: a.animationName,
+              : pseudo.includes('(template-') ? ' template' : pseudo.includes('(face-') ? ' face' : ''), name: a.animationName,
               duration: timing.duration, delay: timing.delay })
           }
         }, () => {})
@@ -1045,98 +1045,101 @@ app.whenReady().then(async () => {
       check('after the deletion no modality is enrolled', none === 3, none)
     }
 
-    // 3c. The face (H48), when the throwaway server has the real face engine (MBS_CHECK_FACE). The camera is
-    // Chromium's synthetic one, which shows no face: the live view must open it, have the engine look at its
-    // frames and keep the button off. Enrolling a real face is the researcher's manual check.
+    // 3c. The face (H48 to H53) in Light Table 3, flow 4 (2026-12-01), when the throwaway server has the real face engine
+    // (MBS_CHECK_FACE). The camera is Chromium's synthetic one, which shows no face: the glass must open it, have the
+    // engine look at its frames and keep the take off. Enrolling a real face and its results are the researcher's
+    // manual check; the results are also the client's tests.
     if (server.face) {
-      const openCard = (name: string) => openTile(name.toLowerCase())
+      const video = `document.querySelector('.camera-glass__frame video')`
+      const menuItem = (label: string) => page(`
+        const item = [...document.querySelectorAll('[role=menuitem]')].find((b) => b.querySelector('.pill-menu__label')?.textContent === ${JSON.stringify(label)})
+        if (!item) return false
+        item.click()
+        return true`)
+      const openMenu = async (pill: string, item: string) => {
+        await click(pill)
+        await until(() => menuItem(item), `the menu item ${item}`)
+      }
+      const aboutFace = async (label: string) => {
+        await until(() => page(`return Boolean(window.__t.named(${JSON.stringify(label)}))`), label)
+        await page(`window.__t.named(${JSON.stringify(label)}).click()`)
+        await until(() => page(`return Boolean(document.querySelector('.popover'))`), 'the face’s info')
+        const text = await page(`return document.querySelector('.popover').innerText`)
+        await page(`window.__t.named(${JSON.stringify(label)}).click()`)
+        await pause(250)
+        return text as string
+      }
       await waitText('Not enrolled yet')
-      await openCard('Face')
-      await waitText('The face is recognised by SFace')
-      await waitText('Accepts above 0.363')
-      check('the face screen shows SFace, its threshold and the enrolment state (H48)',
-        (await has('Accepts above 0.363')) && (await has('Not enrolled yet.')) && (await has('99.4%')))
+      await record()
+      await openTile('face')
+      await waitText('Enrol my face')
+      const flight = (await recorded()).flat().filter((ran) => ran.part.endsWith(' face')).map((ran) => ran.part)
+      check('the home’s face tile flies to the face’s page (flow 4)', flight.includes('old face') && flight.includes('new face'), flight)
+      const about = await aboutFace('About the face')
+      check('the face’s page offers only the enrolment, SFace and its threshold behind its info control (H15, H48, flow 4)',
+        about.includes('Accepts above 0.363') && about.includes('99.4%') && !(await has('Verify (1:1)')), about)
+      const pageWords = await words()
+      check('the face’s page has few words at rest (flow 4)', pageWords.all <= 25, pageWords)
       await shot('h48-a-face-light')
       nativeTheme.themeSource = 'dark'
       await shot('h48-a-face-dark')
       nativeTheme.themeSource = 'light'
+      await record()
       await click('Enrol my face')
-      await waitText('Enrolling your face')
-      await waitText('Look at the camera.', 30_000)
+      await waitText('Look at the camera', 30_000)
+      const grown = (await recorded()).flat().filter((ran) => ran.part.endsWith(' face')).map((ran) => ran.part)
       await pause(1500)
-      const view = await page(`
-        const video = document.querySelector('.camera-view video')
-        const button = [...document.querySelectorAll('.camera button')].find((b) => b.textContent.trim() === 'Take the image')
-        return { width: video.videoWidth, height: video.videoHeight, playing: !video.paused,
-                 mirrored: getComputedStyle(video).transform, disabled: button.disabled,
-                 pickers: document.querySelectorAll('.camera-picker select').length,
-                 guidance: document.querySelector('.guidance').textContent }`)
-      check('the live view opens the camera at 1280 x 720, mirrored (H48)',
-        view.width === 1280 && view.height === 720 && view.playing && view.mirrored === 'matrix(-1, 0, 0, 1, 0, 0)', view)
-      check('the engine answers the live frames: no face in the synthetic picture, so no image can be taken',
-        view.disabled === true && view.guidance === 'Look at the camera.', view)
+      const glass = await page(`
+        const element = ${video}
+        const take = window.__t.button('Take the image') ?? [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Take the image')
+        return { width: element.videoWidth, height: element.videoHeight, playing: !element.paused, mirrored: getComputedStyle(element).transform,
+                 disabled: take.disabled, title: document.querySelector('.scan__title').innerText.trim(),
+                 file: document.querySelector('[data-testid=face-file]') !== null }`)
+      check('the page’s ring grows into the camera’s glass, which opens the camera at 1280 x 720, mirrored (H48, flow 4)',
+        grown.includes('old face') && grown.includes('new face') && glass.width === 1280 && glass.height === 720 && glass.playing &&
+        glass.mirrored === 'matrix(-1, 0, 0, 1, 0, 0)', { grown, glass })
+      check('the engine answers the live frames: no face in the synthetic picture, so no image can be taken, and no file',
+        glass.disabled === true && glass.title === 'Look at the camera' && !glass.file, glass)
+      const enrolWords = await words()
+      check('the enrolment has few words at rest (flow 4)', enrolWords.all <= 30, enrolWords)
       await shot('h48-b-face-camera-light')
       nativeTheme.themeSource = 'dark'
       await shot('h48-b-face-camera-dark')
       nativeTheme.themeSource = 'light'
       await click('Cancel')
       await waitText('Enrol my face')
-      check('cancelling stops the camera', await page(`return document.querySelector('.camera-view video') === null`))
-      // H49: verification before an enrolment offers the enrolment first (H15).
-      await click('Verify my face (1:1)')
-      await waitText('Face verification is not available yet')
-      check('face verification before enrolment offers the enrolment first (H15, H49)',
-        (await has('Enrol my face')) && (await page(`return document.querySelector('.camera-view video') === null`)))
-      await shot('h49-a-face-verify-not-enrolled')
-      await click('Enrol my face')
-      await waitText('Enrolling your face')
-      await waitText('Look at the camera.', 30_000)
-      await click('Cancel')
-      await waitText('Enrol my face')
-      // H50: identification before an enrolment offers the enrolment first (H15), in both themes.
-      await click('Identify (1:N)')
-      await waitText('Face identification is not available yet')
-      check('face identification before enrolment offers the enrolment first (H15, H50)',
-        (await has('Enrol my face')) && (await has('Face identification (1:N)')) &&
-        (await page(`return document.querySelector('.camera-view video') === null`)))
-      await shot('h50-a-face-identify-not-enrolled-light')
-      nativeTheme.themeSource = 'dark'
-      await shot('h50-a-face-identify-not-enrolled-dark')
-      nativeTheme.themeSource = 'light'
-      await click('Enrol my face')
-      await waitText('Enrolling your face')
-      await waitText('Look at the camera.', 30_000)
-      await click('Cancel')
-      await waitText('Enrol my face')
-      // H51: an enrolment of synthetic numbers (no image of a person) opens the 1:1 and 1:N camera screens. There
-      // the file stays in a closed menu, a dragged file shows the drop target, and a dropped image without a face
-      // is refused with its checks; enrolment offers no file.
+      check('cancelling stops the camera', await page(`return ${video} === null`))
+      // H51, H53: an enrolment of synthetic numbers (no image of a person) opens Verify's and Identify's menus: the
+      // camera or an image file. The camera's glass takes no file; the file's plate takes a dragged image, and an image
+      // without a face is refused with its reason, its checks behind the glass's info control.
       fs.writeFileSync(path.join(run, 'seed-face'), 'dana')
       await until(() => fs.existsSync(path.join(run, 'seed-face.done')), 'the seeded face enrolment', 20_000)
       check('the throwaway server seeded a synthetic face enrolment (H51)',
         fs.readFileSync(path.join(run, 'seed-face.done'), 'utf8') === 'ok', fs.readFileSync(path.join(run, 'seed-face.done'), 'utf8'))
       await home()
       await pause(500)
-      await openCard('Face')
-      await waitText('Enrol my face again', 20_000)
-      await click('Verify my face (1:1)')
-      await waitText('Upload an existing image')
-      check('verification opens on a choice between the camera and an existing image, with no camera yet (H53)',
-        (await has('Live verification')) && (await page(`return document.querySelector('.camera-view video') === null`)))
-      await shot('h53-a-choice-light')
+      await openTile('face')
+      await waitText('Enrol again', 20_000)
+      await click('Verify (1:1)')
+      await until(() => page(`return document.querySelectorAll('[role=menuitem]').length === 2`), 'Verify’s menu')
+      const items = await page(`return [...document.querySelectorAll('[role=menuitem] .pill-menu__label')].map((l) => l.textContent)`)
+      check('Verify opens a menu of the camera or an image file, with no camera yet (H40, H53, flow 4)',
+        JSON.stringify(items) === '["Camera","Image file"]' && (await page(`return ${video} === null`)), items)
+      await shot('h53-a-menu-light')
       nativeTheme.themeSource = 'dark'
-      await shot('h53-a-choice-dark')
+      await shot('h53-a-menu-dark')
       nativeTheme.themeSource = 'light'
-      await click('Live verification')
-      await waitText('Look at the camera.', 30_000)
-      check('the camera screen offers no file (H53)', !(await has('Choose an image file')) &&
-        (await page(`return document.querySelector('.drop-zone') === null`)))
+      await until(() => menuItem('Camera'), 'the menu item Camera')
+      await waitText('Look at the camera', 30_000)
+      check('the camera’s glass offers no file (H53)', await page(`return document.querySelector('[data-testid=face-file]') === null`))
+      const captureWords = await words()
+      check('the capture has few words at rest (flow 4)', captureWords.all <= 30, captureWords)
       await click('Cancel')
-      await waitText('Upload an existing image')
-      await click('Upload an existing image')
-      await waitText('Drag an image here, or choose a file.')
-      check('the file screen shows its drop zone and no camera (H53)',
-        (await has('Choose an image file')) && (await page(`return document.querySelector('.camera-view video') === null`)))
+      await waitText('Enrol again')
+      await openMenu('Verify (1:1)', 'Image file')
+      await waitText('Choose an image')
+      check('the file’s plate takes a file and opens no camera (H53)',
+        (await has('Choose an image file')) && (await page(`return ${video} === null`)))
       await shot('h53-b-file-screen')
       await page(`
         const canvas = document.createElement('canvas'); canvas.width = 640; canvas.height = 480
@@ -1146,33 +1149,32 @@ app.whenReady().then(async () => {
         window.__transfer = transfer
         window.dispatchEvent(new DragEvent('dragenter', { dataTransfer: transfer, bubbles: true, cancelable: true }))`)
       await pause(300)
-      const target = await has('Drop the image to use it')
+      const target = await has('Drop the image')
       await shot('h53-c-dragging')
       await page(`window.dispatchEvent(new DragEvent('drop', { dataTransfer: window.__transfer, bubbles: true, cancelable: true }))`)
-      await waitText('The image did not pass its checks', 20_000)
-      const refused = await page(`return document.querySelector('.rejected').innerText`)
-      check('a dropped image without a face ends on an outcome screen with its checks and "Verify again" (H51, H53)',
-        target && refused.includes('A JPEG or PNG image: PNG') && refused.includes('640 × 480 pixels') &&
-        refused.includes('One face: 0 found') && (await has('Verify again')), refused)
+      await waitText('This image cannot be used', 20_000)
+      const checks = await aboutFace('The image’s checks')
+      check('a dropped image without a face is refused with its reason, its checks behind the glass’s info (H51, H53, flow 4)',
+        target && (await has('It needs exactly one face')) && checks.includes('A JPEG or PNG image: PNG') &&
+        checks.includes('640 × 480 pixels') && checks.includes('One face: 0 found') && (await has('Choose another image')), checks)
       await shot('h53-d-refused')
-      await click('Verify again')
-      await waitText('Live verification')
-      check('"Verify again" returns to the choice (H53)', await has('Upload an existing image'))
-      await click('Back')
-      await waitText('Enrol my face again')
-      await click('Identify (1:N)')
-      await waitText('Live identification')
-      check('identification opens on the same choice (H53)', await has('Upload an existing image'))
-      await click('Back')
-      await waitText('Enrol my face again')
-      await click('Enrol my face again')
-      await waitText('Look at the camera.', 30_000)
-      check('enrolment offers no file (H27, H53)', !(await has('Upload an existing image')) && !(await has('Choose an image file')))
       await click('Cancel')
-      await waitText('Enrol my face again')
-      // The seeded enrolment is deleted, so the Hebrew steps start from a face that is not enrolled.
-      await click('Delete the face enrolment')
-      await click('Delete')
+      await waitText('Enrol again')
+      await openMenu('Identify (1:N)', 'Image file')
+      await waitText('Choose an image')
+      check('Identify opens the same menu (H53)', await has('Identification (1:N)'))
+      await click('Cancel')
+      await waitText('Enrol again')
+      await click('Enrol again')
+      await waitText('Look at the camera', 30_000)
+      check('enrolment offers no file (H27, H53)', !(await has('Choose an image file')) &&
+        (await page(`return document.querySelector('[data-testid=face-file]') === null`)))
+      await click('Cancel')
+      await waitText('Enrol again')
+      // The seeded enrolment is deleted from its glass popover, so the Hebrew steps start from a face that is not enrolled.
+      await page(`window.__t.named('Delete the face enrolment').click()`)
+      await until(() => page(`return Boolean(document.querySelector('[role=alertdialog] button.danger'))`), 'the deletion’s popover')
+      await page(`document.querySelector('[role=alertdialog] button.danger').click()`)
       await waitText('The face enrolment was deleted')
       // Hebrew, right to left, through the account's language and a reload (the address keeps the screen).
       await page(`await window.mbs.call('changeLanguage', { language: 'he' })`)
@@ -1181,12 +1183,12 @@ app.whenReady().then(async () => {
       await reloaded
       await page(HELPERS)
       await waitText('רישום הפנים שלי', 20_000)
-      check('the face screen in Hebrew is right to left (H31, H48)', (await direction()) === 'rtl' && (await has('מקבל מעל 0.363')))
-      check('the Hebrew face screen offers identification (H50)', await has('זיהוי (1:N)'))
+      check('the face’s page in Hebrew is right to left (H31, H48)', (await direction()) === 'rtl' &&
+        (await aboutFace('על הפנים')).includes('מקבל מעל 0.363'))
       await shot('h48-c-face-hebrew-light')
       await click('רישום הפנים שלי')
-      await waitText('מסתכלים למצלמה.', 30_000)
-      check('the Hebrew live view guides in Hebrew', await has('רישום הפנים'))
+      await waitText('מסתכלים למצלמה', 30_000)
+      check('the Hebrew glass guides in Hebrew', await has('רישום · פנים'))
       nativeTheme.themeSource = 'dark'
       await shot('h48-d-face-camera-hebrew-dark')
       nativeTheme.themeSource = 'light'

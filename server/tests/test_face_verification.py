@@ -50,6 +50,10 @@ def test_the_same_person_matches_and_the_attempt_is_saved_with_its_sealed_image(
     assert result["status"] == "verified" and result["accepted"] is True and result["threshold"] == 0.363
     assert result["score"] == pytest.approx(expected[best], abs=1e-6) and result["view"]["placement"] == best
     assert base64.b64decode(result["view"]["probe"]) == b"ALIGNED:a" == base64.b64decode(result["view"]["reference"])
+    # The two embeddings shown: their products, summed, are the score (H22, 2026-12-01).
+    values = result["view"]["values"]
+    assert values["probe"] == probe and values["reference"] == fake_embedding("a", best - 1)
+    assert cosine(values["probe"], values["reference"]) == pytest.approx(result["score"], abs=1e-6)
     assert result["threshold_origin"] == "OpenCV's SFace sample, cosine similarity" and result["threshold_provisional"] is False
     (attempt,) = attempts(databases)
     subject = subject_of(face_client, databases, keys, token)

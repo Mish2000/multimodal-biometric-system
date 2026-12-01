@@ -1,11 +1,28 @@
 // H48: one camera's live view. The picture is mirrored, as people expect of a camera that faces them; a small
 // copy of a frame goes to the server about five times a second, and the face it finds is drawn over the view.
 // The image the user takes is the camera's own frame, unmirrored, as a PNG. Nothing is stored here.
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import type { FaceBox, FaceDetection } from '../../../shared/bridge'
 import { useSession } from '../session'
 import { Notice } from '../ui/Notice'
 import { FLAT_SAMPLES, guidance, looksCovered, lumaSpread, type Camera, type Guidance } from './camera'
+
+/** Where the face lay in the view when the image was taken, as fractions of the view as it is shown (mirrored). */
+export interface TakenBox { x: number; y: number; width: number; height: number }
+/** The glass's own take (Light Table 3, flow 4): its button is in the column, not under the view. */
+export interface CameraControl { take(): void }
+export type LiveGuide = Guidance | 'unavailable' | null
+
+// The face's box in the view as shown: the picture covers its box and is mirrored (flow 4, 2026-12-01).
+function shownBox(face: FaceBox, element: HTMLVideoElement): TakenBox | undefined {
+  const { videoWidth, videoHeight, clientWidth, clientHeight } = element
+  if (videoWidth === 0 || clientWidth === 0 || clientHeight === 0) return undefined
+  const scale = Math.max(clientWidth / videoWidth, clientHeight / videoHeight)
+  const [x, y, w, h] = face.box
+  const left = (clientWidth - videoWidth * scale) / 2 + x * scale
+  const top = (clientHeight - videoHeight * scale) / 2 + y * scale
+  return { x: (clientWidth - left - w * scale) / clientWidth, y: top / clientHeight, width: (w * scale) / clientWidth, height: (h * scale) / clientHeight }
+}
 
 const LIVE_WIDTH = 320 // the small copy sent to find the face; YuNet finds faces of a few pixels
 const LIVE_PAUSE_MS = 150
@@ -17,10 +34,14 @@ interface Props {
   camera: Camera
   busy: boolean // the page is waiting for the server, so no image is taken
   minimumWidth: number
-  onTaken(image: string, capturedAt: string): void
+  onTaken(image: string, capturedAt: string, box?: TakenBox): void
   onCovered(): void
   onEnded(): void
   onProblem(problem: CameraProblem): void
+  /** Flow 4: only the picture and the found face, for the glass; the guidance goes to the column's headline. */
+  bare?: boolean | undefined
+  onGuide?: ((guide: LiveGuide) => void) | undefined
+  control?: Ref<CameraControl> | undefined
 }
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -32,7 +53,7 @@ function problemOf(error: unknown): CameraProblem {
   return 'failed'
 }
 
-export function CameraView({ camera, busy, minimumWidth, onTaken, onCovered, onEnded, onProblem }: Props) {
+export function CameraView({ camera, busy, minimumWidth, onTaken, onCovered, onEnded, onProblem, bare = false, onGuide, control }: Props) {
   const { call, t } = useSession()
   const f = t.face
   const video = useRef<HTMLVideoElement>(null)
@@ -160,10 +181,27 @@ export function CameraView({ camera, busy, minimumWidth, onTaken, onCovered, onE
     frame.width = element.videoWidth
     frame.height = element.videoHeight
     frame.getContext('2d')?.drawImage(element, 0, 0)
-    onTaken(frame.toDataURL('image/png').split(',')[1] ?? '', new Date().toISOString())
+    const face = faces.length === 1 ? faces[0] : undefined
+    onTaken(frame.toDataURL('image/png').split(',')[1] ?? '', new Date().toISOString(), face ? shownBox(face, element) : undefined)
   }
 
   const ready = live === 'ready' && !busy
+  const reportGuide = useEffectEvent((guide: LiveGuide) => onGuide?.(guide))
+  useEffect(() => {
+    reportGuide(live)
+  }, [live])
+  useImperativeHandle(control, () => ({
+    take: () => {
+      if (live === 'ready' && !busy) take()
+    },
+  }))
+  if (bare)
+    return (
+      <>
+        <video ref={video} muted playsInline aria-label={f.camera} />
+        <canvas ref={overlay} aria-hidden="true" />
+      </>
+    )
   return (
     <div className="camera">
       <div className="camera-view">

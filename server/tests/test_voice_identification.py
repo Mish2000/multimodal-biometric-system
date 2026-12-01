@@ -92,7 +92,8 @@ def test_identification_ranks_the_enrolments_and_keeps_other_people_anonymous(vo
     # The caller's own enrolled recording is sent beside the new one, wherever it ranks among the five.
     assert result["view"]["rank"] == order.index("a") + 1 and result["view"]["placement"] == highest(probe, "a")[1]
     assert base64.b64decode(result["view"]["reference"]) == b"RIFFWAV:" + raw("a", highest(probe, "a")[1] - 1)
-    assert set(result["view"]) == {"rank", "placement", "reference"}
+    assert set(result["view"]) == {"rank", "placement", "reference", "values"}
+    assert len(result["view"]["values"]["probe"]) == len(result["view"]["values"]["reference"]) == 192
     (attempt,) = attempts(databases)
     subject = subject_of(voice_client, databases, keys, tokens["a"])
     leader = subject_of(voice_client, databases, keys, tokens[order[0]])

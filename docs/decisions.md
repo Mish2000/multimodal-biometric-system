@@ -2799,3 +2799,62 @@ The manual check in the client with the HiScan PRO passed on 2026-11-30, along t
 growing into the scanner’s glass, each placement checked, developing on the glass and flying to its place, the arcs of
 the pair scores, the three lighting while the other methods made their templates, the stored template with its layers
 of pores and points, a point’s values, another placement and why it was accepted, and the finger marked as enrolled.
+
+## 2026-12-01: the face in Light Table 3
+
+Under H22, the first half of the fourth user flow, approved on 2026-12-01 as described, with the embeddings' values; the
+voice follows in its own step, in the same design. The face's rules stay (H48 to H53): three images from the camera, the
+four checks, SFace's threshold, at most six kept and twelve taken, image files for 1:1 and 1:N only, and the sealing.
+Nothing stored, compared or decided changes.
+
+- The server's answers gain the embeddings the screens draw: an enrolment's saved answer gives each kept image's values,
+  and a verification's view, like an identification's view of the caller's own enrolment, gives the new image's values
+  and those of the caller's enrolled image shown beside it, never another user's (H18). The voice's answers gain the
+  same, through the flows the two share.
+- The face's page: a column (the modality, Enrolled or Not enrolled yet, the date, pills) beside a stage with the face's
+  ring, the home tile's, which flies to it as a shared element. Verify and Identify are offered only to an enrolled face
+  and open a glass menu of the camera or an image file, which takes the place of H53's screen of the choice; the camera
+  still starts only after that choice (H40). SFace's card is behind an info control, and the deletion is confirmed in a
+  glass popover (H34).
+- The capture and the enrolment: a column (the steps, a headline that is the camera's guidance, Take, Cancel, and the
+  camera's pill when there are several) beside the camera's glass, the page's ring grown into it: the live view,
+  mirrored, its rim the sensor's red while it is live, with the face YuNet finds drawn over it. A taken image is held on
+  the glass while it is checked; a refused one dims, with its reason in the column and its checks behind the glass's info
+  control. In the enrolment each kept face lifts from where it lay in the picture and flies to a tray of three places, up
+  to six; the pair similarities of the server's answer are arcs between them, in the mark's colour above the threshold;
+  the three that match light together, then fly to the stored enrolment, three plates each inside a ring of its own 128
+  values. An image file is dropped on a dashed plate, or chosen.
+- The results: the new face flies from the glass to the result. In 1:1 it lands on the first plate beside the closest
+  enrolled face, each inside its ring, and between them the products of the two embeddings, made unit long, are swept
+  around a ring of their own in 700 ms while their running sum counts up on a rail with the threshold; the sum is the
+  cosine similarity, so the figure it ends on is the score. The verdict follows; a press or Escape ends the moment
+  within 150 ms. In 1:N the gallery's anonymous plates are passed over in 600 ms, then the verdict, who leads, the
+  caller's own pair as in 1:1 when it is among the five, and the five candidates, the others "Another user" (H18). The
+  comparisons, the time, the source and the threshold's origin are behind an info control; the save is a toast.
+- With reduced motion every flight is a fade, the rings are drawn at once and the sum stands at the score.
+- In the client: `embedding/` (the products and their sums, the rings, the pill's menu and the deletion's popover, the
+  tray; shared with the voice's step), `face/CameraGlass.tsx`, `FaceCapture.tsx`, `FaceEnrol.tsx`, `FaceStored.tsx`,
+  `FaceResults.tsx` and `checks.tsx` (new), `CameraView.tsx` (its glass mode), `pages/Face.tsx`, the home's face tile, the
+  texts in both languages and the styles. `FaceTake.tsx`, `FaceVerification.tsx`, `FaceIdentification.tsx`,
+  `FaceEnrolment.tsx` and `FaceResult.tsx` are removed. Nothing was downloaded.
+- Checks: the server's 426 tests with the live checks (the face's, the voice's and the combined test's now with the values); ruff and mypy. The client's 267 tests (the face's rewritten, 3 new for the products and
+  their sum), type checks, lint and build. In Electron, slowed four times, with Chromium's synthetic camera on a local
+  harness that answers as the face's routes do with drawn figures, never a person's face, in English, in Hebrew and with
+  reduced motion: the ring flew from the tile to the page and grew into the glass, the three kept faces flew to the
+  stored enrolment and the new face to both results (1680 ms at four times, 0 s with reduced motion); words at rest: the
+  page 16, the enrolment 19 to 21, the stored enrolment 17, the capture 24 to 26, the 1:1 result 22, the 1:N result 38 to
+  42; nothing overflowed. Found on the way: the faces were drawn at full size over their rings, because a rule of the
+  face's image outranked the plates' own, and 1:N repeated its verdict over the pair, which now keeps only its figure.
+The offscreen check follows the new screens: the face tile's flight to the page and the ring's into the camera's
+glass, the glass opening Chromium's synthetic camera at 1280 x 720, mirrored, its take off since no face is found in
+the synthetic picture, the words at rest of the page, the enrolment and the capture, Verify's menu of the camera or an
+image file with no camera before the choice, the camera's glass without a file, and a dropped image without a face
+refused with its reason and its checks behind the glass's info control. Without engines 79 of 79, with the face and the
+voice 124 of 124 (244 screenshots in both themes and both window sizes, without layout findings), and with the
+fingerprint on synthetic prints 133 of 133.
+The manual check in the client with the camera passed on 2026-12-01: the ring's flights, an enrolment of three images
+with its arcs and the stored enrolment, verification from the camera and from an image file, and identification with
+its gallery and its candidates. The one remark was the middle ring's label, "128 products", which said nothing to a new
+user: it now reads "128 features compared", the result's info control says in one sentence that each line is one of the
+model's features, outward where the two faces agree in it and inward where they differ, and the stored enrolment counts
+features too.

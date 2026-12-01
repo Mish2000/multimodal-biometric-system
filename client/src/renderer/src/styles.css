@@ -3693,3 +3693,226 @@ button.fingertip:active:not(:disabled) { transform: scale(0.94); transition-dura
     animation: template-swap calc(160ms * var(--slow)) ease both;
   }
 }
+
+/* The user screens in Light Table 3, flow 4 (H22, 2026-12-01): the face. Its page is a column beside a stage, as the
+   fingers' screen is; the stage's ring flies in from the home's tile and grows into the camera's glass, the glass of the
+   enrolment and of the capture. A named element without a partner on the other screen fades (vt-fade). */
+::view-transition-group(.vt-fade) { animation-duration: 0s; }
+::view-transition-old(.vt-fade) { animation: calc(160ms * var(--slow)) var(--ease-out) both vt-fade-out; }
+::view-transition-new(.vt-fade) { animation: calc(240ms * var(--slow)) var(--ease-out) calc(80ms * var(--slow)) both vt-fade-in; }
+
+.modality {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
+  gap: var(--space-48);
+  align-items: center;
+  min-height: calc(100vh - var(--bar-height) - var(--space-48) - var(--space-64));
+}
+.modality__column { display: grid; justify-items: start; align-content: center; gap: 4px; min-width: 0; }
+.modality__column .notice { justify-self: stretch; margin-block: var(--space-16) 0; }
+.modality__column .delete { display: inline-flex; }
+.modality__stage { display: grid; place-items: center; min-width: 0; }
+.modality__plate {
+  display: grid;
+  place-items: center;
+  width: min(100%, 440px, calc((100vh - var(--bar-height) - 220px) * 1.25));
+  aspect-ratio: 1.25;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--mist);
+}
+.modality__plate .emblem { width: 52%; }
+.modality__plate .emblem--face path { stroke-width: 1.6; }
+.modality__plate.is-empty { background: transparent; box-shadow: none; outline: 1.5px dashed var(--edge); outline-offset: -1.5px; }
+
+/* A pill that opens a glass menu from itself: the device or a file, or which camera. */
+.pill-menu { position: relative; display: inline-flex; }
+button.pill-menu__button { gap: 6px; padding-inline-end: var(--space-16); }
+button.pill-menu__button .icon { width: 16px; height: 16px; transition: rotate calc(180ms * var(--slow)) var(--ease-out); }
+button.pill-menu__button[aria-expanded='true'] .icon { rotate: 180deg; }
+.pill-menu__list { display: grid; gap: 2px; min-width: 240px; max-width: min(340px, calc(100vw - 32px)); padding: 6px; }
+button.pill-menu__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  justify-content: stretch;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 1px;
+  width: 100%;
+  min-height: 0;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 10px;
+  font-weight: 400;
+  text-align: start;
+  white-space: normal;
+}
+button.pill-menu__item:active:not(:disabled) { transform: none; }
+button.pill-menu__item:focus-visible { outline: none; background: var(--menu-hover); box-shadow: inset 0 0 0 2px var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+  button.pill-menu__item:hover { background: var(--menu-hover); }
+}
+.pill-menu__label { grid-column: 1; font-size: 15px; font-weight: 600; }
+.pill-menu__detail { grid-column: 1; color: var(--ink-2); font-size: 13px; }
+.pill-menu__item .icon { grid-column: 2; grid-row: 1 / span 2; width: 18px; height: 18px; }
+button.camera-pill { max-width: 15rem; }
+button.camera-pill > span { overflow: hidden; text-overflow: ellipsis; }
+
+/* The camera's glass: the live view, mirrored, covering a 16 by 9 frame; the face found drawn over it. A live view is a
+   device capturing now, so its rim is the sensor's red (H22). */
+.face-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-24); align-items: center; justify-items: center; }
+.face-stage.is-passing { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.face-stage__glass { position: relative; width: 100%; }
+.camera-glass { width: min(100%, 640px, calc((100vh - var(--bar-height) - 250px) * 16 / 9)); margin-inline: auto; }
+.face-enrol .camera-glass { width: min(100%, 560px, calc((100vh - var(--bar-height) - 400px) * 16 / 9)); }
+.camera-glass__frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--mist);
+}
+.camera-glass__frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--sensor);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity calc(150ms * var(--slow)) ease;
+}
+.camera-glass[data-state='live']:has(video) .camera-glass__frame::after { opacity: 1; }
+.camera-glass__frame video,
+.camera-glass__frame canvas,
+.camera-glass__frozen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+.camera-glass__frame video { background: #000; }
+.camera-glass__frozen { z-index: 1; animation: camera-freeze calc(120ms * var(--slow)) var(--ease-out) both; }
+@keyframes camera-freeze { from { filter: brightness(1.6); } }
+.camera-glass[data-state='refused'] .camera-glass__frozen { opacity: 0.35; transition: opacity calc(200ms * var(--slow)) ease; }
+.camera-glass__message {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-12);
+  padding: var(--space-24);
+  color: var(--ink-2);
+  text-align: center;
+  text-wrap: balance;
+}
+.camera-glass__message p { margin: 0; max-width: 30rem; }
+.camera-glass__notice {
+  position: absolute;
+  inset: auto 12px 12px;
+  z-index: 2;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--glass-strong);
+  color: var(--ink);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* The new face, as SFace sees it, resting on the glass where it lay in the picture before it flies on. */
+.glass-landing {
+  position: absolute;
+  z-index: 2;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  overflow: hidden;
+  border-radius: 14%;
+  box-shadow: 0 0 0 2px var(--mark), 0 10px 28px -10px rgb(0 0 0 / 0.45);
+}
+img.glass-landing { display: block; height: auto; object-fit: cover; }
+.glass-landing img { display: block; width: 100%; height: 100%; object-fit: cover; }
+img.face-plate { display: block; width: 100%; height: 100%; border-radius: 14%; object-fit: cover; }
+.tray__swell img.face-plate { border-radius: 10px; }
+
+/* An image file instead of the camera (H53): a plate to drop it on, marked while a file is dragged over the window. */
+.file-glass .camera-glass__frame { background: transparent; box-shadow: none; outline: 1.5px dashed var(--edge); outline-offset: -1.5px; }
+.file-glass[data-state='dragging'] .camera-glass__frame { outline-color: var(--ink); background: var(--wash); }
+.file-glass__preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.file-glass[data-state='refused'] .file-glass__preview { opacity: 0.35; }
+.file-glass__hint { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; color: var(--ink-2); }
+
+/* Identification's gallery while it is passed over: the anonymous plates light in turn. */
+.face-gallery { display: grid; justify-items: center; width: 100%; }
+.gallery__plate.is-passing { animation: gallery-lit calc(180ms * var(--slow)) ease calc(var(--at) * var(--slow)) both; }
+@keyframes gallery-lit { to { background: var(--wash); box-shadow: inset 0 0 0 1.5px var(--ink-2); } }
+.gallery__plate.is-leader { box-shadow: inset 0 0 0 2px var(--mark); }
+
+/* The enrolment: the glass over the tray. */
+.face-enrol__stage { gap: var(--space-24); }
+
+/* The rings: an embedding's values around its plate, drawn in ink; a new ring sweeps in once. */
+.value-ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.value-ring path { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; opacity: 0.72; }
+.value-ring:not(.is-shown) { opacity: 0; }
+.value-ring.is-drawing {
+  -webkit-mask-image: conic-gradient(#000 var(--sweep), transparent 0);
+  mask-image: conic-gradient(#000 var(--sweep), transparent 0);
+  animation: sweep calc(480ms * var(--slow)) var(--ease-out) calc(var(--delay, 0ms) * var(--slow)) both;
+}
+
+/* The stored enrolment: its three faces, each inside the ring of its own values. */
+.stored-plates { display: flex; justify-content: center; gap: var(--space-24); width: 100%; margin: 0; padding: 0; list-style: none; }
+.stored-plate { position: relative; width: min(31%, 230px); aspect-ratio: 1; }
+img.stored-plate__face { position: absolute; inset: 25%; width: 50%; height: 50%; }
+.stored-plate__number { position: absolute; inset: auto 0 -1.6em; color: var(--ink-2); font-size: 13px; text-align: center; }
+
+/* The 1:1 result: the new face and the enrolled one in their rings, the products swept between them. */
+.pair-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  justify-items: center;
+  gap: var(--space-24);
+  height: clamp(220px, calc(100vh - var(--bar-height) - 440px), 400px);
+  margin-top: var(--space-8);
+  container-type: size;
+}
+.pair-plate { display: grid; justify-items: center; gap: var(--space-8); margin: 0; color: var(--ink-2); font-size: 13px; }
+.pair-plate__ring { position: relative; display: block; width: min(30cqw, 82cqh); aspect-ratio: 1; }
+img.pair-plate__face { position: absolute; inset: 25%; width: 50%; height: 50%; }
+.pair-result.is-compact .match-headline { justify-content: flex-end; }
+.pair-result.is-compact .match-count strong { font-size: 40px; }
+.product-ring { position: relative; display: grid; place-items: center; width: min(32cqw, 92cqh); aspect-ratio: 1; }
+.product-ring__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  -webkit-mask-image: conic-gradient(#000 var(--sweep), transparent 0);
+  mask-image: conic-gradient(#000 var(--sweep), transparent 0);
+}
+.product-ring__base { fill: none; stroke: var(--mist); stroke-width: 1; }
+.product-ring__plus,
+.product-ring__minus { fill: none; stroke-width: 1.6; stroke-linecap: round; }
+.product-ring__plus { stroke: var(--mark); }
+.product-ring__minus { stroke: var(--ink-2); opacity: 0.7; }
+.product-ring__label { position: relative; color: var(--ink-2); font-size: 13px; }
+.pair-result .match-count strong { font-variant-numeric: tabular-nums; }
+.search-result .pair-stage { height: clamp(200px, calc(100vh - var(--bar-height) - 480px), 340px); }
+.search-result .pair-result { margin-top: 0; }
+.face-result__plain { margin: var(--space-16) 0; font-size: 22px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .value-ring.is-drawing { animation: none; -webkit-mask-image: none; mask-image: none; }
+  .gallery__plate.is-passing { animation: none; background: var(--wash); }
+  .camera-glass__frozen { animation: none; }
+}

@@ -401,6 +401,13 @@ export type IdentificationEvent =
   | ({ type: 'identified' } & IdentificationResult)
   | { type: 'failed'; error: string }
 
+// Flow 4 (H22, 2026-12-01): the new sample's embedding and the caller's own stored one shown beside it; the sum of
+// the products of the two, made unit long, is the score. Never another user's (H18).
+export interface EmbeddingValues {
+  probe: number[]
+  reference: number[]
+}
+
 // H48: a face as YuNet reports it, in the pixels of the image it was found in: its box (x, y, width, height),
 // five landmarks (the eyes, the nose tip and the mouth's corners) and the detector's score.
 export interface FaceBox {
@@ -466,7 +473,7 @@ export interface FaceSaved {
   status: 'saved'
   enrolment: { id: string; created_at: string; replaced_previous: boolean }
   samples: Array<{ id: string; placement: number; captured_at: string; width: number; height: number; sealed_length: number; aligned: string }>
-  templates: Array<{ id: string; sample_id: string; algorithm: string; version: string; embedding_length: number }>
+  templates: Array<{ id: string; sample_id: string; algorithm: string; version: string; embedding_length: number; values?: number[] }>
   pairs: FacePair[]
   threshold: number
   not_kept: number[]
@@ -492,7 +499,7 @@ export interface FaceVerificationResult {
   comparisons: Array<{ placement: number; score: number; accepted: boolean }>
   source: FaceSource
   size: FaceSize
-  view: { placement: number; probe: string; reference: string } // aligned faces, PNG in base64
+  view: { placement: number; probe: string; reference: string; values?: EmbeddingValues } // aligned faces, PNG in base64
 }
 
 export type FaceVerificationAnswer = FaceVerificationResult | ({ status: 'rejected'; checks: FaceCheck[] } & FaceDetection)
@@ -516,7 +523,7 @@ export interface FaceIdentificationResult {
   candidates: Array<{ rank: number; own: boolean; score: number; accepted: boolean }>
   source: FaceSource
   size: FaceSize
-  view?: { rank: number; placement: number; probe: string; reference: string } // aligned faces, PNG in base64
+  view?: { rank: number; placement: number; probe: string; reference: string; values?: EmbeddingValues } // aligned faces, PNG in base64
 }
 
 export type FaceIdentificationAnswer = FaceIdentificationResult | ({ status: 'rejected'; checks: FaceCheck[] } & FaceDetection)
@@ -567,7 +574,7 @@ export interface VoiceSaved {
   status: 'saved'
   enrolment: { id: string; created_at: string; replaced_previous: boolean }
   samples: Array<{ id: string; placement: number; captured_at: string; duration_ms: number; sealed_length: number; checks: VoiceCheck[] }>
-  templates: Array<{ id: string; sample_id: string; algorithm: string; version: string; embedding_length: number }>
+  templates: Array<{ id: string; sample_id: string; algorithm: string; version: string; embedding_length: number; values?: number[] }>
   pairs: VoicePair[]
   threshold: number
   not_kept: number[]
@@ -612,7 +619,7 @@ export interface VoiceVerificationResult extends VoiceOrigin {
   accepted: boolean
   duration_ms: number
   comparisons: Array<{ placement: number; score: number; accepted: boolean }>
-  view: { placement: number; reference: string }
+  view: { placement: number; reference: string; values?: EmbeddingValues }
 }
 
 export type VoiceVerificationAnswer = VoiceVerificationResult | VoiceRejected
@@ -635,7 +642,7 @@ export interface VoiceIdentificationResult extends VoiceOrigin {
   enrolments: number
   tied_leaders: number
   candidates: Array<{ rank: number; own: boolean; score: number; accepted: boolean }>
-  view?: { rank: number; placement: number; reference: string }
+  view?: { rank: number; placement: number; reference: string; values?: EmbeddingValues }
 }
 
 export type VoiceIdentificationAnswer = VoiceIdentificationResult | VoiceRejected

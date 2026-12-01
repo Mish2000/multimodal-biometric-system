@@ -173,6 +173,8 @@ def test_three_matching_images_enrol_the_face(face_client, databases, keys):
     assert saved["status"] == "saved" and saved["enrolment"]["replaced_previous"] is False and saved["not_kept"] == []
     assert [s["placement"] for s in saved["samples"]] == [1, 2, 3]
     assert all(base64.b64decode(s["aligned"]) == b"ALIGNED:a" for s in saved["samples"])
+    # Each template's own values, for the stored enrolment's rings (H22, 2026-12-01).
+    assert [t["values"] for t in saved["templates"]] == [fake_embedding("a", v) for v in range(3)]
     expected = [fake_embedding("a", v) for v in range(3)]
     assert len(saved["pairs"]) == 3 and all(pair["accepted"] for pair in saved["pairs"])
     for pair in saved["pairs"]:  # pgvector's cosine similarity, the score of every face comparison

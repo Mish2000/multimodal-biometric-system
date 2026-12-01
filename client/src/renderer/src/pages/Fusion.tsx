@@ -9,7 +9,7 @@ import {
   type FusionModality, type FusionResult, type FusionSamples, type VoiceCheck, type VoiceCheckResult, type VoiceMethod,
 } from '../../../shared/bridge'
 import { CameraPanel } from '../face/CameraPanel'
-import { checkLine as faceCheckLine } from '../face/FaceEnrolment'
+import { checkLine as faceCheckLine } from '../face/checks'
 import { Ring } from '../fusion/Ring'
 import { useSession } from '../session'
 import { errorText, type Texts } from '../texts'

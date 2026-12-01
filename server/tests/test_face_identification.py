@@ -91,7 +91,11 @@ def test_identification_ranks_the_enrolments_and_keeps_other_people_anonymous(fa
     wire = answer.text  # H18: no name, address or identifier of anyone, and no stored image but the caller's own
     assert "dana" not in wire and "noa" not in wire and "example.org" not in wire
     assert all(str(identifier) not in wire for identifier in hidden)
-    assert set(result["view"]) == {"rank", "placement", "probe", "reference"}
+    assert set(result["view"]) == {"rank", "placement", "probe", "reference", "values"}
+    # Only the caller's own stored embedding beside the new one (H18, H22 of 2026-12-01).
+    own = result["view"]["values"]
+    assert own["probe"] == fake_embedding(probe, 3) and own["reference"] == fake_embedding("a", highest(probe, "a")[1] - 1)
+    assert cosine(own["probe"], own["reference"]) == pytest.approx(expected["a"], abs=1e-6)
 
 
 def test_identification_needs_a_signed_in_user_with_an_enrolled_face(face_client, databases):

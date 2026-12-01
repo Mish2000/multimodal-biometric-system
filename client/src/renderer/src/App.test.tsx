@@ -4,11 +4,11 @@ import { StrictMode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { MotionGlobalConfig } from 'motion/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Account, ApiResult, DisplayState, FaceIdentificationResult, FaceVerificationResult, EnrolmentEvent, HistoryCombined, HistoryCursor, HistoryFilters, HistoryPage, HistoryRow, Language, MbsBridge, OpenedLink, MethodReport, Report, ReportBar, ReportFilters, ReportMode, ReportsAnswer, RouteName, Theme, VerificationEvent, FingerprintAlgorithm, FusionEvent, FusionSamples, IdentificationEvent, VoiceEnrolmentAnswer, VoiceIdentificationResult, VoiceMethod, VoiceSaved, VoiceVerificationResult } from '../../shared/bridge'
+import type { Account, ApiResult, DisplayState, FaceIdentificationResult, FaceSaved, FaceVerificationResult, EnrolmentEvent, HistoryCombined, HistoryCursor, HistoryFilters, HistoryPage, HistoryRow, Language, MbsBridge, OpenedLink, MethodReport, Report, ReportBar, ReportFilters, ReportMode, ReportsAnswer, RouteName, Theme, VerificationEvent, FingerprintAlgorithm, FusionEvent, FusionSamples, IdentificationEvent, VoiceEnrolmentAnswer, VoiceIdentificationResult, VoiceMethod, VoiceSaved, VoiceVerificationResult } from '../../shared/bridge'
 import { App } from './App'
 import { TEXTS } from './texts'
-import { FaceIdentificationView } from './face/FaceIdentification'
-import { FaceVerificationView } from './face/FaceVerification'
+import { FaceIdentifyResult, FaceVerifyResult } from './face/FaceResults'
+import { FaceStored } from './face/FaceStored'
 import { Fusion } from './pages/Fusion'
 import { SessionProvider } from './session'
 import type { PanelProps } from './voice/MicrophonePanel'
@@ -501,6 +501,21 @@ function voiceFileAnswer<T extends object>(recording: string, result: T) {
   return { ...result, source: 'file', file: VOICE_FILE, probe: base64Of(wavBytes(new Int16Array([0, 600, -600, 300]), 16000)) }
 }
 
+// Flow 4: two embeddings of 128 values, the new one and the caller's own enrolled one.
+const FACE_VALUES = { probe: Array.from({ length: 128 }, (_, i) => Math.sin(i)), reference: Array.from({ length: 128 }, (_, i) => Math.sin(i + 0.4)) }
+
+// H48: a saved face enrolment, with each template's values (flow 4).
+const FACE_SAVED: FaceSaved = {
+  status: 'saved', enrolment: { id: 'e1', created_at: '2026-11-30T10:00:00+00:00', replaced_previous: false },
+  samples: [1, 2, 3].map((placement) => ({ id: `s${placement}`, placement, captured_at: '2026-11-30T10:00:00+00:00', width: 1280,
+    height: 720, sealed_length: 1_010_000, aligned: 'AAAA' })),
+  templates: [1, 2, 3].map((placement) => ({ id: `t${placement}`, sample_id: `s${placement}`, algorithm: 'sface', version: 'v',
+    embedding_length: 128, values: FACE_VALUES.probe })),
+  pairs: [{ probe: 2, reference: 1, score: 0.812, accepted: true }, { probe: 3, reference: 1, score: 0.774, accepted: true },
+    { probe: 3, reference: 2, score: 0.801, accepted: true }],
+  threshold: 0.363, not_kept: [],
+}
+
 // H49: a face verification's answer, as the server sends it after saving the attempt.
 const FACE_VERIFIED: FaceVerificationResult = {
   status: 'verified', attempt_id: '7c1d7c2e-0000-4000-8000-000000000001', at: '2026-11-09T16:00:00+00:00', score: 0.712,
@@ -508,7 +523,7 @@ const FACE_VERIFIED: FaceVerificationResult = {
   duration_ms: 118, comparisons: [{ placement: 1, score: 0.655, accepted: true }, { placement: 2, score: 0.712, accepted: true },
     { placement: 3, score: 0.301, accepted: false }],
   source: 'device', size: { decoded: [1280, 720], stored: [1280, 720] },
-  view: { placement: 2, probe: 'AAAA', reference: 'AAAA' },
+  view: { placement: 2, probe: 'AAAA', reference: 'AAAA', values: FACE_VALUES },
 }
 
 const FACE_IDENTIFIED: FaceIdentificationResult = {
@@ -518,7 +533,7 @@ const FACE_IDENTIFIED: FaceIdentificationResult = {
   candidates: [{ rank: 1, own: true, score: 0.712, accepted: true }, { rank: 2, own: false, score: 0.201, accepted: false },
     { rank: 3, own: false, score: 0.034, accepted: false }],
   source: 'device', size: { decoded: [1280, 720], stored: [1280, 720] },
-  view: { rank: 1, placement: 2, probe: 'AAAA', reference: 'AAAA' },
+  view: { rank: 1, placement: 2, probe: 'AAAA', reference: 'AAAA', values: FACE_VALUES },
 }
 
 // H60: the first policy, as the server's card gives it.
@@ -1345,7 +1360,8 @@ describe('a method’s threshold (H63)', () => {
     server.faceThreshold = { threshold: 0.4, threshold_origin: 'נמוך יותר למצלמה של המשרד', threshold_changed_at: '2026-11-27T10:00:00+00:00' }
     server.current = server.add('noa', 'user', { language: 'he' })
     open('/face')
-    expect(await screen.findByText('מקבל מעל 0.4, נקבע ב־27 בנובמבר 2026: נמוך יותר למצלמה של המשרד.')).toBeTruthy()
+    await screen.findByRole('button', { name: 'על הפנים' })
+    expect(await about('על הפנים')).toContain('מקבל מעל 0.4, נקבע ב־27 בנובמבר 2026: נמוך יותר למצלמה של המשרד.')
   })
 })
 
@@ -2385,7 +2401,7 @@ describe('the fingerprint’s verification and identification (Light Table 3)', 
   })
 })
 
-describe('the face (H48)', () => {
+describe('the face (H48), flow 4', () => {
   async function openFace(language: Language = 'en') {
     server.add('dana', 'user', { language })
     open('/sign-in')
@@ -2393,31 +2409,32 @@ describe('the face (H48)', () => {
     fireEvent.click(await cardLink(language === 'he' ? 'פנים' : 'Face'))
   }
 
-  it('opens from its home card; a user who is not enrolled can enrol, and sees SFace and its threshold', async () => {
+  it('offers only the enrolment to a user who is not enrolled; SFace and its threshold are behind the info control', async () => {
     await openFace()
-    expect(await screen.findByText('Not enrolled yet.')).toBeTruthy()
-    const enrol = screen.getByRole('button', { name: 'Enrol my face' }) as HTMLButtonElement
-    expect(enrol.disabled).toBe(false)
-    expect(screen.getByRole('heading', { name: 'SFace' })).toBeTruthy()
-    expect(screen.getByText(/Accepts above 0.363/)).toBeTruthy()
-    expect(screen.getByText(/The voice has its own page, from the home screen/)).toBeTruthy()
+    expect(await screen.findByText('Not enrolled yet')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Enrol my face' }) as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.queryByRole('button', { name: /Verify/ })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Delete the face enrolment' })).toBeNull()
+    expect(await about('About the face')).toMatch(/Accepts above 0.363/)
   })
 
   it('shows when the face was enrolled, and deletes the enrolment only after a confirmation', async () => {
     server.face = { enrolled: true, enrolled_at: '2026-11-09T13:00:00+00:00' }
     await openFace()
-    expect(await screen.findByText(/^Enrolled on .*2026/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Enrol my face again' })).toBeTruthy()
+    expect(await screen.findByText('Enrolled')).toBeTruthy()
+    expect(screen.getByText(/^Since .*2026/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Enrol again' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Delete the face enrolment' }))
-    expect(screen.getByRole('alertdialog').textContent).toContain('Delete your face enrolment?')
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    const ask = await screen.findByRole('alertdialog')
+    expect(ask.textContent).toContain('Delete your face enrolment?')
+    expect(ask.textContent).toContain('verification attempts are erased. Identification attempts stay')
+    fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
     expect(server.faceDeletes).toBe(0)
     fireEvent.click(screen.getByRole('button', { name: 'Delete the face enrolment' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-    expect(await screen.findByText(/The face enrolment was deleted/)).toBeTruthy()
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('The face enrolment was deleted')).toBeTruthy()
     expect(server.faceDeletes).toBe(1)
-    expect(await screen.findByText('Not enrolled yet.')).toBeTruthy()
+    expect(await screen.findByText('Not enrolled yet')).toBeTruthy()
   })
 
   it('cannot start an enrolment when the face engine is not set up', async () => {
@@ -2427,249 +2444,85 @@ describe('the face (H48)', () => {
     expect((screen.getByRole('button', { name: 'Enrol my face' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
+  it('enrols from the camera only: without a camera the glass says so and the headline follows', async () => {
+    await openFace()
+    fireEvent.click(await screen.findByRole('button', { name: 'Enrol my face' }))
+    expect(await screen.findByText('No camera is connected. Connect a USB camera.')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'No camera can be used' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Choose an image file' })).toBeNull()
+    expect((screen.getByRole('button', { name: 'Take the image' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
   it('speaks Hebrew, right to left', async () => {
     await openFace('he')
-    expect(await screen.findByText('עוד לא נרשמו.')).toBeTruthy()
+    expect(await screen.findByText('עוד לא נרשמו')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'רישום הפנים שלי' })).toBeTruthy()
     expect(appDirection()).toBe('rtl')
   })
 })
 
-describe('face verification (H49)', () => {
-  async function openFaceAs(enrolled: boolean) {
-    if (enrolled) server.face = { enrolled: true, enrolled_at: '2026-11-09T13:00:00+00:00' }
-    server.add('dana', 'user')
-    open('/sign-in')
-    await signIn('dana', 'dana password 1')
-    fireEvent.click(await cardLink('Face'))
-    await screen.findByText(/Accepts above 0.363/)
-  }
-
-  it('offers the enrolment first when the face is not enrolled (H15)', async () => {
-    await openFaceAs(false)
-    fireEvent.click(screen.getByRole('button', { name: 'Verify my face (1:1)' }))
-    expect(screen.getByText(/Face verification is not available yet/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Enrol my face' }))
-    expect(await screen.findByRole('heading', { name: 'Enrolling your face' })).toBeTruthy()
-    // jsdom has no camera interface: the panel says so instead of failing.
-    expect(await screen.findByText('No camera is connected. Connect a USB camera.')).toBeTruthy()
-    expect(server.faceVerifications).toBe(0)
-  })
-
-  it('shows SFace without a choice and starts the camera only on an explicit start (H40)', async () => {
-    await openFaceAs(true)
-    fireEvent.click(screen.getByRole('button', { name: 'Verify my face (1:1)' }))
-    expect(screen.getByRole('heading', { name: 'Verify your face' })).toBeTruthy()
-    expect(screen.getByText(/About a tenth of a second/)).toBeTruthy()
-    expect(screen.queryByText('No camera is connected. Connect a USB camera.')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Live verification' }))
-    expect(await screen.findByText('No camera is connected. Connect a USB camera.')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(await screen.findByRole('button', { name: 'Live verification' })).toBeTruthy() // back to the choice (H53)
-  })
-
-  it('shows the new face beside the closest enrolled one, the similarity against the threshold and every comparison', async () => {
-    let again = 0
-    render(<MemoryRouter><SessionProvider><FaceVerificationView result={FACE_VERIFIED} onAgain={() => again++} onLeave={() => undefined} /></SessionProvider></MemoryRouter>)
-    expect(await screen.findByRole('heading', { name: 'Your face matches' })).toBeTruthy()
-    expect(screen.getByRole('img', { name: 'New image' })).toBeTruthy()
-    expect(screen.getByRole('img', { name: 'Enrolled image 2' })).toBeTruthy()
-    expect(screen.getByText('Similarity 0.712; a match needs more than 0.363.')).toBeTruthy()
-    expect(screen.getByText(/Processing took 0.12 s. The result and its encrypted image were saved./)).toBeTruthy()
-    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      'Enrolled image 1 0.655 above the threshold', 'Enrolled image 2 0.712 above the threshold',
-      'Enrolled image 3 0.301 not above the threshold'])
-    fireEvent.click(screen.getByRole('button', { name: 'Verify again' }))
-    expect(again).toBe(1)
-  })
-
-  it('words a non-match, and the deletion says that verification attempts go with the enrolment', async () => {
-    render(<MemoryRouter><SessionProvider><FaceVerificationView result={{ ...FACE_VERIFIED, score: 0.12, accepted: false }} onAgain={() => undefined} onLeave={() => undefined} /></SessionProvider></MemoryRouter>)
-    expect(await screen.findByRole('heading', { name: 'Your face does not match' })).toBeTruthy()
-    cleanup()
-    await openFaceAs(true)
-    fireEvent.click(screen.getByRole('button', { name: 'Delete the face enrolment' }))
-    expect(screen.getByRole('alertdialog').textContent).toContain('their verification attempts with their images')
-    expect(screen.getByRole('alertdialog').textContent).toContain('Identification (1:N) attempts and their images stay stored')
-  })
-})
-
-describe('face identification (H50)', () => {
-  const original = window.matchMedia
-  afterEach(() => {
-    window.matchMedia = original
-  })
-
-  function reducedMotion() {
-    window.matchMedia = ((query: string) => ({
-      matches: query === '(prefers-reduced-motion: reduce)', media: query, onchange: null, addListener: () => undefined,
-      removeListener: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined,
-      dispatchEvent: () => false,
-    })) as typeof window.matchMedia
-  }
-
-  function view(result: FaceIdentificationResult, onAgain: () => void = () => undefined) {
-    render(<MemoryRouter><SessionProvider><FaceIdentificationView result={result} onAgain={onAgain} onLeave={() => undefined} /></SessionProvider></MemoryRouter>)
-  }
-
-  async function openFaceAs(enrolled: boolean, language: Language = 'en') {
-    if (enrolled) server.face = { enrolled: true, enrolled_at: '2026-11-09T13:00:00+00:00' }
-    server.add('dana', 'user', { language })
-    open('/sign-in')
-    await signIn('dana', 'dana password 1')
-    fireEvent.click(await cardLink(language === 'he' ? 'פנים' : 'Face'))
-    await screen.findByText(language === 'he' ? /מקבל מעל 0.363/ : /Accepts above 0.363/)
-  }
-
-  it('offers the enrolment first when the face is not enrolled (H15)', async () => {
-    await openFaceAs(false)
-    fireEvent.click(screen.getByRole('button', { name: 'Identify (1:N)' }))
-    expect(screen.getByRole('heading', { name: 'Face identification (1:N)' })).toBeTruthy()
-    expect(screen.getByText(/Face identification is not available yet/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Enrol my face' }))
-    expect(await screen.findByRole('heading', { name: 'Enrolling your face' })).toBeTruthy()
-    expect(server.faceIdentifications).toBe(0)
-  })
-
-  it('shows SFace without a choice and starts the camera only on an explicit start (H40)', async () => {
-    await openFaceAs(true)
-    fireEvent.click(screen.getByRole('button', { name: 'Identify (1:N)' }))
-    expect(screen.getByRole('heading', { name: 'Face identification (1:N)' })).toBeTruthy()
-    expect(screen.getByText(/Other users appear anonymously, without a picture or a name/)).toBeTruthy()
-    expect(screen.getByText(/the search itself is one database query/)).toBeTruthy()
-    expect(screen.queryByText('No camera is connected. Connect a USB camera.')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Live identification' }))
-    expect(await screen.findByText('No camera is connected. Connect a USB camera.')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(await screen.findByRole('button', { name: 'Live identification' })).toBeTruthy() // back to the choice (H53)
-    expect(server.faceIdentifications).toBe(0)
-  })
-
-  it('plays the pass over the gallery once, then shows the result', async () => {
-    view(FACE_IDENTIFIED)
-    expect(screen.getByRole('heading', { name: 'Face identification (1:N)' })).toBeTruthy()
-    expect(screen.getByText('Searching the enrolled faces…')).toBeTruthy()
-    expect(document.querySelectorAll('.gallery-sweep.passing span')).toHaveLength(12)
-    expect(screen.queryByRole('table')).toBeNull()
-    expect(await screen.findByRole('heading', { name: 'A matching face was found' })).toBeTruthy()
-    expect(document.querySelector('.gallery-sweep')).toBeNull()
-  })
-
-  it('ranks the candidates, shows the caller’s own face beside the new one and keeps other users anonymous', async () => {
-    reducedMotion()
-    let again = 0
-    view(FACE_IDENTIFIED, () => again++)
-    expect(screen.getByRole('heading', { name: 'A matching face was found' })).toBeTruthy()
-    expect(document.querySelector('.gallery-sweep')).toBeNull()
-    expect(screen.getByText('Highest similarity 0.712; a match needs more than 0.363.')).toBeTruthy()
-    expect(screen.getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([
-      '1Your face0.712above the threshold', '2Another registered user0.201not above the threshold',
-      '3Another registered user0.034not above the threshold'])
-    expect(screen.getByRole('table', { name: 'Leading candidates, 3 of 3' })).toBeTruthy()
-    expect(screen.getByRole('img', { name: 'New image' })).toBeTruthy()
-    expect(screen.getByRole('img', { name: 'Your enrolled image 2' })).toBeTruthy()
-    expect(screen.getByText(/^Your enrolled face, rank 1 in the list, beside the new image/)).toBeTruthy()
-    expect(screen.getByText('3 face enrolments, 9 images, in this search.')).toBeTruthy()
-    expect(screen.getByText('Processing took 0.08 s. The result and its encrypted image were saved.')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Identify again' }))
-    expect(again).toBe(1)
-  })
-
-  it('names another user’s leading face only anonymously, and says why no face is shown', () => {
-    reducedMotion()
-    const { view: _shown, ...unseen } = FACE_IDENTIFIED
-    view({ ...unseen, score: 0.81, enrolments: 2, gallery_size: 6,
-      candidates: [{ rank: 1, own: false, score: 0.81, accepted: true }, { rank: 2, own: false, score: 0.2, accepted: false }] })
-    expect(screen.getByRole('heading', { name: 'A matching face was found' })).toBeTruthy()
-    expect(screen.getAllByText('Another registered user')).toHaveLength(3)
-    expect(screen.queryAllByRole('img')).toHaveLength(0)
-    expect(screen.getByText(/^Your own face is not among the candidates shown/)).toBeTruthy()
-    expect(screen.getByText('2 face enrolments, 6 images, in this search.')).toBeTruthy()
-  })
-
-  it('reports a tie without choosing a candidate, and a leader below the threshold as not found', () => {
-    reducedMotion()
-    view({ ...FACE_IDENTIFIED, tied_leaders: 2 })
-    expect(screen.getByText('2 candidates share the highest similarity. The result does not select a unique candidate.')).toBeTruthy()
-    cleanup()
-    view({ ...FACE_IDENTIFIED, score: 0.2, accepted: false, enrolments: 1, gallery_size: 3,
-      candidates: [{ rank: 1, own: true, score: 0.2, accepted: false }] })
-    expect(screen.getByRole('heading', { name: 'No matching face was found' })).toBeTruthy()
-    expect(screen.getByText('One face enrolment, 3 images, in this search.')).toBeTruthy()
-    expect(screen.getAllByText('Your face')).toHaveLength(1)
-  })
-
-  it('speaks Hebrew, right to left', async () => {
-    await openFaceAs(true, 'he')
-    fireEvent.click(screen.getByRole('button', { name: 'זיהוי (1:N)' }))
-    expect(screen.getByRole('heading', { name: 'זיהוי פנים (1:N)' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'זיהוי חי' })).toBeTruthy()
-    expect(appDirection()).toBe('rtl')
-  })
-})
-
-describe('the choice of the camera or an existing image, and the outcome screens (H51, H53)', () => {
+describe('face verification and identification (H49 to H53), flow 4', () => {
   const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
-  const original = window.matchMedia
-  afterEach(() => {
-    window.matchMedia = original
-  })
-
-  async function choice(open: 'Verify my face (1:1)' | 'Identify (1:N)' | 'זיהוי (1:N)', language: Language = 'en') {
-    server.face = { enrolled: true, enrolled_at: '2026-11-09T13:00:00+00:00' }
-    server.add('dana', 'user', { language })
-    window.matchMedia = ((query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener: () => undefined,
-      removeEventListener: () => undefined })) as unknown as typeof window.matchMedia
-    goTo('/sign-in')
-    await signIn('dana', 'dana password 1')
-    fireEvent.click(await cardLink(language === 'he' ? 'פנים' : 'Face'))
-    await screen.findByText(language === 'he' ? /מקבל מעל 0.363/ : /Accepts above 0.363/)
-    fireEvent.click(screen.getByRole('button', { name: open }))
-  }
-  const goTo = open
   const choose = (files: File[]) => fireEvent.change(screen.getByTestId('face-file'), { target: { files } })
   const drag = (type: 'dragEnter' | 'dragLeave' | 'drop', files: File[] = []) =>
     fireEvent[type](window, { dataTransfer: { types: ['Files'], files } })
 
-  it('asks for the camera or an existing image first; the camera screen takes no file, and enrolment offers none', async () => {
-    await choice('Verify my face (1:1)')
-    expect(screen.getByRole('button', { name: 'Live verification' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Upload an existing image' })).toBeTruthy()
-    expect(screen.queryByText('No camera is connected. Connect a USB camera.')).toBeNull() // no camera before the choice (H40)
-    fireEvent.click(screen.getByRole('button', { name: 'Live verification' }))
+  async function enrolled(language: Language = 'en') {
+    server.face = { enrolled: true, enrolled_at: '2026-11-09T13:00:00+00:00' }
+    server.add('dana', 'user', { language })
+    open('/sign-in')
+    await signIn('dana', 'dana password 1')
+    fireEvent.click(await cardLink(language === 'he' ? 'פנים' : 'Face'))
+    await screen.findByText(language === 'he' ? 'נרשמו' : 'Enrolled')
+  }
+  async function from(pill: string, item: string) {
+    fireEvent.click(await screen.findByRole('button', { name: pill }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: new RegExp(`^${item}`) }))
+  }
+
+  it('offers the camera or an image file from the pill, and starts the camera only after that choice (H40, H53)', async () => {
+    await enrolled()
+    fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
+    const items = (await screen.findAllByRole('menuitem')).map((item) => item.textContent)
+    expect(items).toEqual(['CameraOne image now', 'Image fileJPEG or PNG, up to 10 MB'])
+    expect(screen.queryByText('No camera is connected. Connect a USB camera.')).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Camera/ }))
     expect(await screen.findByText('No camera is connected. Connect a USB camera.')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Choose an image file' })).toBeNull()
+    expect(screen.queryByTestId('face-file')).toBeNull()
     drag('dragEnter')
-    expect(screen.queryByText('Drop the image to use it')).toBeNull()
+    expect(screen.queryByText('Drop the image')).toBeNull() // the camera's screen takes no file
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Back' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Enrol my face again' }))
-    await screen.findByText('No camera is connected. Connect a USB camera.')
-    expect(screen.queryByRole('button', { name: 'Upload an existing image' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Choose an image file' })).toBeNull()
+    expect(await screen.findByRole('button', { name: 'Verify (1:1)' })).toBeTruthy()
+    expect(server.faceVerifications).toBe(0)
   })
 
-  it('sends a chosen file’s content alone, with its source; the result names it, and “Verify again” returns to the choice', async () => {
-    await choice('Verify my face (1:1)')
-    fireEvent.click(screen.getByRole('button', { name: 'Upload an existing image' }))
-    expect(screen.getByText('Drag an image here, or choose a file.')).toBeTruthy()
+  it('sends a chosen file’s content alone; the result shows both faces, the similarity and its details', async () => {
+    await enrolled()
+    await from('Verify (1:1)', 'Image file')
+    expect(await screen.findByRole('heading', { name: 'Choose an image' })).toBeTruthy()
     choose([new File([PNG], 'holiday photo.png', { type: 'image/png' })])
     expect(await screen.findByRole('heading', { name: 'Your face matches' })).toBeTruthy()
     expect(server.faceSent).toEqual([{ image: btoa(String.fromCharCode(...PNG)), source: 'file' }])
     expect(JSON.stringify(server.faceSent)).not.toContain('holiday')
-    expect(screen.getByText('Source: an image file, 4000 × 3000 pixels, kept as a 1920 × 1440 copy.')).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'New image' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Enrolled image 2' })).toBeTruthy()
+    await waitFor(() => expect(document.querySelector('.match-count strong')?.textContent).toBe('0.712'))
+    const details = await about('About this result')
+    expect(details).toContain('Enrolled image 10.655 above the threshold')
+    expect(details).toContain('Enrolled image 30.301 not above the threshold')
+    expect(details).toContain('Source: an image file, 4000 × 3000 pixels, kept as a 1920 × 1440 copy.')
+    expect(details).toContain('The middle ring compares the two faces feature by feature')
+    expect(screen.getByText('128 features compared')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Verify again' }))
-    expect(await screen.findByRole('button', { name: 'Live verification' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Upload an existing image' })).toBeTruthy()
+    expect(await screen.findByRole('menuitem', { name: /^Camera/ })).toBeTruthy()
   })
 
-  it('takes one dropped file of up to 10 MB on the file screen, and “Identify again” returns to the choice', async () => {
-    await choice('Identify (1:N)')
-    fireEvent.click(screen.getByRole('button', { name: 'Upload an existing image' }))
+  it('takes one dropped file of up to 10 MB; identification ranks the candidates and keeps other users anonymous', async () => {
+    await enrolled()
+    await from('Identify (1:N)', 'Image file')
     drag('dragEnter')
-    expect(screen.getByText('Drop the image to use it')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Drop the image' })).toBeTruthy()
     drag('dragLeave')
-    expect(screen.queryByText('Drop the image to use it')).toBeNull()
     drag('drop', [new File([PNG], 'a.png'), new File([PNG], 'b.png')])
     expect(await screen.findByText('Use one image at a time.')).toBeTruthy()
     choose([new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'large.jpg')])
@@ -2677,30 +2530,64 @@ describe('the choice of the camera or an existing image, and the outcome screens
     expect(server.faceIdentifications).toBe(0)
     drag('dragEnter')
     drag('drop', [new File([PNG], 'me.png')])
-    expect(await screen.findByRole('heading', { name: 'A matching face was found' })).toBeTruthy()
+    // The new face rests on the glass, then the gallery is passed over (600 ms), then the result.
+    expect(await screen.findByRole('heading', { name: 'A match was found' }, { timeout: 4000 })).toBeTruthy()
     expect(server.faceSent.map((sent) => sent.source)).toEqual(['file'])
-    fireEvent.click(screen.getByRole('button', { name: 'Identify again' }))
-    expect(await screen.findByRole('button', { name: 'Live identification' })).toBeTruthy()
+    expect(screen.getByText(/Your enrolment leads/)).toBeTruthy()
+    expect(within(screen.getByRole('list', { name: 'Leading candidates, 3 of 3' })).getAllByRole('listitem').map((item) => item.textContent))
+      .toEqual(['1Your face0.712', '2Another user0.201', '3Another user0.034'])
+    expect(screen.getByRole('img', { name: 'Your enrolled image 2' })).toBeTruthy()
+    expect(await about('About this result')).toContain('3 face enrolments, 9 images, in this search.')
   })
 
-  it('ends a refused image on an outcome screen with its checks, whose “Verify again” returns to the choice', async () => {
-    await choice('Verify my face (1:1)')
-    fireEvent.click(screen.getByRole('button', { name: 'Upload an existing image' }))
+  it('keeps a refused image on the capture with its reason, its checks behind the glass’s info control', async () => {
+    await enrolled()
+    await from('Verify (1:1)', 'Image file')
     choose([new File([new TextEncoder().encode('GIF89a')], 'animation.gif')])
-    expect(await screen.findByRole('heading', { name: 'The image did not pass its checks' })).toBeTruthy()
-    expect(screen.getByText('A JPEG or PNG image: only JPEG and PNG images can be used')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Choose an image file' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Verify again' }))
-    expect(await screen.findByRole('button', { name: 'Upload an existing image' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'This image cannot be used' })).toBeTruthy()
+    expect(screen.getByText('Only JPEG and PNG images can be used')).toBeTruthy()
+    expect(await about('The image’s checks')).toContain('A JPEG or PNG image: only JPEG and PNG images can be used')
+    expect(screen.getByRole('button', { name: 'Choose another image' })).toBeTruthy()
   })
 
-  it('names the camera as the source of a camera image, and speaks Hebrew', async () => {
-    render(<MemoryRouter><SessionProvider><FaceVerificationView result={FACE_VERIFIED} onAgain={() => undefined} onLeave={() => undefined} /></SessionProvider></MemoryRouter>)
-    expect(await screen.findByText('Source: the camera.')).toBeTruthy()
+  it('names another user’s leading face only anonymously, says why no face is shown, and reports a tie', () => {
+    const { view: _shown, ...unseen } = FACE_IDENTIFIED
+    render(<MemoryRouter><SessionProvider><FaceIdentifyResult result={{ ...unseen, score: 0.81, enrolments: 2, gallery_size: 6,
+      candidates: [{ rank: 1, own: false, score: 0.81, accepted: true }, { rank: 2, own: false, score: 0.2, accepted: false }] }}
+      onAgain={() => undefined} onLeave={() => undefined} /></SessionProvider></MemoryRouter>)
+    expect(screen.getByRole('heading', { name: 'A match was found' })).toBeTruthy()
+    expect(screen.getByText(/Another registered user leads/)).toBeTruthy()
+    expect(screen.queryAllByRole('img')).toHaveLength(0)
+    expect(screen.getByText('None of the five is your enrolment, so no face is shown.')).toBeTruthy()
     cleanup()
-    await choice('זיהוי (1:N)', 'he')
-    expect(screen.getByRole('button', { name: 'זיהוי חי' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'העלאת תמונה קיימת' })).toBeTruthy()
+    render(<MemoryRouter><SessionProvider><FaceIdentifyResult result={{ ...FACE_IDENTIFIED, tied_leaders: 2 }}
+      onAgain={() => undefined} onLeave={() => undefined} /></SessionProvider></MemoryRouter>)
+    expect(screen.getByText(/2 candidates share the highest similarity/)).toBeTruthy()
+    cleanup()
+    render(<MemoryRouter><SessionProvider><FaceIdentifyResult result={{ ...FACE_IDENTIFIED, score: 0.2, accepted: false,
+      candidates: [{ rank: 1, own: true, score: 0.2, accepted: false }] }} onAgain={() => undefined} onLeave={() => undefined} /></SessionProvider></MemoryRouter>)
+    expect(screen.getByRole('heading', { name: 'No match was found' })).toBeTruthy()
+    expect(screen.getByText(/Nobody is above the threshold/)).toBeTruthy()
+  })
+
+  it('words a non-match, and shows the stored enrolment with a ring of values for each face', async () => {
+    render(<MemoryRouter><SessionProvider><FaceVerifyResult result={{ ...FACE_VERIFIED, score: 0.12, accepted: false }}
+      onAgain={() => undefined} onLeave={() => undefined} /></SessionProvider></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Your face does not match' })).toBeTruthy()
+    cleanup()
+    render(<MemoryRouter><SessionProvider><FaceStored saved={FACE_SAVED} onDone={() => undefined} /></SessionProvider></MemoryRouter>)
+    expect(screen.getByRole('heading', { name: 'Your face is enrolled' })).toBeTruthy()
+    expect(screen.getByText('3 images, 128 features each')).toBeTruthy()
+    expect(screen.getAllByRole('img', { name: /^Image [123]$/ })).toHaveLength(3)
+    expect(document.querySelectorAll('.stored-plate .value-ring path')).toHaveLength(3)
+    expect(await about('About this enrolment')).toContain('Images 1 and 20.812 above the threshold')
+  })
+
+  it('speaks Hebrew, right to left', async () => {
+    await enrolled('he')
+    fireEvent.click(screen.getByRole('button', { name: 'אימות (1:1)' }))
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['מצלמהתמונה אחת עכשיו', 'קובץ תמונהJPEG או PNG, עד 10 MB'])
+    expect(appDirection()).toBe('rtl')
   })
 })
 

@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, ViewTransition, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { FACE_GLASS } from '../face/CameraGlass'
 import { SmallHands } from '../fingerprint/Hands'
 import { Arcs, Ring } from '../frame/Emblems'
 import { entryIsNew, entryPlayed } from '../frame/firstEntry'
@@ -69,7 +70,7 @@ export function Home() {
           <Tile to="/fingerprint" name={t.modalities.fingerprint ?? ''} status={t.fingersOf(fingers.length)}
             plate={<SmallHands enrolled={fingers} />} />
           <Tile to="/face" name={t.modalities.face ?? ''} status={enrolled.face ? t.enrolled : t.notEnrolled}
-            plate={enrolled.face ? <Ring kind="face" /> : null} />
+            plate={enrolled.face ? <Ring kind="face" /> : null} shared={FACE_GLASS} />
           <Tile to="/voice" name={t.modalities.voice ?? ''} status={enrolled.voice ? t.enrolled : t.notEnrolled}
             plate={enrolled.voice ? <Ring kind="voice" /> : null} />
           <Tile to="/fusion" name={t.fusion.name} status={ready ? t.fusionReady : t.fusionNeeds} plate={<Arcs enrolled={enrolled} />} />
@@ -79,12 +80,14 @@ export function Home() {
   )
 }
 
-// A tile: one link with its plate, the modality's name and its state. A modality not enrolled shows an empty plate.
-function Tile({ to, name, status, plate }: { to: string; name: string; status: string; plate: ReactNode }) {
+// A tile: one link with its plate, the modality's name and its state. A modality not enrolled shows an empty plate. The
+// face's plate flies to its page's stage (flow 4, 2026-12-01), as the fingerprint's hands do.
+function Tile({ to, name, status, plate, shared }: { to: string; name: string; status: string; plate: ReactNode; shared?: string | undefined }) {
+  const box = <span className={plate === null ? 'tile__plate tile__plate--empty' : 'tile__plate'} aria-hidden="true">{plate}</span>
   return (
     <li>
       <Link className="tile" to={to} data-tile={to.slice(1)}>
-        <span className={plate === null ? 'tile__plate tile__plate--empty' : 'tile__plate'} aria-hidden="true">{plate}</span>
+        {shared ? <ViewTransition name={shared} share="vt-plate" enter="vt-fade" exit="vt-fade" default="none">{box}</ViewTransition> : box}
         <span className="tile__name">{name}</span>
         <span className="tile__state">{status}</span>
       </Link>

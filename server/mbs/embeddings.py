@@ -200,8 +200,11 @@ def enrol(modality: Modality, service: EngineService, databases: Databases, keys
         "enrolment": {"id": str(enrolment.id), "created_at": enrolment.created_at.isoformat(),
                       "replaced_previous": replaced},
         "samples": [modality.sample_json(sample, extracted) for sample, (_, extracted, _) in zip(samples, chosen, strict=True)],
+        # Each template's own values, for the stored enrolment's rings on the caller's screen (H22, 2026-12-01).
         "templates": [{"id": str(template.id), "sample_id": str(template.sample_id), "algorithm": modality.algorithm,
-                       "version": version, "embedding_length": modality.embedding_length} for template in templates],
+                       "version": version, "embedding_length": modality.embedding_length,
+                       "values": [float(value) for value in extracted.embedding]}
+                      for template, (_, extracted, _) in zip(templates, chosen, strict=True)],
         "pairs": [pair for pair in pairs if pair["reference"] - 1 in trio and pair["probe"] - 1 in trio],
         "threshold": threshold,
         "not_kept": [index + 1 for index in range(len(found)) if index not in trio],
@@ -256,6 +259,12 @@ def delete_enrolments(databases: Databases, subject: uuid.UUID, modality: str) -
         db.execute(delete(Sample).where(Sample.enrolment_id.in_(enrolments)))
         db.execute(delete(Enrolment).where(Enrolment.id.in_(enrolments)))
     return True
+
+
+def values_of(probe: list[float], reference: list[float]) -> dict:
+    """The new finding's embedding and the caller's own stored one it is shown beside, for the result's rings and the
+    sum of their products, which is the cosine similarity (H22, 2026-12-01). Never another user's (H18)."""
+    return {"values": {"probe": [float(value) for value in probe], "reference": reference}}
 
 
 def repeat_view(modality: Modality, service: EngineService, keys: Keys, databases: Databases, subject: uuid.UUID,
@@ -313,7 +322,8 @@ def verify(modality: Modality, service: EngineService, databases: Databases, key
     best = sorted(rows, key=lambda row: (-float(row.score), row.placement))[0]
     score = float(best.score)
     duration_ms = round((time.perf_counter() - started) * 1000)  # receipt through the comparisons (H35)
-    reference = modality.repeat_view(service, keys, databases, subject, best.sample_id, vector_values(best.embedding))
+    stored = vector_values(best.embedding)
+    reference = modality.repeat_view(service, keys, databases, subject, best.sample_id, stored)
     attempt = Attempt(id=uuid.uuid4(), at=at, subject_id=subject, modality=modality.name, mode="verify",
                       algorithm=modality.algorithm, enrolment_id=enrolment.id, score=score, threshold=threshold,
                       accepted=score > threshold, duration_ms=duration_ms, source=source)
@@ -329,7 +339,8 @@ def verify(modality: Modality, service: EngineService, databases: Databases, key
             "threshold": threshold, "threshold_origin": origin, "threshold_provisional": provisional,
             "threshold_changed_at": changed,
             "accepted": attempt.accepted, "duration_ms": duration_ms, "comparisons": comparisons,
-            **modality.origin(probe, source), "view": {"placement": best.placement, **modality.view(probe, reference)}}
+            **modality.origin(probe, source),
+            "view": {"placement": best.placement, **modality.view(probe, reference), **values_of(probe.embedding, stored)}}
 
 
 # Identification (H50, H56): one finding against every current enrolment of the modality of the active user accounts,
@@ -358,8 +369,10 @@ def identify(modality: Modality, service: EngineService, databases: Databases, k
     view = None
     if own is not None:  # the caller's own enrolled finding only, described again as verification does
         rank, row = own
-        reference = modality.repeat_view(service, keys, databases, subject, row.sample_id, vector_values(row.embedding))
-        view = {"rank": rank, "placement": row.placement, **modality.view(probe, reference)}
+        stored = vector_values(row.embedding)
+        reference = modality.repeat_view(service, keys, databases, subject, row.sample_id, stored)
+        view = {"rank": rank, "placement": row.placement, **modality.view(probe, reference),
+                **values_of(probe.embedding, stored)}
     attempt = Attempt(id=uuid.uuid4(), at=at, subject_id=subject, modality=modality.name, mode="identify",
                       algorithm=modality.algorithm, top_enrolment_id=ranked.leader.enrolment_id,
                       gallery_size=len(gallery.rows), score=ranked.score, threshold=threshold,

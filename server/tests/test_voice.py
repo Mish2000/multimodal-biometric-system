@@ -176,6 +176,7 @@ def test_three_matching_recordings_enrol_the_voice(voice_client, databases, keys
         assert pair["score"] == pytest.approx(cosine(expected[pair["probe"] - 1], expected[pair["reference"] - 1]), abs=1e-6)
     assert {(t["algorithm"], t["version"], t["embedding_length"]) for t in saved["templates"]} == {
         ("ecapa-voxceleb", ECAPA_SHA256, 192)}
+    assert [t["values"] for t in saved["templates"]] == expected  # for the stored enrolment's rings (H22, 2026-12-01)
     subject = subject_of(voice_client, databases, keys, token)
     with Session(databases.biometric) as db:
         enrolment = db.scalars(select(Enrolment)).one()

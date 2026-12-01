@@ -65,6 +65,9 @@ def test_a_matching_recording_is_saved_with_its_sealed_recording_before_the_answ
     best = max(range(3), key=lambda i: expected[i])
     assert answer["score"] == pytest.approx(expected[best], abs=1e-6) and answer["view"]["placement"] == best + 1
     assert base64.b64decode(answer["view"]["reference"]) == b"RIFFWAV:" + raw(variant=best)  # the owner's own recording
+    values = answer["view"]["values"]  # their products, summed, are the score (H22, 2026-12-01)
+    assert values["probe"] == fake_embedding("a", 7) and values["reference"] == fake_embedding("a", best)
+    assert cosine(values["probe"], values["reference"]) == pytest.approx(answer["score"], abs=1e-6)
     assert (answer["threshold"], answer["threshold_origin"], answer["threshold_provisional"]) == (
         0.25, "SpeechBrain's verification threshold", False)
     subject = subject_of(voice_client, databases, keys, token)
