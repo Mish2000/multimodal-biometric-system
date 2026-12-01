@@ -2858,3 +2858,63 @@ its gallery and its candidates. The one remark was the middle ring's label, "128
 user: it now reads "128 features compared", the result's info control says in one sentence that each line is one of the
 model's features, outward where the two faces agree in it and inward where they differ, and the stored enrolment counts
 features too.
+
+## 2026-12-01: the voice in Light Table 3
+
+Under H22, the second half of the fourth user flow, approved on 2026-12-01 together with the face's (the entry before):
+the face's design, now for the voice. The voice's rules stay (H54 to H57): three recordings of five seconds from the
+microphone, each reading another sentence, the checks, ECAPA-TDNN's threshold, at most six kept and twelve made,
+recording files for 1:1 and 1:N only, and the sealing. Nothing stored, compared or decided changes, and the server is
+unchanged: its answers gained the embeddings with the face's step.
+
+- The voice's page: as the face's, a column beside a stage with the voice's ring, the home tile's, which flies to it as a
+  shared element. Verify and Identify are offered only to an enrolled voice and open a glass menu of the microphone or a
+  recording file, which takes the place of H53's screen of the choice; the microphone still opens only after that choice
+  (H40). ECAPA-TDNN's card is behind an info control, and the deletion is confirmed in a glass popover (H34).
+- The capture and the enrolment: a column (the steps, a headline that is the sentence to read, Record, Cancel, and the
+  microphone's pill when there are several, named by its device) beside the microphone's glass, the page's ring grown
+  into it. The glass draws the recording as a row of bars, one for each twentieth of a second, each as tall as its
+  stretch's loudness on a scale of decibels, left to right in both languages as every media timeline, the dots still
+  ahead beside them; its rim is the sensor's red only while it records, and before that its first bar follows the
+  microphone's level. A recording is held on the glass while it is checked; a refused one dims, with its reason in the
+  column and its checks behind the glass's info control. In the enrolment each kept recording rests on the glass as a
+  round plate of its bars and flies to a tray of three places, up to six; the pair similarities are arcs between them,
+  and the three that match light together, then fly to the stored enrolment, three plates that can be played, each
+  inside a ring of its own 192 values. A recording file is dropped on a dashed plate, or chosen; its bars, decoded by the
+  page for the glass only, appear while the server checks it.
+- The results, as the face's, whose pair and gallery the two now share: the new recording flies from the glass to the
+  first plate, the closest enrolled one beside it, both playable, and the products of the two embeddings are swept
+  between them while their running sum counts up to the score, the cosine similarity. In 1:N the gallery's anonymous
+  plates are passed over, then the verdict, who leads, the caller's own pair when it is among the five, and the
+  candidates, the others "Another user" (H18). One recording plays at a time; what has been heard is drawn in ink.
+- With reduced motion every flight is a fade, the rings are drawn at once and the sum stands at the score.
+- In the client: `voice/MicrophoneGlass.tsx`, `VoicePlate.tsx`, `waveform.ts`, `player.ts`, `VoiceCapture.tsx`,
+  `VoiceEnrol.tsx`, `VoiceStored.tsx`, `VoiceResults.tsx` and `checks.tsx` (new), `pages/Voice.tsx`, the home's voice
+  tile, `embedding/Pair.tsx` and `Gallery.tsx` (the face's pair and gallery, now shared), the results' shared words, the
+  texts in both languages and the styles. `VoiceEnrolment.tsx`, `VoiceVerification.tsx`, `VoiceIdentification.tsx`,
+  `VoiceResult.tsx`, `VoiceFile.tsx`, `Recording.tsx` and `GalleryPass.tsx` are removed, with the texts of the face's and
+  the voice's earlier screens that no screen read any more; `MicrophonePanel.tsx` stays for the combined test until its
+  own step. Nothing was downloaded.
+- Checks: the client's 256 tests (the voice's rewritten, with a stand-in microphone of made-up samples), type checks,
+  lint and build. In Electron, slowed four times, with Chromium's synthetic microphone playing the synthetic recording on
+  a local harness that answers as the voice's routes do with made-up values, in English, in Hebrew and with reduced
+  motion: the ring flew from the tile to the page and grew into the glass, the three kept recordings flew to the stored
+  enrolment and the new recording to both results (1680 ms at four times, 0 s with reduced motion); nothing overflowed
+  and no console error. Words at rest, the bar's included: the page 16 to 17, the enrolment 28 to 33 with its sentence of
+  up to 14 words in English, the capture 28 to 31, the stored enrolment 17 to 18, the 1:1 result 23 to 25, the 1:N result
+  39 to 41. Found on the way: plates of 34 bars were solid at their size; they now hold 17, or 9 in the tray.
+The offscreen check follows the new screens: the voice tile's flight to the page and the ring's into the microphone's
+glass, the glass's first bar following Chromium's synthetic microphone while its rim is not red, the sentence as the
+headline, the rim red and the bars drawn while it records, three recordings each reading another sentence, enrolled
+through the real engine and flown to the stored enrolment, each inside its ring and playable, the stored enrolment's
+pairs behind its info control, Verify's menu of the microphone or a recording file with no microphone before the choice,
+the last sentence read, the synthetic voice verified and identified through the real engine from the microphone and
+from an MP3 file with their source behind the result's info control, an 8 kHz file refused by its header with its
+reason and its checks behind the glass's info control, Hebrew with its bars left to right, the deletion from its popover,
+and the words at rest of each screen. Found on the way: the face's image file was never previewed on its plate in the
+client, since the page's Content Security Policy refuses blob addresses for images (the run's console said so); the
+preview is now a data address. Without engines 79 of 79, with the face and the voice 129 of 129 (300 screenshots in both
+themes and both window sizes, without layout findings), and with the fingerprint on synthetic prints 133 of 133.
+The look in the client with the microphone and the manual check after the offscreen runs passed on 2026-12-01: an
+enrolment of three recordings and its stored enrolment, verification from the microphone and from a recording file,
+identification, and the face's image file now shown on its plate.

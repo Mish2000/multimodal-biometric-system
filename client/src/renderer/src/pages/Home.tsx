@@ -8,6 +8,7 @@ import { knownModalities, rememberModalities, type Modalities } from '../frame/k
 import { InfoTip, Waiting } from '../motion/parts'
 import { useReduced } from '../motion/time'
 import { useSession } from '../session'
+import { VOICE_GLASS } from '../voice/MicrophoneGlass'
 
 // The home (H15): a tile per modality opens its screen: the fingerprint (H33), the face (H48), the voice (H54) and the
 // combined test of every enrolled modality (H60). In Light Table 3 (H22, 2026-11-30) the home says who is here and one
@@ -72,7 +73,7 @@ export function Home() {
           <Tile to="/face" name={t.modalities.face ?? ''} status={enrolled.face ? t.enrolled : t.notEnrolled}
             plate={enrolled.face ? <Ring kind="face" /> : null} shared={FACE_GLASS} />
           <Tile to="/voice" name={t.modalities.voice ?? ''} status={enrolled.voice ? t.enrolled : t.notEnrolled}
-            plate={enrolled.voice ? <Ring kind="voice" /> : null} />
+            plate={enrolled.voice ? <Ring kind="voice" /> : null} shared={VOICE_GLASS} />
           <Tile to="/fusion" name={t.fusion.name} status={ready ? t.fusionReady : t.fusionNeeds} plate={<Arcs enrolled={enrolled} />} />
         </ul>
       )}
@@ -81,7 +82,7 @@ export function Home() {
 }
 
 // A tile: one link with its plate, the modality's name and its state. A modality not enrolled shows an empty plate. The
-// face's plate flies to its page's stage (flow 4, 2026-12-01), as the fingerprint's hands do.
+// face's and the voice's plates fly to their pages' stages (flow 4, 2026-12-01), as the fingerprint's hands do.
 function Tile({ to, name, status, plate, shared }: { to: string; name: string; status: string; plate: ReactNode; shared?: string | undefined }) {
   const box = <span className={plate === null ? 'tile__plate tile__plate--empty' : 'tile__plate'} aria-hidden="true">{plate}</span>
   return (

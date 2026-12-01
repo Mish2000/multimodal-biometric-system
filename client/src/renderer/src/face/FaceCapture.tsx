@@ -16,6 +16,7 @@ import type {
   FaceVerificationAnswer,
   FaceVerificationResult,
 } from '../../../shared/bridge'
+import { PASS, Passing } from '../embedding/Gallery'
 import { ScanHead, ScanLayout } from '../fingerprint/Scan'
 import { InfoTip } from '../motion/parts'
 import { D, ms, spring, tween, useReduced } from '../motion/time'
@@ -34,8 +35,6 @@ export type FaceMode = 'verify' | 'identify'
 export type FaceAnswer = FaceVerificationResult | FaceIdentificationResult
 
 const LAND = 320 // the new face rests on the glass before it flies on
-const PASS = 600 // identification's pass over the gallery (H50)
-const PLATES = 30
 
 type Phase = 'ready' | 'checking' | 'landing' | 'passing' | 'refused' | 'failed'
 interface Sent { phase: Phase; checks: FaceCheck[]; error: string; code: string; answer: FaceAnswer | null }
@@ -87,21 +86,6 @@ function Landing({ image, box }: { image: string; box: TakenBox | null }) {
       <motion.img className="glass-landing" src={`data:image/png;base64,${image}`} alt="" style={style}
         initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1, transition: tween(D.enter) }} />
     </ViewTransition>
-  )
-}
-
-/** Identification's gallery while it is passed over: a small anonymous plate per enrolment, lit in turn (H18). */
-function Passing({ enrolments }: { enrolments: number }) {
-  const shown = Math.min(enrolments, PLATES)
-  return (
-    <motion.div className="face-gallery" aria-hidden="true" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: tween(D.enter) }}>
-      <div className="gallery">
-        {Array.from({ length: shown }, (_, index) => (
-          <span key={index} className="gallery__plate is-passing" style={{ ['--at' as string]: `${(index / shown) * PASS}ms` }} />
-        ))}
-        {enrolments > PLATES && <span className="gallery__more">+{enrolments - PLATES}</span>}
-      </div>
-    </motion.div>
   )
 }
 
@@ -259,10 +243,6 @@ function FileCapture({ mode, onResult, onLeave, onEnrol, onAgain }: Parameters<t
   useEffect(() => {
     choose.current?.focus({ preventScroll: true })
   }, [])
-  // The preview is the page's own copy of the file, released when it is replaced or the screen goes.
-  useEffect(() => () => {
-    if (preview) URL.revokeObjectURL(preview)
-  }, [preview])
 
   async function take(files: File[]) {
     setNotice('')
@@ -277,7 +257,9 @@ function FileCapture({ mode, onResult, onLeave, onEnrol, onAgain }: Parameters<t
     } catch {
       return setNotice(f.files.unreadable)
     }
-    setPreview(URL.createObjectURL(file))
+    // The preview is the page's own copy of the file, as a data address: the page's Content Security Policy refuses blob
+    // addresses for images (img-src 'self' data:, H26), so a blob preview was never drawn in the client.
+    setPreview(`data:${/^image\/(jpeg|png)$/.test(file.type) ? file.type : 'image/png'};base64,${image}`)
     await send(image, 'file')
   }
   const dropped = useEffectEvent((files: File[]) => void take(files))

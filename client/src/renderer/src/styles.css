@@ -3850,7 +3850,7 @@ img.face-plate { display: block; width: 100%; height: 100%; border-radius: 14%; 
 .file-glass__hint { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; color: var(--ink-2); }
 
 /* Identification's gallery while it is passed over: the anonymous plates light in turn. */
-.face-gallery { display: grid; justify-items: center; width: 100%; }
+.sample-gallery { display: grid; justify-items: center; width: 100%; }
 .gallery__plate.is-passing { animation: gallery-lit calc(180ms * var(--slow)) ease calc(var(--at) * var(--slow)) both; }
 @keyframes gallery-lit { to { background: var(--wash); box-shadow: inset 0 0 0 1.5px var(--ink-2); } }
 .gallery__plate.is-leader { box-shadow: inset 0 0 0 2px var(--mark); }
@@ -3915,4 +3915,169 @@ img.pair-plate__face { position: absolute; inset: 25%; width: 50%; height: 50%; 
   .value-ring.is-drawing { animation: none; -webkit-mask-image: none; mask-image: none; }
   .gallery__plate.is-passing { animation: none; background: var(--wash); }
   .camera-glass__frozen { animation: none; }
+}
+
+/* The voice in Light Table 3, flow 4 (H22, 2026-12-01): its page is the face's; the microphone's glass draws the
+   recording as a row of bars, left to right in both languages as every media timeline, its rim the sensor's red only
+   while it records (H22). A recording is a round plate of its bars, playable where the page keeps its samples. */
+.scan__title.is-quote { min-height: calc(3 * 1.32em); font-size: 26px; line-height: 1.32; letter-spacing: -0.005em; text-wrap: balance; }
+
+.voice-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-24); align-items: center; justify-items: center; }
+.voice-stage.is-passing { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.voice-stage__glass { position: relative; width: 100%; }
+.voice-glass { width: min(100%, 640px, calc((100vh - var(--bar-height) - 250px) * 2)); margin-inline: auto; }
+.voice-enrol .voice-glass { width: min(100%, 560px, calc((100vh - var(--bar-height) - 420px) * 2)); }
+.voice-enrol__stage { gap: var(--space-24); }
+.voice-glass__frame {
+  position: relative;
+  aspect-ratio: 2 / 1;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--mist);
+}
+.voice-glass__frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--sensor);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity calc(150ms * var(--slow)) ease;
+}
+.voice-glass[data-state='recording'] .voice-glass__frame::after { opacity: 1; }
+
+/* The row: the recording's bars in ink over the dots still ahead; the first dot follows the microphone's level. */
+.voice-glass__row { position: absolute; inset: 24% 7% 28%; }
+.voice-glass__row svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.voice-glass__row path { fill: none; stroke-width: 2.5px; stroke-linecap: round; }
+.voice-glass__ahead path { stroke: var(--mist); }
+.voice-glass__bars path { stroke: var(--ink); }
+.voice-glass__bars { transition: opacity calc(200ms * var(--slow)) ease; }
+.voice-glass__row[data-refused='yes'] .voice-glass__bars { opacity: 0.35; }
+.voice-glass__level {
+  position: absolute;
+  inset-block: 4%;
+  left: 0.5%;
+  width: 2.5px;
+  margin-left: -1.25px;
+  border-radius: 2px;
+  background: var(--ink);
+  transform: scaleY(var(--level, 0.06));
+  transition: transform calc(60ms * var(--slow)) linear;
+}
+.voice-glass__head { position: absolute; inset-block: -8%; width: 1px; background: var(--ink-2); }
+.voice-glass__time {
+  position: absolute;
+  right: 0;
+  bottom: calc(-1.4em - 8px);
+  color: var(--ink-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.voice-glass__message {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-12);
+  padding: var(--space-24);
+  background: var(--surface);
+  color: var(--ink-2);
+  text-align: center;
+  text-wrap: balance;
+}
+.voice-glass__message p { margin: 0; max-width: 30rem; }
+.voice-glass__notice {
+  position: absolute;
+  inset: auto 12px 12px;
+  z-index: 2;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--glass-strong);
+  color: var(--ink);
+  font-size: 13px;
+  text-align: center;
+}
+.voice-glass.file-glass .voice-glass__frame { background: transparent; box-shadow: none; outline: 1.5px dashed var(--edge); outline-offset: -1.5px; }
+.voice-glass.file-glass[data-state='dragging'] .voice-glass__frame { outline-color: var(--ink); background: var(--wash); }
+
+/* The new recording, or the one just kept, resting on the glass as a round plate before it flies on. */
+.voice-landing {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 50%;
+  height: 74%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--mark), 0 10px 28px -10px rgb(0 0 0 / 0.45);
+}
+
+/* A recording: its bars across a round plate. A playable one plays when pressed; what has been heard is ink. */
+.voice-plate {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--mist);
+  color: var(--ink);
+}
+button.voice-plate {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  font: inherit;
+  cursor: pointer;
+  transition: box-shadow calc(150ms * var(--slow)) ease;
+}
+button.voice-plate:disabled { cursor: default; opacity: 1; }
+button.voice-plate:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) {
+  button.voice-plate:hover:not(:disabled) { box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+}
+.voice-plate__wave { position: absolute; inset: 32% 17%; }
+.voice-plate__wave svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.voice-plate__bars path { fill: none; stroke-width: 2px; stroke-linecap: round; }
+.voice-plate__bars:first-child path { stroke: var(--ink-2); opacity: 0.4; }
+.voice-plate__heard path { stroke: var(--ink); }
+.voice-plate__heard { clip-path: inset(0 calc((1 - var(--heard, 1)) * 100%) 0 0); }
+.voice-plate__glyph {
+  position: absolute;
+  left: 50%;
+  bottom: 7%;
+  display: grid;
+  place-items: center;
+  width: clamp(18px, 22%, 30px);
+  aspect-ratio: 1;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: var(--wash);
+  color: var(--ink);
+  transition: background-color calc(150ms * var(--slow)) ease;
+}
+.voice-plate__glyph .icon { width: 62%; height: 62%; }
+button.voice-plate[data-playing='yes'] .voice-plate__glyph { background: var(--ink); color: var(--on-ink); }
+button.voice-plate:disabled .voice-plate__glyph { display: none; }
+.tray__swell .voice-plate { background: transparent; box-shadow: none; }
+.tray__swell .voice-plate__wave { inset: 30% 14%; }
+.voice-plate.is-small .voice-plate__bars path { stroke-width: 1.8px; }
+.voice-enrol .tray__slot { border-radius: 50%; }
+.stored-plate__voice,
+.pair-plate__voice { position: absolute; inset: 25%; width: 50%; height: 50%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-glass__level { transition: none; }
+  .voice-glass__bars { transition: none; }
 }

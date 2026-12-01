@@ -19,7 +19,7 @@ import { Plate } from '../ui/Plate'
 import { Steps } from '../ui/Steps'
 import { Tag } from '../ui/Tag'
 import { MicrophonePanel, type Recorded } from '../voice/MicrophonePanel'
-import { checkLine as voiceCheckLine } from '../voice/VoiceEnrolment'
+import { checkLine as voiceCheckLine } from '../voice/checks'
 
 type Modalities = Record<string, { enrolled: boolean; fingers?: number[] }>
 type Loaded = { method: FusionMethod; modalities: Modalities; face: FaceMethod | null; voice: VoiceMethod | null }

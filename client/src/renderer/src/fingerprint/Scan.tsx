@@ -64,8 +64,10 @@ export function ScanPlate({ image, refused = false, sensing, develop, checks, ma
 }
 
 /** The column's head: what the flow is, where it stands, and what happens now. */
-export function ScanHead({ eyebrow, steps, label, current, reached, title, line, refusal, ref }: {
+export function ScanHead({ eyebrow, steps, label, current, reached, title, line, refusal, quote = false, ref }: {
   ref?: Ref<HTMLHeadingElement>
+  /** The headline is a sentence to read aloud (the voice, flow 4), set smaller than a headline. */
+  quote?: boolean | undefined
   eyebrow: string
   steps: string[]
   label: string
@@ -79,7 +81,7 @@ export function ScanHead({ eyebrow, steps, label, current, reached, title, line,
     <>
       <p className="eyebrow">{withRatios(eyebrow)}</p>
       <Steps label={label} steps={steps} current={current} reached={reached} />
-      <h1 ref={ref} className="scan__title" tabIndex={-1}><TextSwap text={title} /></h1>
+      <h1 ref={ref} className={quote ? 'scan__title is-quote' : 'scan__title'} tabIndex={-1}><TextSwap text={title} /></h1>
       <p className="scan__line" role="status" aria-live="polite">{refusal || line ? <TextSwap text={refusal || line || ''} /> : null}</p>
     </>
   )

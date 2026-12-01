@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { StrictMode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { MotionGlobalConfig } from 'motion/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Account, ApiResult, DisplayState, FaceIdentificationResult, FaceSaved, FaceVerificationResult, EnrolmentEvent, HistoryCombined, HistoryCursor, HistoryFilters, HistoryPage, HistoryRow, Language, MbsBridge, OpenedLink, MethodReport, Report, ReportBar, ReportFilters, ReportMode, ReportsAnswer, RouteName, Theme, VerificationEvent, FingerprintAlgorithm, FusionEvent, FusionSamples, IdentificationEvent, VoiceEnrolmentAnswer, VoiceIdentificationResult, VoiceMethod, VoiceSaved, VoiceVerificationResult } from '../../shared/bridge'
 import { App } from './App'
 import { TEXTS } from './texts'
@@ -12,17 +12,49 @@ import { FaceStored } from './face/FaceStored'
 import { Fusion } from './pages/Fusion'
 import { SessionProvider } from './session'
 import type { PanelProps } from './voice/MicrophonePanel'
-import { VoiceEnrolment, type KeptRecording } from './voice/VoiceEnrolment'
-import { VoiceIdentification, VoiceIdentificationView } from './voice/VoiceIdentification'
-import { VoiceResult } from './voice/VoiceResult'
-import { VoiceVerification } from './voice/VoiceVerification'
-import { base64Of, wavBytes } from './voice/wav'
+import { VoiceCapture, type VoiceOutcome } from './voice/VoiceCapture'
+import { VoiceEnrol, type KeptRecording } from './voice/VoiceEnrol'
+import { VoiceIdentifyResult, VoiceVerifyResult } from './voice/VoiceResults'
+import { VoiceStored } from './voice/VoiceStored'
+import { base64Of, pcmOfWav, wavBytes } from './voice/wav'
 
 // The direction of the screens is the app's container's; the page's root stays left to right (session.tsx).
 const appDirection = () => document.querySelector('.app')?.getAttribute('dir')
 
 // Light Table 3's motion completes at once in the tests; what it shows at its end is what is checked.
 MotionGlobalConfig.skipAnimations = true
+
+// The voice screens' microphone (flow 4): jsdom has none, so there is none unless a test gives one. Then it opens at once,
+// and each recording is the next of a queue: made-up speech or silence as Web Audio's samples, never anyone's voice.
+const microphone = vi.hoisted(() => ({ present: false, queue: [] as Array<'speech' | 'silence'> }))
+vi.mock('./voice/useMicrophones', async (original) => {
+  const real = await original<typeof import('./voice/useMicrophones')>()
+  const one = { deviceId: 'test', name: 'Test microphone', key: 'test', usb: false, camera: false, windowsDefault: true }
+  const choice = { microphones: [one], usable: [one], current: one, markSilent: () => undefined, pick: () => undefined, retry: () => undefined }
+  return { ...real, useMicrophones: () => (microphone.present ? choice : real.useMicrophones()) }
+})
+vi.mock('./voice/input', async (original) => {
+  const real = await original<typeof import('./voice/input')>()
+  const samples = (kind: 'speech' | 'silence') =>
+    Float32Array.from({ length: 5 * 16000 }, (_, i) => (kind === 'silence' ? 0 : 0.3 * Math.sin(i / 7) * (Math.floor(i / 3000) % 2)))
+  return {
+    ...real,
+    openMicrophone: async (deviceId: string, rate: number) => (microphone.present
+      ? { rate, onBlock: () => () => undefined, onEnded: () => undefined, close: () => undefined }
+      : real.openMicrophone(deviceId, rate)),
+    record: async (_input: unknown, _seconds: number, onProgress: (done: number) => void) => {
+      onProgress(1)
+      return samples(microphone.queue.shift() ?? 'speech')
+    },
+  }
+})
+
+// A recording of the page's own that is silent throughout: the checks refuse it, as the server would.
+function silentWav(recording: string): boolean {
+  if (!recording.startsWith('UklGR')) return false
+  const pcm = pcmOfWav(recording)
+  return pcm.length > 0 && pcm.every((value) => value === 0)
+}
 
 interface Stored extends Account {
   password: string
@@ -324,7 +356,7 @@ class FakeServer implements MbsBridge {
         return ok(FUSION_METHOD)
       case 'checkVoice': {
         this.voiceChecked.push(body.recording ?? '')
-        const quiet = body.recording === 'quiet'
+        const quiet = body.recording === 'quiet' || silentWav(body.recording ?? '')
         return ok({ passed: !quiet, duration: 5, speech: quiet ? 0.8 : 3.4, checks: [
           { name: 'length', passed: true, detail: '', seconds: 5, minimum: 3, maximum: 30 },
           { name: 'speech', passed: !quiet, detail: '', seconds: quiet ? 0.8 : 3.4, minimum: 2, above_noise: 31.4 },
@@ -342,7 +374,7 @@ class FakeServer implements MbsBridge {
         this.voiceVerifications++
         this.voiceSent.push({ recording: body.recording ?? '', source: body.source ?? 'device' })
         if (body.source === 'file') return ok(voiceFileAnswer(body.recording ?? '', VOICE_VERIFIED))
-        if (body.recording === 'quiet')
+        if (body.recording === 'quiet' || silentWav(body.recording ?? ''))
           return ok({ status: 'rejected', source: 'device', checks: [
             { name: 'length', passed: true, detail: '', seconds: 5, minimum: 3, maximum: 30 },
             { name: 'speech', passed: false, detail: '', seconds: 0.6, minimum: 2 },
@@ -354,7 +386,7 @@ class FakeServer implements MbsBridge {
         this.voiceSent.push({ recording: body.recording ?? '', source: body.source ?? 'device' })
         const failure = this.voiceIdentifyErrors.shift()
         if (failure) return no(409, failure)
-        if (body.recording === 'quiet')
+        if (body.recording === 'quiet' || silentWav(body.recording ?? ''))
           return ok({ status: 'rejected', source: 'device', checks: [
             { name: 'length', passed: true, detail: '', seconds: 5, minimum: 3, maximum: 30 },
             { name: 'speech', passed: false, detail: '', seconds: 0.6, minimum: 2 },
@@ -443,6 +475,9 @@ class FakeServer implements MbsBridge {
   }
 }
 
+// Flow 4: two embeddings of 192 values, the new recording's and the caller's own enrolled one.
+const VOICE_VALUES = { probe: Array.from({ length: 192 }, (_, i) => Math.sin(i * 0.7)), reference: Array.from({ length: 192 }, (_, i) => Math.sin(i * 0.7 + 0.5)) }
+
 // H54: ECAPA-TDNN's card, and a saved voice enrolment as the server answers it.
 const VOICE_METHOD: VoiceMethod = {
   code: 'ecapa-voxceleb', threshold: 0.25, threshold_provisional: false, threshold_origin: "SpeechBrain's verification threshold",
@@ -461,7 +496,8 @@ const VOICE_SAVED: VoiceSaved = {
   enrolment: { id: 'e-voice', created_at: '2026-11-11T12:00:00+00:00', replaced_previous: false },
   samples: [1, 2, 3].map((placement) => ({ id: `s${placement}`, placement, captured_at: '2026-11-11T11:59:00+00:00', duration_ms: 5000,
     sealed_length: 160098, checks: VOICE_CHECKS })),
-  templates: [1, 2, 3].map((n) => ({ id: `t${n}`, sample_id: `s${n}`, algorithm: 'ecapa-voxceleb', version: 'pinned', embedding_length: 192 })),
+  templates: [1, 2, 3].map((n) => ({ id: `t${n}`, sample_id: `s${n}`, algorithm: 'ecapa-voxceleb', version: 'pinned', embedding_length: 192,
+    values: Array.from({ length: 192 }, (_, i) => Math.sin(i * 0.7 + n)) })),
   pairs: [{ probe: 2, reference: 1, score: 0.712, accepted: true }, { probe: 3, reference: 1, score: 0.655, accepted: true },
     { probe: 3, reference: 2, score: 0.689, accepted: true }],
   threshold: 0.25,
@@ -473,7 +509,7 @@ const VOICE_VERIFIED: VoiceVerificationResult = {
   status: 'verified', attempt_id: 'a-voice', at: '2026-11-11T14:00:00+00:00', score: 0.712, threshold: 0.25,
   threshold_origin: "SpeechBrain's verification threshold", threshold_provisional: false, accepted: true, duration_ms: 164,
   comparisons: [{ placement: 1, score: 0.655, accepted: true }, { placement: 2, score: 0.712, accepted: true }, { placement: 3, score: 0.689, accepted: true }],
-  source: 'device', view: { placement: 2, reference: base64Of(wavBytes(new Int16Array([0, 1000, -1000, 500]), 16000)) },
+  source: 'device', view: { placement: 2, reference: base64Of(wavBytes(new Int16Array([0, 1000, -1000, 500]), 16000)), values: VOICE_VALUES },
 }
 
 // H56: a voice identification's answer, as the server sends it after saving the attempt.
@@ -483,7 +519,7 @@ const VOICE_IDENTIFIED: VoiceIdentificationResult = {
   gallery_size: 9, enrolments: 3, tied_leaders: 1,
   candidates: [{ rank: 1, own: true, score: 0.749, accepted: true }, { rank: 2, own: false, score: 0.188, accepted: false },
     { rank: 3, own: false, score: 0.041, accepted: false }],
-  source: 'device', view: { rank: 1, placement: 3, reference: base64Of(wavBytes(new Int16Array([0, 800, -800, 400]), 16000)) },
+  source: 'device', view: { rank: 1, placement: 3, reference: base64Of(wavBytes(new Int16Array([0, 800, -800, 400]), 16000)), values: VOICE_VALUES },
 }
 
 // H57: a file's answer: a FLAC (its first bytes, "fLaC", are "ZkxhQw" in base64) is refused by its kind; any other
@@ -2591,7 +2627,7 @@ describe('face verification and identification (H49 to H53), flow 4', () => {
   })
 })
 
-describe('the voice (H54)', () => {
+describe('the voice (H54), flow 4', () => {
   async function openVoice(language: Language = 'en') {
     server.add('dana', 'user', { language })
     open('/sign-in')
@@ -2599,31 +2635,34 @@ describe('the voice (H54)', () => {
     fireEvent.click(await cardLink(language === 'he' ? 'קול' : 'Voice'))
   }
 
-  it('opens from its home card; a user who is not enrolled can enrol, and sees ECAPA-TDNN and its threshold', async () => {
+  it('opens from its home tile; a voice not enrolled offers only the enrolment, ECAPA-TDNN behind the info control', async () => {
     await openVoice()
-    expect(await screen.findByText('Not enrolled yet.')).toBeTruthy()
+    expect(await screen.findByText('Not enrolled yet')).toBeTruthy()
     expect((screen.getByRole('button', { name: 'Enrol my voice' }) as HTMLButtonElement).disabled).toBe(false)
-    expect(screen.getByRole('heading', { name: 'ECAPA-TDNN' })).toBeTruthy()
-    expect(screen.getByText(/Accepts above 0.25, SpeechBrain’s own verification threshold/)).toBeTruthy()
-    expect(screen.getByText(/equal error rate of 0.80%/)).toBeTruthy()
-    expect(screen.getByText('The face has its own page, from the home screen.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Verify (1:1)' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Delete the voice enrolment' })).toBeNull()
+    const card = await about('About the voice')
+    expect(card).toContain('Accepts above 0.25, SpeechBrain’s own verification threshold')
+    expect(card).toContain('equal error rate of 0.80%')
   })
 
   it('shows when the voice was enrolled, and deletes the enrolment only after a confirmation', async () => {
     server.voice = { enrolled: true, enrolled_at: '2026-11-11T12:00:00+00:00' }
     await openVoice()
-    expect(await screen.findByText(/^Enrolled on .*2026/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Enrol my voice again' })).toBeTruthy()
+    expect(await screen.findByText('Enrolled')).toBeTruthy()
+    expect(screen.getByText(/^Since .*2026/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Enrol again' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Delete the voice enrolment' }))
-    expect(screen.getByRole('alertdialog').textContent).toContain('Delete your voice enrolment?')
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    const ask = await screen.findByRole('alertdialog')
+    expect(ask.textContent).toContain('Delete your voice enrolment?')
+    expect(ask.textContent).toContain('verification attempts are erased. Identification attempts stay')
+    fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
     expect(server.voiceDeletes).toBe(0)
     fireEvent.click(screen.getByRole('button', { name: 'Delete the voice enrolment' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-    expect(await screen.findByText(/The voice enrolment was deleted/)).toBeTruthy()
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('The voice enrolment was deleted')).toBeTruthy()
     expect(server.voiceDeletes).toBe(1)
-    expect(await screen.findByText('Not enrolled yet.')).toBeTruthy()
+    expect(await screen.findByText('Not enrolled yet')).toBeTruthy()
   })
 
   it('cannot start an enrolment when the voice engine is not set up', async () => {
@@ -2633,373 +2672,119 @@ describe('the voice (H54)', () => {
     expect((screen.getByRole('button', { name: 'Enrol my voice' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('opens the enrolment with its first sentence; without a microphone interface it says so', async () => {
+  it('enrols from the microphone only: without a microphone the glass says so and the headline follows', async () => {
     await openVoice()
     fireEvent.click(await screen.findByRole('button', { name: 'Enrol my voice' }))
-    expect(await screen.findByRole('heading', { name: 'Enrolling your voice' })).toBeTruthy()
-    expect(screen.getByText('Recording 1 of 3')).toBeTruthy()
-    expect(await screen.findByText('No microphone is connected.')).toBeTruthy() // jsdom has no media interface
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(await screen.findByText('Not enrolled yet.')).toBeTruthy()
+    expect(await screen.findByText('No microphone is connected.')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'No microphone can be used' })).toBeTruthy()
+    expect(screen.queryByTestId('voice-file')).toBeNull()
+    expect((screen.getByRole('button', { name: 'Record' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('speaks Hebrew, right to left', async () => {
     await openVoice('he')
-    expect(await screen.findByText('עוד לא נרשם.')).toBeTruthy()
+    expect(await screen.findByText('עוד לא נרשם')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'רישום הקול שלי' })).toBeTruthy()
     expect(appDirection()).toBe('rtl')
   })
 })
 
-describe('voice enrolment (H54)', () => {
-  // A stand-in for the microphone: it shows the sentence it was given, and its button hands over the next
-  // recording of the queue, as the panel does after five seconds of recording.
-  let queue: string[] = []
-  function FakePanel({ busy, sentence, onRecorded }: PanelProps) {
-    return (
-      <div>
-        <p data-testid="sentence">{sentence}</p>
-        <button type="button" disabled={busy} onClick={() => onRecorded({ recording: queue.shift() ?? 'voice', capturedAt: new Date().toISOString(), pcm: new Int16Array(800) })}>
-          Fake recording
-        </button>
-      </div>
-    )
-  }
+describe('voice recordings from the microphone (H54 to H56), flow 4', () => {
+  beforeEach(() => {
+    microphone.present = true
+    microphone.queue = []
+  })
+  afterEach(() => {
+    microphone.present = false
+  })
 
-  function enrol(language: Language = 'en') {
+  function enrol(saved: Array<{ saved: VoiceSaved; kept: KeptRecording[] }>, language: Language = 'en') {
     server.current = server.add('dana', 'user', { language })
-    const saved: Array<{ saved: VoiceSaved; kept: KeptRecording[] }> = []
     render(<MemoryRouter><SessionProvider>
-      <VoiceEnrolment method={VOICE_METHOD} Panel={FakePanel} onSaved={(result, kept) => saved.push({ saved: result, kept })} onLeave={() => undefined} />
+      <VoiceEnrol method={VOICE_METHOD} onSaved={(result, kept) => saved.push({ saved: result, kept })} onLeave={() => undefined} />
     </SessionProvider></MemoryRouter>)
-    return saved
   }
-
   async function recordOnce() {
-    const button = await screen.findByRole('button', { name: 'Fake recording' }) as HTMLButtonElement
-    await waitFor(() => expect(button.disabled).toBe(false))
+    const button = await screen.findByRole('button', { name: 'Record' }) as HTMLButtonElement
+    await waitFor(() => expect(button.disabled).toBe(false), { timeout: 3000 })
     fireEvent.click(button)
   }
 
-  it('checks every recording at once, shows another sentence each time and enrols three that pass', async () => {
-    queue = ['one', 'two', 'three']
-    const saved = enrol()
-    expect(screen.getByTestId('sentence').textContent).toBe('The sun rises over the hills, and the wind blows in from the sea.')
+  it('reads another sentence for each recording, keeps three that pass, and hands over their samples', async () => {
+    const saved: Array<{ saved: VoiceSaved; kept: KeptRecording[] }> = []
+    enrol(saved)
+    expect(await screen.findByRole('heading', { name: 'The sun rises over the hills, and the wind blows in from the sea.' })).toBeTruthy()
+    expect(screen.getByText('Recording 1 of 3')).toBeTruthy()
     await recordOnce()
-    expect(await screen.findByText('Recording 1 was kept.')).toBeTruthy()
-    expect(screen.getByTestId('sentence').textContent).toBe('In the morning we drink hot coffee, and then we set out on our way.')
+    expect(await screen.findByText('Recording 1 kept')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'In the morning we drink hot coffee, and then we set out on our way.' })).toBeTruthy()
     await recordOnce()
     await recordOnce()
-    await waitFor(() => expect(saved.length).toBe(1))
-    expect(server.voiceChecked).toEqual(['one', 'two', 'three'])
+    await waitFor(() => expect(saved.length).toBe(1), { timeout: 5000 })
+    expect(server.voiceChecked).toHaveLength(3)
+    expect(server.voiceChecked.every((recording) => recording.startsWith('UklGR'))).toBe(true) // each a WAV made in the page
     expect(server.voiceEnrolments).toEqual([3])
-    expect(saved[0]!.kept.map((item) => [item.number, item.recording])).toEqual([[1, 'one'], [2, 'two'], [3, 'three']])
-  })
+    expect(saved[0]!.kept.map((item) => [item.number, item.pcm.length])).toEqual([[1, 80000], [2, 80000], [3, 80000]])
+  }, 15000)
 
-  it('shows why a recording was not kept, and counts it among the recordings made', async () => {
-    queue = ['quiet']
-    enrol()
+  it('says why a recording was not kept, its checks behind the glass’s info control, and moves to the next sentence', async () => {
+    microphone.queue = ['silence']
+    enrol([])
     await recordOnce()
-    expect(await screen.findByText('The recording was not kept:')).toBeTruthy()
-    expect(screen.getByText(/Speech heard: 0.8 seconds of speech, 31 dB above the room’s noise; at least 2 needed/)).toBeTruthy()
-    expect(screen.getByText(/Length: 5.0 seconds, 3 to 30 needed/)).toBeTruthy()
-    expect(screen.getByText('Recording 1 of 3')).toBeTruthy() // nothing was kept
-    expect(screen.getByTestId('sentence').textContent).toBe('In the morning we drink hot coffee, and then we set out on our way.')
+    expect(await screen.findByText('Too little speech was heard: read the whole sentence')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'In the morning we drink hot coffee, and then we set out on our way.' })).toBeTruthy()
+    expect(await about('The recording’s checks')).toContain('Speech heard: 0.8 seconds of speech, 31 dB above the room’s noise; at least 2 needed')
   })
 
-  it('records another when three do not match each other, and shows how alike they are', async () => {
-    queue = ['one', 'two', 'other', 'four']
+  it('makes room for one more recording when three do not match each other', async () => {
     server.voiceAnswers = [{ status: 'another', threshold: 0.25, kept: 3, pairs: [
       { probe: 2, reference: 1, score: 0.7, accepted: true }, { probe: 3, reference: 1, score: 0.08, accepted: false },
       { probe: 3, reference: 2, score: 0.11, accepted: false }] }]
-    const saved = enrol()
+    const saved: Array<{ saved: VoiceSaved; kept: KeptRecording[] }> = []
+    enrol(saved)
     await recordOnce()
     await recordOnce()
     await recordOnce()
-    expect(await screen.findByText(/do not all match each other well enough. Record another/)).toBeTruthy()
-    expect(screen.getByText('Recordings 1 and 3')).toBeTruthy()
-    expect(screen.getByText('Recording 4 of 4')).toBeTruthy()
+    expect(await screen.findByText('They do not all match yet: one more recording', {}, { timeout: 4000 })).toBeTruthy()
+    expect(screen.getByText('Place 4, empty')).toBeTruthy()
+    expect(screen.getByText('Recordings 1 and 3: 0.080, not above the threshold')).toBeTruthy()
     await recordOnce()
-    await waitFor(() => expect(saved.length).toBe(1))
+    await waitFor(() => expect(saved.length).toBe(1), { timeout: 5000 })
     expect(server.voiceEnrolments).toEqual([3, 4])
-  })
+  }, 15000)
 
-  it('speaks Hebrew, with the Hebrew sentences', async () => {
-    queue = ['one']
-    enrol('he')
-    expect(await screen.findByRole('heading', { name: 'רישום הקול' })).toBeTruthy()
-    expect(screen.getByTestId('sentence').textContent).toBe('השמש זורחת מעל הגבעות, והרוח נושבת מן הים.')
-  })
-
-  it('shows the enrolled voice: each recording’s waveform and checks, the pairs against the threshold, and what was stored', () => {
-    const kept: KeptRecording[] = [1, 2, 3].map((number) => ({ number, recording: '', capturedAt: '', pcm: new Int16Array(1600).fill(1000 * number) }))
-    render(<MemoryRouter><SessionProvider><VoiceResult saved={VOICE_SAVED} kept={kept} rate={16000} onDone={() => undefined} /></SessionProvider></MemoryRouter>)
-    expect(screen.getByRole('heading', { name: 'Your voice is enrolled' })).toBeTruthy()
-    expect(screen.getAllByRole('img').map((item) => item.getAttribute('aria-label'))).toEqual(
-      ['The waveform of recording 1', 'The waveform of recording 2', 'The waveform of recording 3'])
-    expect(screen.getAllByRole('button', { name: 'Play' }).every((button) => (button as HTMLButtonElement).disabled)).toBe(true) // no audio in jsdom
-    expect(screen.getAllByText(/Speech heard: 3.4 seconds of speech/).length).toBe(3)
-    expect(screen.getByText('Recordings 1 and 2')).toBeTruthy()
-    expect(screen.getByText(/Stored: 3 recordings, each sealed with AES-256-GCM, and 3 embeddings of 192 numbers each/)).toBeTruthy()
-  })
-})
-
-describe('voice verification (H55)', () => {
-  async function openVoiceAs(enrolled: boolean, language: Language = 'en') {
-    if (enrolled) server.voice = { enrolled: true, enrolled_at: '2026-11-11T12:00:00+00:00' }
-    server.add('dana', 'user', { language })
-    open('/sign-in')
-    await signIn('dana', 'dana password 1')
-    fireEvent.click(await cardLink(language === 'he' ? 'קול' : 'Voice'))
-  }
-
-  // A stand-in for the microphone, as in the enrolment's tests.
-  let queue: string[] = []
-  function FakePanel({ busy, sentence, onRecorded }: PanelProps) {
-    return (
-      <div>
-        <p data-testid="sentence">{sentence}</p>
-        <button type="button" disabled={busy} onClick={() => onRecorded({ recording: queue.shift() ?? 'voice', capturedAt: new Date().toISOString(), pcm: new Int16Array(800) })}>
-          Fake recording
-        </button>
-      </div>
-    )
-  }
-
-  function verifyHere() {
+  it('verifies with the last sentence, and the result keeps the page’s own recording', async () => {
     server.current = server.add('dana', 'user')
+    const outcomes: VoiceOutcome[] = []
     render(<MemoryRouter><SessionProvider>
-      <VoiceVerification method={VOICE_METHOD} enrolled Panel={FakePanel} onEnrol={() => undefined} onLeave={() => undefined} />
+      <VoiceCapture mode="verify" source="device" method={VOICE_METHOD} onResult={(outcome) => outcomes.push(outcome)}
+        onLeave={() => undefined} onEnrol={() => undefined} onAgain={() => undefined} />
     </SessionProvider></MemoryRouter>)
-  }
-
-  it('offers the enrolment first when the voice is not enrolled, or a way home (H15)', async () => {
-    await openVoiceAs(false)
-    fireEvent.click(await screen.findByRole('button', { name: 'Verify my voice (1:1)' }))
-    expect(await screen.findByText(/Voice verification is not available yet: your voice is not enrolled/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Home' }))
-    fireEvent.click(await cardLink('Voice')) // the home screen's voice card
-    fireEvent.click(await screen.findByRole('button', { name: 'Verify my voice (1:1)' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Enrol my voice' }))
-    expect(await screen.findByRole('heading', { name: 'Enrolling your voice' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'The numbers seven, four and nine are written on the board.' })).toBeTruthy()
+    expect(screen.getByText('Read it aloud')).toBeTruthy()
+    await recordOnce()
+    await waitFor(() => expect(outcomes.length).toBe(1), { timeout: 3000 })
+    expect(server.voiceSent.map((sent) => sent.source)).toEqual(['device'])
+    expect(outcomes[0]!.probe.length).toBe(80000)
   })
 
-  it('opens on ECAPA-TDNN’s card with the live verification and Back, before any microphone', async () => {
-    await openVoiceAs(true)
-    fireEvent.click(await screen.findByRole('button', { name: 'Verify my voice (1:1)' }))
-    expect(screen.getByRole('heading', { name: 'Verify your voice' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Live verification' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Upload an existing recording' })).toBeTruthy() // H57
-    expect(screen.queryByRole('meter')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
-    expect(await screen.findByRole('button', { name: 'Enrol my voice again' })).toBeTruthy()
-  })
-
-  it('reads the last sentence and shows the new recording beside the closest enrolled one, then returns to the choice', async () => {
-    queue = ['voice']
-    verifyHere()
-    fireEvent.click(screen.getByRole('button', { name: 'Live verification' }))
-    expect(screen.getByTestId('sentence').textContent).toBe('The numbers seven, four and nine are written on the board.')
-    fireEvent.click(screen.getByRole('button', { name: 'Fake recording' }))
-    expect(await screen.findByRole('heading', { name: 'Your voice matches' })).toBeTruthy()
-    expect(server.voiceVerifications).toBe(1)
-    expect(screen.getAllByRole('img').map((item) => item.getAttribute('aria-label'))).toEqual(['New recording', 'Enrolled recording 2'])
-    expect(screen.getByText('Similarity 0.712; a match needs more than 0.25.')).toBeTruthy()
-    expect(screen.getByText(/Processing took 0.16 s. The result and its encrypted recording were saved./)).toBeTruthy()
-    expect(screen.getAllByText(/^Enrolled recording [123]$/).length).toBe(4) // the row's label and the three comparisons
-    fireEvent.click(screen.getByRole('button', { name: 'Verify again' }))
-    expect(screen.getByRole('button', { name: 'Live verification' })).toBeTruthy()
-  })
-
-  it('ends a refused recording on its own outcome screen, whose Verify again returns to the choice', async () => {
-    queue = ['quiet']
-    verifyHere()
-    fireEvent.click(screen.getByRole('button', { name: 'Live verification' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Fake recording' }))
-    expect(await screen.findByRole('heading', { name: 'The recording did not pass its checks' })).toBeTruthy()
-    expect(screen.getByText(/Speech heard: 0.6 seconds of speech; at least 2 needed/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Verify again' }))
-    expect(screen.getByRole('button', { name: 'Live verification' })).toBeTruthy()
-  })
-
-  it('speaks Hebrew', async () => {
-    await openVoiceAs(true, 'he')
-    fireEvent.click(await screen.findByRole('button', { name: 'אימות הקול שלי (1:1)' }))
-    expect(screen.getByRole('button', { name: 'אימות חי' })).toBeTruthy()
-  })
-})
-
-describe('voice identification (H56)', () => {
-  const original = window.matchMedia
-  afterEach(() => {
-    window.matchMedia = original
-  })
-
-  function reducedMotion() {
-    window.matchMedia = ((query: string) => ({
-      matches: query === '(prefers-reduced-motion: reduce)', media: query, onchange: null, addListener: () => undefined,
-      removeListener: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined,
-      dispatchEvent: () => false,
-    })) as typeof window.matchMedia
-  }
-
-  async function openVoiceAs(enrolled: boolean, language: Language = 'en') {
-    if (enrolled) server.voice = { enrolled: true, enrolled_at: '2026-11-11T12:00:00+00:00' }
-    server.add('dana', 'user', { language })
-    open('/sign-in')
-    await signIn('dana', 'dana password 1')
-    fireEvent.click(await cardLink(language === 'he' ? 'קול' : 'Voice'))
-  }
-
-  // A stand-in for the microphone, as in the enrolment's tests.
-  let queue: string[] = []
-  function FakePanel({ busy, sentence, onRecorded }: PanelProps) {
-    return (
-      <div>
-        <p data-testid="sentence">{sentence}</p>
-        <button type="button" disabled={busy} onClick={() => onRecorded({ recording: queue.shift() ?? 'voice', capturedAt: new Date().toISOString(), pcm: new Int16Array(800) })}>
-          Fake recording
-        </button>
-      </div>
-    )
-  }
-
-  function identifyHere() {
-    reducedMotion()
+  it('ends a refused recording on the capture, whose Try again starts it again', async () => {
+    microphone.queue = ['silence']
     server.current = server.add('dana', 'user')
+    let again = 0
     render(<MemoryRouter><SessionProvider>
-      <VoiceIdentification method={VOICE_METHOD} enrolled Panel={FakePanel} onEnrol={() => undefined} onLeave={() => undefined} />
+      <VoiceCapture mode="identify" source="device" method={VOICE_METHOD} onResult={() => undefined}
+        onLeave={() => undefined} onEnrol={() => undefined} onAgain={() => { again += 1 }} />
     </SessionProvider></MemoryRouter>)
-  }
-
-  function view(result: VoiceIdentificationResult) {
-    render(<MemoryRouter><SessionProvider>
-      <VoiceIdentificationView result={result} probe={new Int16Array(800)} rate={16000} onAgain={() => undefined} onLeave={() => undefined} />
-    </SessionProvider></MemoryRouter>)
-  }
-
-  it('offers the enrolment first when the voice is not enrolled, or a way home (H15)', async () => {
-    await openVoiceAs(false)
-    fireEvent.click(await screen.findByRole('button', { name: 'Identify (1:N)' }))
-    expect(screen.getByRole('heading', { name: 'Voice identification (1:N)' })).toBeTruthy()
-    expect(screen.getByText(/Voice identification is not available yet: your voice is not enrolled/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Home' }))
-    fireEvent.click(await cardLink('Voice'))
-    fireEvent.click(await screen.findByRole('button', { name: 'Identify (1:N)' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Enrol my voice' }))
-    expect(await screen.findByRole('heading', { name: 'Enrolling your voice' })).toBeTruthy()
-    expect(server.voiceIdentifications).toBe(0)
-  })
-
-  it('opens on ECAPA-TDNN’s card with the live identification and Back, before any microphone', async () => {
-    await openVoiceAs(true)
-    fireEvent.click(await screen.findByRole('button', { name: 'Identify (1:N)' }))
-    expect(screen.getByRole('heading', { name: 'Voice identification (1:N)' })).toBeTruthy()
-    expect(screen.getByText(/Other users appear anonymously, without a recording or a name/)).toBeTruthy()
-    expect(screen.getByText(/the search itself is one database query/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Live identification' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Upload an existing recording' })).toBeTruthy() // H57
-    expect(screen.queryByRole('meter')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
-    expect(await screen.findByRole('button', { name: 'Enrol my voice again' })).toBeTruthy()
-    expect(server.voiceIdentifications).toBe(0)
-  })
-
-  it('reads the last sentence, ranks the candidates and puts the caller’s own recording beside the new one', async () => {
-    queue = ['voice']
-    identifyHere()
-    fireEvent.click(screen.getByRole('button', { name: 'Live identification' }))
-    expect(screen.getByTestId('sentence').textContent).toBe('The numbers seven, four and nine are written on the board.')
-    fireEvent.click(screen.getByRole('button', { name: 'Fake recording' }))
-    expect(await screen.findByRole('heading', { name: 'A matching voice was found' })).toBeTruthy()
-    expect(server.voiceIdentifications).toBe(1)
-    expect(screen.getAllByText('Your voice')).toHaveLength(2) // the leader line and its row
-    expect(screen.getByText('Highest similarity 0.749; a match needs more than 0.25.')).toBeTruthy()
-    expect(screen.getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([
-      '1Your voice0.749above the threshold', '2Another registered user0.188not above the threshold',
-      '3Another registered user0.041not above the threshold'])
-    expect(screen.getByRole('table', { name: 'Leading candidates, 3 of 3' })).toBeTruthy()
-    expect(screen.getAllByRole('img').map((item) => item.getAttribute('aria-label'))).toEqual(['New recording', 'Your enrolled recording 3'])
-    expect(screen.getByText(/^Your enrolled recording, rank 1 in the list, beside the new one/)).toBeTruthy()
-    expect(screen.getByText('3 voice enrolments, 9 recordings, in this search.')).toBeTruthy()
-    expect(screen.getByText('Processing took 0.17 s. The result and its encrypted recording were saved.')).toBeTruthy()
-    expect(screen.getByText('Source: the microphone.')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Identify again' }))
-    expect(screen.getByRole('button', { name: 'Live identification' })).toBeTruthy()
-  })
-
-  it('plays the pass over the gallery once, then shows the result', async () => {
-    view(VOICE_IDENTIFIED)
-    expect(screen.getByRole('heading', { name: 'Voice identification (1:N)' })).toBeTruthy()
-    expect(screen.getByText('Searching the enrolled voices…')).toBeTruthy()
-    expect(document.querySelectorAll('.gallery-sweep.passing span')).toHaveLength(12)
-    expect(screen.queryByRole('table')).toBeNull()
-    expect(await screen.findByRole('heading', { name: 'A matching voice was found' })).toBeTruthy()
-    expect(document.querySelector('.gallery-sweep')).toBeNull()
-  })
-
-  it('names another user’s leading voice only anonymously, and says why no recording is shown', () => {
-    reducedMotion()
-    const { view: _shown, ...unseen } = VOICE_IDENTIFIED
-    view({ ...unseen, score: 0.81, enrolments: 6, gallery_size: 18,
-      candidates: [0.81, 0.4, 0.3, 0.2, 0.1].map((score, index) => ({ rank: index + 1, own: false, score, accepted: score > 0.25 })) })
-    expect(screen.getByRole('heading', { name: 'A matching voice was found' })).toBeTruthy()
-    expect(screen.getAllByText('Another registered user')).toHaveLength(6) // the leader line and five rows
-    expect(screen.queryAllByRole('img')).toHaveLength(0)
-    expect(screen.queryByRole('button', { name: 'Play' })).toBeNull()
-    expect(screen.getByText(/^Your own voice is not among the candidates shown/)).toBeTruthy()
-    expect(screen.getByRole('table', { name: 'Leading candidates, 5 of 6' })).toBeTruthy()
-    expect(screen.getByText('6 voice enrolments, 18 recordings, in this search.')).toBeTruthy()
-  })
-
-  it('reports a tie without choosing a candidate, and a leader below the threshold as not found', () => {
-    reducedMotion()
-    view({ ...VOICE_IDENTIFIED, tied_leaders: 2, candidates: [{ rank: 1, own: true, score: 0.749, accepted: true },
-      { rank: 2, own: false, score: 0.749, accepted: true }, { rank: 3, own: false, score: 0.041, accepted: false }] })
-    expect(screen.getByText('2 candidates share the highest similarity. The result does not select a unique candidate.')).toBeTruthy()
-    cleanup()
-    view({ ...VOICE_IDENTIFIED, score: 0.2, accepted: false, enrolments: 1, gallery_size: 3,
-      candidates: [{ rank: 1, own: true, score: 0.2, accepted: false }] })
-    expect(screen.getByRole('heading', { name: 'No matching voice was found' })).toBeTruthy()
-    expect(screen.getByText('One voice enrolment, 3 recordings, in this search.')).toBeTruthy()
-    expect(screen.getAllByText('Your voice')).toHaveLength(1)
-  })
-
-  it('ends a refused recording or a changed gallery on an outcome screen, whose Identify again returns to the choice', async () => {
-    queue = ['quiet', 'voice']
-    server.voiceIdentifyErrors = ['', 'gallery_changed']
-    identifyHere()
-    fireEvent.click(screen.getByRole('button', { name: 'Live identification' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Fake recording' }))
-    expect(await screen.findByRole('heading', { name: 'The recording did not pass its checks' })).toBeTruthy()
-    expect(screen.getByText(/Speech heard: 0.6 seconds of speech; at least 2 needed/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Identify again' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Live identification' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Fake recording' }))
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'An enrolled voice or an account changed during the search. Start a new search to use the current enrolments.')
-    fireEvent.click(screen.getByRole('button', { name: 'Identify again' }))
-    expect(screen.getByRole('button', { name: 'Live identification' })).toBeTruthy()
-    expect(server.voiceIdentifications).toBe(2)
-  })
-
-  it('says before a deletion that identification attempts stay, without the link', async () => {
-    await openVoiceAs(true)
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete the voice enrolment' }))
-    expect(screen.getByRole('alertdialog').textContent).toContain(
-      'Identification (1:N) attempts and their recordings stay stored, with the link to this enrolment removed.')
-  })
-
-  it('speaks Hebrew, right to left', async () => {
-    await openVoiceAs(true, 'he')
-    fireEvent.click(await screen.findByRole('button', { name: 'זיהוי (1:N)' }))
-    expect(screen.getByRole('heading', { name: 'זיהוי קול (1:N)' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'זיהוי חי' })).toBeTruthy()
-    expect(appDirection()).toBe('rtl')
+    await recordOnce()
+    expect(await screen.findByRole('heading', { name: 'This recording cannot be used' })).toBeTruthy()
+    expect(screen.getByText('Too little speech was heard: read the whole sentence')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(again).toBe(1)
   })
 })
 
-describe('voice recordings from files (H57)', () => {
+describe('voice verification and identification (H55 to H57), flow 4', () => {
   const MP3 = new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 1, 2, 3]) // "ID3", the start of an MP3's tag
   const FLAC = new Uint8Array([0x66, 0x4c, 0x61, 0x43, 0, 0, 0, 0x22]) // "fLaC"
   const WAV = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x24, 0, 0, 0, 0x57, 0x41, 0x56, 0x45]) // "RIFF" and "WAVE"
@@ -3007,81 +2792,135 @@ describe('voice recordings from files (H57)', () => {
   const drag = (type: 'dragEnter' | 'dragLeave' | 'drop', files: File[] = []) =>
     fireEvent[type](window, { dataTransfer: { types: ['Files'], files } })
 
-  async function openVoiceAs(language: Language = 'en') {
+  async function enrolled(language: Language = 'en') {
     server.voice = { enrolled: true, enrolled_at: '2026-11-11T12:00:00+00:00' }
     server.add('dana', 'user', { language })
     open('/sign-in')
     await signIn('dana', 'dana password 1')
     fireEvent.click(await cardLink(language === 'he' ? 'קול' : 'Voice'))
+    await screen.findByText(language === 'he' ? 'נרשם' : 'Enrolled')
+  }
+  async function from(pill: string, item: string) {
+    fireEvent.click(await screen.findByRole('button', { name: pill }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: new RegExp(`^${item}`) }))
   }
 
-  it('offers an existing recording beside the live choice in 1:1 and 1:N, and enrolment offers none', async () => {
-    await openVoiceAs()
-    fireEvent.click(await screen.findByRole('button', { name: 'Verify my voice (1:1)' }))
-    expect(screen.getByRole('button', { name: 'Upload an existing recording' })).toBeTruthy()
-    expect(screen.getByText(/WAV, MP3 or OGG, up to 10 MB, 3 seconds to 2 minutes long, at 16 kHz or more/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Identify (1:N)' }))
-    expect(screen.getByRole('button', { name: 'Upload an existing recording' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Enrol my voice again' }))
-    expect(await screen.findByRole('heading', { name: 'Enrolling your voice' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Upload an existing recording' })).toBeNull()
+  it('offers the microphone or a recording file from the pill, and opens the microphone only after that choice (H40, H53)', async () => {
+    await enrolled()
+    fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
+    const items = (await screen.findAllByRole('menuitem')).map((item) => item.textContent)
+    expect(items).toEqual(['MicrophoneOne recording now', 'Recording fileWAV, MP3 or OGG, up to 10 MB'])
+    expect(screen.queryByText('No microphone is connected.')).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Microphone/ }))
+    expect(await screen.findByText('No microphone is connected.')).toBeTruthy()
     expect(screen.queryByTestId('voice-file')).toBeNull()
+    drag('dragEnter')
+    expect(screen.queryByText('Drop the recording')).toBeNull() // the microphone's screen takes no file
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(await screen.findByRole('button', { name: 'Verify (1:1)' })).toBeTruthy()
+    expect(server.voiceVerifications).toBe(0)
   })
 
-  it('sends a chosen file’s content alone; the result shows the recording compared and its source, and Verify again returns to the choice', async () => {
-    await openVoiceAs()
-    fireEvent.click(await screen.findByRole('button', { name: 'Verify my voice (1:1)' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Upload an existing recording' }))
-    expect(screen.getByText('Drag a recording here, or choose a file.')).toBeTruthy()
-    expect(screen.queryByText('No microphone is connected.')).toBeNull() // the file screen opens no microphone
+  it('sends a chosen file’s content alone; the result shows both recordings, the similarity and its details', async () => {
+    await enrolled()
+    await from('Verify (1:1)', 'Recording file')
+    expect(await screen.findByRole('heading', { name: 'Choose a recording' })).toBeTruthy()
     choose([new File([MP3], 'my voice note.mp3', { type: 'audio/mpeg' })])
     expect(await screen.findByRole('heading', { name: 'Your voice matches' })).toBeTruthy()
     expect(server.voiceSent).toEqual([{ recording: btoa(String.fromCharCode(...MP3)), source: 'file' }])
     expect(JSON.stringify(server.voiceSent)).not.toContain('note')
-    expect(screen.getByText('Source: a recording file, MP3, 44.1 kHz, 2 channels, 12.0 seconds; compared at 16 kHz, one channel.')).toBeTruthy()
-    expect(screen.getAllByRole('img').map((item) => item.getAttribute('aria-label'))).toEqual(['New recording', 'Enrolled recording 2'])
+    expect(screen.getByRole('button', { name: 'Play new recording' })).toBeTruthy() // no speakers in the tests
+    expect(screen.getByRole('button', { name: 'Play enrolled recording 2' })).toBeTruthy()
+    await waitFor(() => expect(document.querySelector('.match-count strong')?.textContent).toBe('0.712'))
+    expect(screen.getByText('192 features compared')).toBeTruthy()
+    const details = await about('About this result')
+    expect(details).toContain('Enrolled recording 10.655 above the threshold')
+    expect(details).toContain('Source: a recording file, MP3, 44.1 kHz, 2 channels, 12.0 seconds; compared at 16 kHz, one channel.')
+    expect(details).toContain('The middle ring compares the two voices feature by feature')
     fireEvent.click(screen.getByRole('button', { name: 'Verify again' }))
-    expect(screen.getByRole('button', { name: 'Upload an existing recording' })).toBeTruthy()
+    expect(await screen.findByRole('menuitem', { name: /^Microphone/ })).toBeTruthy()
   })
 
-  it('takes one dropped file of up to 10 MB in identification, and ends a refused one on its outcome screen with its checks', async () => {
-    await openVoiceAs()
-    fireEvent.click(await screen.findByRole('button', { name: 'Identify (1:N)' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Upload an existing recording' }))
+  it('takes one dropped file of up to 10 MB; identification ranks the candidates and keeps other users anonymous', async () => {
+    await enrolled()
+    await from('Identify (1:N)', 'Recording file')
     drag('dragEnter')
-    expect(screen.getByText('Drop the recording to use it')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Drop the recording' })).toBeTruthy()
     drag('dragLeave')
-    expect(screen.queryByText('Drop the recording to use it')).toBeNull()
     drag('drop', [new File([MP3], 'a.mp3'), new File([MP3], 'b.mp3')])
     expect(await screen.findByText('Use one recording at a time.')).toBeTruthy()
     choose([new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'long.wav')])
     expect(await screen.findByText('The file is larger than 10 MB.')).toBeTruthy()
     expect(server.voiceIdentifications).toBe(0)
-    drag('drop', [new File([FLAC], 'voice.flac')])
-    expect(await screen.findByRole('heading', { name: 'The recording did not pass its checks' })).toBeTruthy()
-    expect(screen.getByText(/A WAV, MP3 or OGG recording: only WAV, MP3 and OGG recordings can be used/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Identify again' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Upload an existing recording' }))
-    drag('drop', [new File([WAV], 'phone.wav')])
-    expect(await screen.findByText(/Sample rate: 8 kHz; 16 to 192 kHz needed/)).toBeTruthy()
-    expect(screen.getByText(/A WAV, MP3 or OGG recording: WAV \(PCM_16\)/)).toBeTruthy()
-    expect(screen.getByText(/Channels: 1 channels; one or two needed/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Identify again' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Upload an existing recording' }))
+    drag('dragEnter')
     drag('drop', [new File([MP3], 'me.mp3')])
-    expect(await screen.findByRole('heading', { name: 'A matching voice was found' })).toBeTruthy()
-    expect(screen.getByText(/^Source: a recording file, MP3, 44.1 kHz/)).toBeTruthy()
-    expect(server.voiceSent.map((sent) => sent.source)).toEqual(['file', 'file', 'file'])
+    // The new recording rests on the glass, then the gallery is passed over (600 ms), then the result.
+    expect(await screen.findByRole('heading', { name: 'A match was found' }, { timeout: 4000 })).toBeTruthy()
+    expect(server.voiceSent.map((sent) => sent.source)).toEqual(['file'])
+    expect(screen.getByText(/Your enrolment leads/)).toBeTruthy()
+    expect(within(screen.getByRole('list', { name: 'Leading candidates, 3 of 3' })).getAllByRole('listitem').map((item) => item.textContent))
+      .toEqual(['1Your voice0.749', '2Another user0.188', '3Another user0.041'])
+    expect(screen.getByRole('button', { name: 'Play your enrolled recording 3' })).toBeTruthy()
+    expect(await about('About this result')).toContain('3 voice enrolments, 9 recordings, in this search.')
   })
 
-  it('speaks Hebrew', async () => {
-    await openVoiceAs('he')
-    fireEvent.click(await screen.findByRole('button', { name: 'אימות הקול שלי (1:1)' }))
-    fireEvent.click(screen.getByRole('button', { name: 'העלאת הקלטה קיימת' }))
-    expect(screen.getByText('אפשר לגרור לכאן הקלטה, או לבחור קובץ.')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'בחירת קובץ הקלטה' })).toBeTruthy()
+  it('keeps a refused file on the capture with its reason, its checks behind the glass’s info control', async () => {
+    await enrolled()
+    await from('Verify (1:1)', 'Recording file')
+    choose([new File([FLAC], 'voice.flac')])
+    expect(await screen.findByRole('heading', { name: 'This recording cannot be used' })).toBeTruthy()
+    expect(screen.getByText('Only WAV, MP3 and OGG recordings can be used')).toBeTruthy()
+    expect(await about('The recording’s checks')).toContain('A WAV, MP3 or OGG recording: only WAV, MP3 and OGG recordings can be used')
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    choose([new File([WAV], 'phone.wav')])
+    expect(await screen.findByText('Its sample rate is too low: 16 kHz or more is needed')).toBeTruthy()
+    const checks = await about('The recording’s checks')
+    expect(checks).toContain('Sample rate: 8 kHz; 16 to 192 kHz needed')
+    expect(checks).toContain('A WAV, MP3 or OGG recording: WAV (PCM_16)')
+    expect(screen.getByRole('button', { name: 'Choose another recording' })).toBeTruthy()
+  })
+
+  it('names another user’s leading voice only anonymously, says why no recording is shown, and reports a tie', () => {
+    const { view: _shown, ...unseen } = VOICE_IDENTIFIED
+    const shown = (result: VoiceIdentificationResult) => render(<MemoryRouter><SessionProvider>
+      <VoiceIdentifyResult result={result} probe={new Int16Array(800)} rate={16000} onAgain={() => undefined} onLeave={() => undefined} />
+    </SessionProvider></MemoryRouter>)
+    shown({ ...unseen, score: 0.81, enrolments: 6, gallery_size: 18,
+      candidates: [0.81, 0.4, 0.3, 0.2, 0.1].map((score, index) => ({ rank: index + 1, own: false, score, accepted: score > 0.25 })) })
+    expect(screen.getByRole('heading', { name: 'A match was found' })).toBeTruthy()
+    expect(screen.getByText(/Another registered user leads/)).toBeTruthy()
+    expect(screen.queryAllByRole('button', { name: /^Play/ })).toHaveLength(0)
+    expect(screen.getByText('None of the five is your enrolment, so no recording is shown.')).toBeTruthy()
+    cleanup()
+    shown({ ...VOICE_IDENTIFIED, tied_leaders: 2 })
+    expect(screen.getByText(/2 candidates share the highest similarity/)).toBeTruthy()
+    cleanup()
+    shown({ ...VOICE_IDENTIFIED, score: 0.2, accepted: false, candidates: [{ rank: 1, own: true, score: 0.2, accepted: false }] })
+    expect(screen.getByRole('heading', { name: 'No match was found' })).toBeTruthy()
+    expect(screen.getByText(/Nobody is above the threshold/)).toBeTruthy()
+  })
+
+  it('words a non-match, and shows the stored enrolment with a playable recording inside a ring of values for each', async () => {
+    render(<MemoryRouter><SessionProvider><VoiceVerifyResult result={{ ...VOICE_VERIFIED, score: 0.12, accepted: false }} probe={new Int16Array(800)}
+      rate={16000} onAgain={() => undefined} onLeave={() => undefined} /></SessionProvider></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Your voice does not match' })).toBeTruthy()
+    cleanup()
+    const kept = [1, 2, 3].map((number) => ({ number, recording: '', capturedAt: '', pcm: new Int16Array(1600).fill(1000 * number) }))
+    render(<MemoryRouter><SessionProvider><VoiceStored saved={VOICE_SAVED} kept={kept} rate={16000} onDone={() => undefined} /></SessionProvider></MemoryRouter>)
+    expect(screen.getByRole('heading', { name: 'Your voice is enrolled' })).toBeTruthy()
+    expect(screen.getByText('3 recordings, 192 features each')).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: /^Play recording [123]$/ })).toHaveLength(3)
+    expect(document.querySelectorAll('.stored-plate .value-ring path')).toHaveLength(3)
+    const details = await about('About this enrolment')
+    expect(details).toContain('Recordings 1 and 20.712 above the threshold')
+    expect(details).toContain('Stored: 3 recordings, each sealed with AES-256-GCM, and 3 embeddings of 192 numbers each.')
+  })
+
+  it('speaks Hebrew, right to left', async () => {
+    await enrolled('he')
+    fireEvent.click(screen.getByRole('button', { name: 'אימות (1:1)' }))
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['מיקרופוןהקלטה אחת עכשיו', 'קובץ הקלטהWAV, MP3 או OGG, עד 10 MB'])
+    expect(appDirection()).toBe('rtl')
   })
 })
 

@@ -230,7 +230,8 @@ app.whenReady().then(async () => {
     return { all, small }`)
   // The view transitions that the next actions start (Light Table 3, 2026-11-29): for each, the keyframes its snapshots
   // run once it is ready, as "old" or "new", with " app-bar" for the bar's own, " page-edge" for the page's lower edge
-  // and " hand" for the hands that fly between the home's tile and the fingers' screen (2026-11-30).
+  // and " hand" for the hands that fly between the home's tile and the fingers' screen (2026-11-30); " face" and " voice"
+  // for the samples of flow 4 (2026-12-01).
   type Ran = { part: string; name: string; duration: number; delay: number }
   // The page's scroll as the scroll rule shows it: the marker of a scrolling area, the thumb's colour, the lower edge.
   type Scrolled = { marked: boolean; thumb: string; edge: number }
@@ -253,7 +254,8 @@ app.whenReady().then(async () => {
             entry.push({ part: part[1] + (pseudo.includes('(app-bar)') ? ' app-bar' : pseudo.includes('(page-edge)') ? ' page-edge'
               : pseudo.includes('(hand-') ? ' hand' : pseudo.includes('(finger-title)') ? ' title'
               : pseudo.includes('(capture-plate)') ? ' plate' : pseudo.includes('(enrol-glass)') ? ' glass'
-              : pseudo.includes('(template-') ? ' template' : pseudo.includes('(face-') ? ' face' : ''), name: a.animationName,
+              : pseudo.includes('(template-') ? ' template' : pseudo.includes('(face-') ? ' face'
+              : pseudo.includes('(voice-') ? ' voice' : ''), name: a.animationName,
               duration: timing.duration, delay: timing.delay })
           }
         }, () => {})
@@ -1204,130 +1206,42 @@ app.whenReady().then(async () => {
       await waitText('Not enrolled yet')
     }
 
-    // 3d. The voice (H54), when the throwaway server has the real voice engine (MBS_CHECK_VOICE). The microphone is
-    // Chromium's synthetic one, playing a synthetic recording in a loop (MBS_CHECK_VOICE_WAV: tones in bursts, never
-    // a person's voice), so its recordings pass the checks and match each other: the check enrols that synthetic
-    // voice through the real engine, looks at the result, and deletes the enrolment again.
+    // 3d. The voice (H54 to H57) in Light Table 3, flow 4 (2026-12-01), when the throwaway server has the real voice
+    // engine (MBS_CHECK_VOICE). The microphone is Chromium's synthetic one, playing a synthetic recording in a loop
+    // (MBS_CHECK_VOICE_WAV: tones in bursts, never a person's voice), so its recordings pass the checks and match each
+    // other: the check enrols that synthetic voice through the real engine, verifies and identifies it from the
+    // microphone and from files, and deletes the enrolment again.
     if (server.voice) {
-      const openCard = (name: string) => openTile(name.toLowerCase())
-      await waitText('Not enrolled yet')
-      await openCard('Voice')
-      await waitText('The voice is recognised by ECAPA-TDNN')
-      await waitText('Accepts above 0.25')
-      check('the voice screen shows ECAPA-TDNN, its threshold and the enrolment state (H54)',
-        (await has('Accepts above 0.25')) && (await has('Not enrolled yet.')) && (await has('0.80%')))
-      await shot('h54-a-voice-light')
-      nativeTheme.themeSource = 'dark'
-      await shot('h54-a-voice-dark')
-      nativeTheme.themeSource = 'light'
-      await click('Enrol my voice')
-      await waitText('Enrolling your voice')
-      await waitText('Each recording lasts 5 seconds', 30_000)
-      const meter = await until(() => page(`
-        const meter = document.querySelector('.level')
-        const now = Number(meter?.getAttribute('aria-valuenow'))
-        return now > -60 ? { now, lit: meter.querySelectorAll('i.on').length } : null`), 'the level meter', 15_000)
-      check('the level meter follows the microphone (H54)', meter.lit > 0, meter)
-      const inputs: string[] = await page(`return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput').map((d) => d.label)`)
-      check('the page sees the microphones, and the permission is audio only for the voice (H54)', inputs.length > 0 && inputs.every((label) => label !== ''), inputs)
-      const sentences: string[] = []
-      for (let n = 1; n <= 3; n += 1) {
-        sentences.push(await page(`return document.querySelector('.sentence q').textContent`))
-        await click('Record')
-        await waitText('Recording…', 5_000)
-        if (n === 1) {
-          await pause(1500)
-          await shot('h54-b-voice-recording-light')
-          nativeTheme.themeSource = 'dark'
-          await shot('h54-b-voice-recording-dark')
-          nativeTheme.themeSource = 'light'
-        }
-        if (n < 3) await waitText(`Recording ${n} was kept.`, 30_000)
+      const voiceItem = (label: string) => page(`
+        const item = [...document.querySelectorAll('[role=menuitem]')].find((b) => b.querySelector('.pill-menu__label')?.textContent === ${JSON.stringify(label)})
+        if (!item) return false
+        item.click()
+        return true`)
+      const voiceMenu = async (pill: string, item: string) => {
+        await click(pill)
+        await until(() => voiceItem(item), `the menu item ${item}`)
       }
-      check('each recording shows another sentence (H54)', new Set(sentences).size === 3, sentences)
-      await waitText('Your voice is enrolled', 60_000)
-      const result = await page(`return {
-        waveforms: document.querySelectorAll('.voice-result svg.waveform').length,
-        play: [...document.querySelectorAll('.voice-result button')].filter((b) => b.textContent.trim() === 'Play' && !b.disabled).length,
-        pairs: [...document.querySelectorAll('.voice-result .checks li')].map((li) => li.innerText.replace(/\\s+/g, ' ')),
-        stored: document.body.innerText.includes('Stored: 3 recordings, each sealed with AES-256-GCM, and 3 embeddings of 192 numbers each') }`)
-      check('three synthetic recordings enrol the voice through the real engine, with their waveforms and pairs (H54)',
-        result.waveforms === 3 && result.play === 3 && result.stored && result.pairs.filter((line: string) => line.includes('above the threshold')).length === 3, result)
-      await shot('h54-c-voice-saved-light')
-      nativeTheme.themeSource = 'dark'
-      await shot('h54-c-voice-saved-dark')
-      nativeTheme.themeSource = 'light'
-      await click('Done')
-      await waitText('Enrolled on', 10_000)
-      check('the voice page shows the new enrolment (H54)', (await has('Enrol my voice again')) && (await has('Delete the voice enrolment')))
-      // H55: verification of the same synthetic microphone through the real engine, then "Verify again" to the choice.
-      await click('Verify my voice (1:1)')
-      await waitText('Live verification')
-      check('voice verification opens on the choice, before any microphone (H55)', await page(`return document.querySelector('.level') === null`))
-      await click('Live verification')
-      await waitText('Each recording lasts 5 seconds', 30_000)
-      check('the verification reads the last sentence (H55)', await has('The numbers seven, four and nine are written on the board.'))
-      // The status line under the microphone is empty until the comparison starts, and then takes no room at all.
-      const emptyPrompt = (screen: string) => page(`const p = document.querySelector('.${screen} .prompt')
-        return { text: p.textContent, height: p.getBoundingClientRect().height, background: getComputedStyle(p).backgroundColor }`)
-      const verifyPrompt = await emptyPrompt('voice-verification')
-      check('the empty status line of live verification takes no room (H55)', verifyPrompt.text === '' && verifyPrompt.height === 0, verifyPrompt)
-      await shot('h55-b-voice-live-light')
-      await click('Record')
-      await until(async () => (await has('Your voice matches')) || (await has('Your voice does not match')), 'the verification', 60_000)
-      const verified = await page(`return {
-        heading: document.querySelector('h1').textContent,
-        waveforms: document.querySelectorAll('.voice-verification-result svg.waveform').length,
-        comparisons: [...document.querySelectorAll('.voice-verification-result .checks li')].map((li) => li.innerText.replace(/\\s+/g, ' ')),
-        score: document.querySelector('.voice-verification-result .score-explain').textContent }`)
-      check('the synthetic voice is verified through the real engine, beside its closest enrolled recording (H55)',
-        verified.heading === 'Your voice matches' && verified.waveforms === 2 && verified.comparisons.length === 3, verified)
-      await shot('h55-a-voice-verified-light')
-      nativeTheme.themeSource = 'dark'
-      await shot('h55-a-voice-verified-dark')
-      nativeTheme.themeSource = 'light'
-      await click('Verify again')
-      await waitText('Live verification')
-      check('Verify again returns to the choice (H55)', await page(`return document.querySelector('.level') === null`))
-      await click('Back')
-      await waitText('Enrol my voice again')
-      // H56: identification of the same synthetic microphone through the real engine: found, its own enrolment first and
-      // its closest recording beside the new one; then "Identify again" to the choice.
-      await click('Identify (1:N)')
-      await waitText('Live identification')
-      check('voice identification opens on the choice, before any microphone (H56)',
-        (await page(`return document.querySelector('.level') === null`)) && (await has('Other users appear anonymously, without a recording or a name')))
-      await shot('h56-a-voice-choice-light')
-      await click('Live identification')
-      await waitText('Each recording lasts 5 seconds', 30_000)
-      check('the identification reads the last sentence (H56)', await has('The numbers seven, four and nine are written on the board.'))
-      const identifyPrompt = await emptyPrompt('voice-identification')
-      check('the empty status line of live identification takes no room (H56)', identifyPrompt.text === '' && identifyPrompt.height === 0, identifyPrompt)
-      await shot('h56-b-voice-live-light')
-      await click('Record')
-      await until(async () => (await has('A matching voice was found')) || (await has('No matching voice was found')), 'the identification', 60_000)
-      const identified = await page(`return {
-        heading: document.querySelector('h1').textContent,
-        rows: [...document.querySelectorAll('.voice-identification tbody tr')].map((tr) => tr.innerText.replace(/\\s+/g, ' ')),
-        waveforms: document.querySelectorAll('.voice-identification svg.waveform').length,
-        play: [...document.querySelectorAll('.voice-identification button')].filter((b) => b.textContent.trim() === 'Play' && !b.disabled).length,
-        gallery: document.body.innerText.includes('One voice enrolment, 3 recordings, in this search.'),
-        beside: document.body.innerText.includes('Your enrolled recording, rank 1 in the list, beside the new one.'),
-        score: document.querySelector('.voice-identification .score-explain').textContent }`)
-      check('the synthetic voice is identified through the real engine, its own enrolment first and beside the new recording (H56)',
-        identified.heading === 'A matching voice was found' && identified.rows.length === 1 && identified.rows[0].startsWith('1 Your voice')
-          && identified.waveforms === 2 && identified.play === 2 && identified.gallery && identified.beside, identified)
-      await shot('h56-c-voice-identified-light')
-      nativeTheme.themeSource = 'dark'
-      await shot('h56-c-voice-identified-dark')
-      nativeTheme.themeSource = 'light'
-      await click('Identify again')
-      await waitText('Live identification')
-      check('Identify again returns to the choice (H56)', await page(`return document.querySelector('.level') === null`))
-      await click('Back')
-      await waitText('Enrol my voice again')
-      // H57: recording files, the synthetic voice as an MP3 of 44.1 kHz and two channels (made from the synthetic WAV)
-      // and an 8 kHz copy that its header refuses; never a person's voice. A file is dropped on the window.
+      const aboutVoice = async (label: string) => {
+        await until(() => page(`return Boolean(window.__t.named(${JSON.stringify(label)}))`), label)
+        await page(`window.__t.named(${JSON.stringify(label)}).click()`)
+        await until(() => page(`return Boolean(document.querySelector('.popover'))`), 'the voice’s info')
+        const text = await page(`return document.querySelector('.popover').innerText`)
+        await page(`window.__t.named(${JSON.stringify(label)}).click()`)
+        await pause(250)
+        return text as string
+      }
+      const flew = async (ms?: number) => (await recorded(ms)).flat().filter((ran) => ran.part.endsWith(' voice')).map((ran) => ran.part)
+      const listening = () => until(() => page(`return Boolean(document.querySelector('.voice-glass__level'))`), 'the microphone', 30_000)
+      const title = (): Promise<string> => page(`return document.querySelector('.scan__title')?.innerText.trim() ?? ''`)
+      const titled = async (text: string) => {
+        for (let n = 0; n < 30 && (await title()) !== text; n += 1) await pause(100)
+        return title()
+      }
+      // A new screen's own listeners (the window's drag and drop) start once its change of screen is over, as React runs
+      // its effects; the file's pill takes the focus at the same moment.
+      const fileReady = () => until(() => page(`return document.activeElement?.textContent === 'Choose a recording file'`), 'the file’s plate')
+      const settled = (what: string) => until(() => page(`return Boolean(document.querySelector('.voice-result .pair-stage[data-done]'))`), what, 60_000)
+      const playable = (): Promise<number> => page(`return [...document.querySelectorAll('button.voice-plate')].filter((b) => !b.disabled).length`)
       const dropFile = async (file: string, name: string, type: string) => {
         const encoded = fs.readFileSync(file).toString('base64')
         await page(`const bytes = Uint8Array.from(atob(${JSON.stringify(encoded)}), (c) => c.charCodeAt(0))
@@ -1335,89 +1249,227 @@ app.whenReady().then(async () => {
           window.dispatchEvent(new DragEvent('dragenter', { dataTransfer: transfer, bubbles: true, cancelable: true }))
           window.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }))`)
       }
+      await waitText('Not enrolled yet')
+      await record()
+      await openTile('voice')
+      await waitText('Enrol my voice')
+      const flight = await flew()
+      check('the home’s voice tile flies to the voice’s page (flow 4)', flight.includes('old voice') && flight.includes('new voice'), flight)
+      const about = await aboutVoice('About the voice')
+      check('the voice’s page offers only the enrolment, ECAPA-TDNN and its threshold behind its info control (H15, H54, flow 4)',
+        about.includes('Accepts above 0.25') && about.includes('0.80%') && !(await has('Verify (1:1)')), about)
+      const pageWords = await words()
+      check('the voice’s page has few words at rest (flow 4)', pageWords.all <= 25, pageWords)
+      await shot('h54-a-voice-light')
+      nativeTheme.themeSource = 'dark'
+      await shot('h54-a-voice-dark')
+      nativeTheme.themeSource = 'light'
+      await record()
+      await click('Enrol my voice')
+      await listening()
+      const grown = await flew(0)
+      // The level follows the synthetic recording's bursts: its highest over a second, sampled every 100 ms.
+      let loudest = 0
+      for (let n = 0; n < 12; n += 1) {
+        await pause(100)
+        loudest = Math.max(loudest, await page(`return Number(document.querySelector('.voice-glass__level')?.style.getPropertyValue('--level') || 0)`))
+      }
+      const glass = await page(`
+        const frame = document.querySelector('.voice-glass__frame')
+        return { level: ${loudest},
+                 quote: document.querySelector('.scan__title').classList.contains('is-quote'),
+                 rim: getComputedStyle(frame, '::after').opacity, row: getComputedStyle(document.querySelector('.voice-glass__row')).direction,
+                 file: document.querySelector('[data-testid=voice-file]') !== null }`)
+      const first = await titled('The sun rises over the hills, and the wind blows in from the sea.')
+      check('the page’s ring grows into the microphone’s glass; its first bar follows the microphone, its rim is not red yet (H54, flow 4)',
+        grown.includes('old voice') && grown.includes('new voice') && glass.level > 0.06 && glass.rim === '0' && glass.row === 'ltr' && !glass.file,
+        { grown, glass })
+      check('the enrolment’s headline is the sentence to read (H54, flow 4)',
+        glass.quote && first === 'The sun rises over the hills, and the wind blows in from the sea.', first)
+      const inputs: string[] = await page(`return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput').map((d) => d.label)`)
+      check('the page sees the microphones, and the permission is audio only for the voice (H54)', inputs.length > 0 && inputs.every((label) => label !== ''), inputs)
+      const enrolWords = await words()
+      check('the enrolment has few words at rest beside its sentence (flow 4)', enrolWords.all <= 36, enrolWords)
+      await shot('h54-b-voice-glass-light')
+      nativeTheme.themeSource = 'dark'
+      await shot('h54-b-voice-glass-dark')
+      nativeTheme.themeSource = 'light'
+      const sentences: string[] = []
+      for (let n = 1; n <= 3; n += 1) {
+        await until(() => page(`return Boolean(window.__t.button('Record'))`), 'the Record pill', 30_000)
+        sentences.push(await title())
+        if (n === 3) await record()
+        await click('Record')
+        if (n === 1) {
+          await pause(2000)
+          const recording = await page(`
+            const frame = document.querySelector('.voice-glass__frame')
+            return { state: document.querySelector('.voice-glass').dataset.state, rim: getComputedStyle(frame, '::after').opacity,
+                     bars: (document.querySelector('.voice-glass__bars path')?.getAttribute('d') ?? '').split('M').length - 1 }`)
+          check('while it records, the glass’s rim is the sensor’s and the bars are drawn as the samples come (H22, flow 4)',
+            recording.state === 'recording' && Number(recording.rim) > 0.5 && recording.bars > 10 && recording.bars < 100, recording)
+          await shot('h54-c-voice-recording-light')
+          nativeTheme.themeSource = 'dark'
+          await shot('h54-c-voice-recording-dark')
+          nativeTheme.themeSource = 'light'
+        }
+        if (n < 3) await waitText(`Recording ${n} kept`, 30_000)
+      }
+      check('each recording reads another sentence (H54)', new Set(sentences).size === 3, sentences)
+      await until(() => page(`return Boolean(document.querySelector('.voice-stored .stored-plate'))`), 'the stored enrolment', 60_000)
+      const plates = await flew(1500)
+      const stored = await page(`return {
+        plates: document.querySelectorAll('.voice-stored .stored-plate').length,
+        rings: document.querySelectorAll('.voice-stored .stored-plate .value-ring path').length,
+        line: document.querySelector('.voice-stored .flow__line').textContent }`)
+      check('three synthetic recordings enrol the voice through the real engine and fly from the tray to the stored enrolment, each inside its ring (H54, flow 4)',
+        stored.plates === 3 && stored.rings === 3 && stored.line === '3 recordings, 192 features each' &&
+        plates.filter((part) => part === 'new voice').length >= 3 && (await playable()) === 3, { stored, plates })
+      const storedAbout = await aboutVoice('About this enrolment')
+      check('the stored enrolment’s pairs and what is stored are behind its info control (H54, flow 4)',
+        storedAbout.includes('Stored: 3 recordings, each sealed with AES-256-GCM, and 3 embeddings of 192 numbers each') &&
+        (storedAbout.match(/above the threshold/g) ?? []).length === 3, storedAbout)
+      const storedWords = await words()
+      check('the stored enrolment has few words at rest (flow 4)', storedWords.all <= 25, storedWords)
+      await shot('h54-d-voice-stored-light')
+      nativeTheme.themeSource = 'dark'
+      await shot('h54-d-voice-stored-dark')
+      nativeTheme.themeSource = 'light'
+      await click('Done')
+      await waitText('Enrol again', 10_000)
+      check('the voice page shows the new enrolment (H54)', (await has('Since')) &&
+        (await page(`return Boolean(window.__t.named('Delete the voice enrolment'))`)))
+      // H55: verification of the same synthetic microphone through the real engine, from the menu of Verify.
+      await click('Verify (1:1)')
+      await until(() => page(`return document.querySelectorAll('[role=menuitem]').length === 2`), 'Verify’s menu')
+      const items = await page(`return [...document.querySelectorAll('[role=menuitem] .pill-menu__label')].map((l) => l.textContent)`)
+      check('Verify opens a menu of the microphone or a recording file, with no microphone yet (H40, H53, flow 4)',
+        JSON.stringify(items) === '["Microphone","Recording file"]' && (await page(`return document.querySelector('.voice-glass') === null`)), items)
+      await record()
+      await until(() => voiceItem('Microphone'), 'the menu item Microphone')
+      await listening()
+      const opened = await flew(0)
+      const last = await titled('The numbers seven, four and nine are written on the board.')
+      check('the page’s ring grows into the glass, which reads the last sentence (H55, flow 4)',
+        opened.includes('new voice') && last === 'The numbers seven, four and nine are written on the board.', { opened, last })
+      check('the microphone’s glass offers no file (H53)', await page(`return document.querySelector('[data-testid=voice-file]') === null`))
+      const captureWords = await words()
+      check('the capture has few words at rest beside its sentence (flow 4)', captureWords.all <= 34, captureWords)
+      await shot('h55-a-voice-capture-light')
+      await record()
+      await click('Record')
+      await settled('the verification')
+      const landed = await flew(0)
+      const verified = await page(`return {
+        heading: document.querySelector('.match-headline h2')?.textContent,
+        figure: document.querySelector('.match-count strong')?.textContent,
+        features: document.querySelector('.product-ring__label')?.textContent }`)
+      check('the synthetic voice is verified through the real engine: the new recording flies to the result, both play, and the products sum to the score (H55, flow 4)',
+        verified.heading === 'Your voice matches' && /^0\.\d{3}$/.test(verified.figure ?? '') && verified.features === '192 features compared' &&
+        landed.includes('new voice') && (await playable()) === 2, { verified, landed })
+      const verifyDetails = await details()
+      check('the result’s comparisons and source are behind its info control (H55, flow 4)',
+        (verifyDetails.match(/Enrolled recording [123]/g) ?? []).length === 3 && verifyDetails.includes('Source: the microphone.'), verifyDetails)
+      await until(() => has('The result was saved'), 'the saved toast', 8_000)
+      const resultWords = await words()
+      check('the 1:1 result has few words at rest (flow 4)', resultWords.all <= 34, resultWords)
+      await shot('h55-b-voice-verified-light')
+      nativeTheme.themeSource = 'dark'
+      await shot('h55-b-voice-verified-dark')
+      nativeTheme.themeSource = 'light'
+      await click('Back')
+      await waitText('Enrol again')
+      // H56: identification of the same synthetic microphone: found, its own enrolment first and beside the new one.
+      await voiceMenu('Identify (1:N)', 'Microphone')
+      await listening()
+      await click('Record')
+      await settled('the identification')
+      const identified = await page(`return {
+        heading: document.querySelector('.search-result__head')?.textContent,
+        rows: [...document.querySelectorAll('.ranking li')].map((li) => li.textContent) }`)
+      const identifyDetails = await details()
+      check('the synthetic voice is identified through the real engine, its own enrolment first, both recordings playable (H56, flow 4)',
+        identified.heading === 'A match was found' && identified.rows.length === 1 && (identified.rows[0] ?? '').startsWith('1Your voice') &&
+        (await playable()) === 2 && identifyDetails.includes('One voice enrolment, 3 recordings, in this search.'), { identified, identifyDetails })
+      const foundWords = await words()
+      check('the 1:N result has few words at rest (flow 4)', foundWords.all <= 48, foundWords)
+      await shot('h56-a-voice-identified-light')
+      nativeTheme.themeSource = 'dark'
+      await shot('h56-a-voice-identified-dark')
+      nativeTheme.themeSource = 'light'
+      await click('Back')
+      await waitText('Enrol again')
+      // H57: recording files, the synthetic voice as an MP3 of 44.1 kHz and two channels (made from the synthetic WAV)
+      // and an 8 kHz copy that its header refuses; never a person's voice. A file is dropped on the window.
       const voiceWav = process.env.MBS_CHECK_VOICE_WAV
       if (!voiceWav) throw new Error('the voice steps need MBS_CHECK_VOICE_WAV')
       const mp3 = path.join(path.dirname(voiceWav), 'voice-synthetic.mp3')
       const narrow = path.join(path.dirname(voiceWav), 'voice-synthetic-8k.wav')
-      await click('Verify my voice (1:1)')
-      await waitText('Upload an existing recording')
-      await click('Upload an existing recording')
-      await waitText('Drag a recording here, or choose a file.')
-      check('the file screen opens no microphone (H57)', await page(`return document.querySelector('.level') === null`))
+      await voiceMenu('Verify (1:1)', 'Recording file')
+      await waitText('Choose a recording')
+      await fileReady()
+      check('the file’s plate takes a file and opens no microphone (H57)',
+        (await has('Choose a recording file')) && (await page(`return document.querySelector('.voice-glass__level') === null`)))
       await shot('h57-a-voice-file-light')
       await dropFile(mp3, 'synthetic.mp3', 'audio/mpeg')
-      await until(async () => (await has('Your voice matches')) || (await has('Your voice does not match')) || (await has('did not pass its checks')),
-        'the verification of a file', 60_000)
-      const fileVerified = await page(`return { heading: document.querySelector('h1').textContent,
-        waveforms: document.querySelectorAll('.voice-verification-result svg.waveform').length,
-        play: [...document.querySelectorAll('.voice-verification-result button')].filter((b) => b.textContent.trim() === 'Play' && !b.disabled).length,
-        source: [...document.querySelectorAll('p.aside')].map((p) => p.textContent).find((text) => text.startsWith('Source:')),
-        score: document.querySelector('.voice-verification-result .score-explain')?.textContent }`)
-      check('the synthetic voice from an MP3 file is verified through the real engine, with its source (H57)',
-        fileVerified.heading === 'Your voice matches' && fileVerified.waveforms === 2 && fileVerified.play === 2
-          && fileVerified.source === 'Source: a recording file, MP3, 44.1 kHz, 2 channels, 10.0 seconds; compared at 16 kHz, one channel.', fileVerified)
+      await settled('the verification of a file')
+      const fileDetails = await details()
+      check('the synthetic voice from an MP3 file is verified through the real engine, with its source (H57, flow 4)',
+        (await page(`return document.querySelector('.match-headline h2')?.textContent`)) === 'Your voice matches' && (await playable()) === 2 &&
+        fileDetails.includes('Source: a recording file, MP3, 44.1 kHz, 2 channels, 10.0 seconds; compared at 16 kHz, one channel.'), fileDetails)
       await shot('h57-b-voice-file-verified-light')
-      nativeTheme.themeSource = 'dark'
-      await shot('h57-b-voice-file-verified-dark')
-      nativeTheme.themeSource = 'light'
-      await click('Verify again')
-      await waitText('Upload an existing recording')
       await click('Back')
-      await waitText('Enrol my voice again')
-      await click('Identify (1:N)')
-      await waitText('Upload an existing recording')
-      await click('Upload an existing recording')
-      await waitText('Drag a recording here, or choose a file.')
+      await waitText('Enrol again')
+      await voiceMenu('Identify (1:N)', 'Recording file')
+      await waitText('Choose a recording')
+      await fileReady()
       await dropFile(narrow, 'phone.wav', 'audio/wav')
-      await waitText('The recording did not pass its checks', 30_000)
-      check('an 8 kHz file is refused by its header, with its checks (H57)', await has('Sample rate: 8 kHz; 16 to 192 kHz needed'))
+      await waitText('This recording cannot be used', 30_000)
+      const narrowChecks = await aboutVoice('The recording’s checks')
+      check('an 8 kHz file is refused by its header: its reason in the column, its checks behind the glass’s info (H57, flow 4)',
+        (await has('Its sample rate is too low: 16 kHz or more is needed')) && narrowChecks.includes('Sample rate: 8 kHz; 16 to 192 kHz needed') &&
+        (await has('Choose another recording')), narrowChecks)
       await shot('h57-c-voice-file-refused-light')
-      await click('Identify again')
-      await waitText('Upload an existing recording')
-      await click('Upload an existing recording')
-      await waitText('Drag a recording here, or choose a file.')
       await dropFile(mp3, 'synthetic.mp3', 'audio/mpeg')
-      await until(async () => (await has('A matching voice was found')) || (await has('No matching voice was found')) || (await has('did not pass its checks')),
-        'the identification of a file', 60_000)
-      const fileIdentified = await page(`return { heading: document.querySelector('h1').textContent,
-        rows: [...document.querySelectorAll('.voice-identification tbody tr')].map((tr) => tr.innerText.replace(/\\s+/g, ' ')),
-        waveforms: document.querySelectorAll('.voice-identification svg.waveform').length,
-        file: document.body.innerText.includes('Source: a recording file, MP3, 44.1 kHz') }`)
-      check('the synthetic voice from an MP3 file is identified through the real engine, its own enrolment first (H57)',
-        fileIdentified.heading === 'A matching voice was found' && (fileIdentified.rows[0] ?? '').startsWith('1 Your voice')
-          && fileIdentified.waveforms === 2 && fileIdentified.file, fileIdentified)
+      await settled('the identification of a file')
+      const fileFound = await page(`return [...document.querySelectorAll('.ranking li')].map((li) => li.textContent)`)
+      check('the synthetic voice from an MP3 file is identified through the real engine, its own enrolment first (H57, flow 4)',
+        (fileFound[0] ?? '').startsWith('1Your voice') && (await details()).includes('Source: a recording file, MP3, 44.1 kHz'), fileFound)
       await shot('h57-d-voice-file-identified-light')
       await click('Back')
-      await waitText('Enrol my voice again')
-      // The Hebrew screens, with the Hebrew sentence.
+      await waitText('Enrol again')
+      // Hebrew, right to left, through the account's language and a reload; the bars still run left to right.
       await page(`await window.mbs.call('changeLanguage', { language: 'he' })`)
       let reloaded = loaded()
       win.webContents.reload()
       await reloaded
       await page(HELPERS)
-      await waitText('רישום הקול מחדש', 20_000)
-      check('the voice screen in Hebrew is right to left (H31, H54)', (await direction()) === 'rtl' && (await has('מקבל מעל 0.25')))
-      check('the Hebrew voice screen offers identification (H56)', await has('זיהוי (1:N)'))
-      await click('רישום הקול מחדש')
-      await waitText('מקריאים בקול:', 30_000)
-      check('the Hebrew enrolment shows the first Hebrew sentence', await has('השמש זורחת מעל הגבעות, והרוח נושבת מן הים.'))
-      await shot('h54-d-voice-hebrew-light')
+      await waitText('רישום מחדש', 20_000)
+      check('the voice’s page in Hebrew is right to left (H31, H54)', (await direction()) === 'rtl' &&
+        (await aboutVoice('על הקול')).includes('מקבל מעל 0.25'))
+      await click('רישום מחדש')
+      await listening()
+      const hebrew = await page(`return { row: getComputedStyle(document.querySelector('.voice-glass__row')).direction }`)
+      check('the Hebrew enrolment reads the first Hebrew sentence, its bars left to right (H31, H54, flow 4)',
+        (await titled('השמש זורחת מעל הגבעות, והרוח נושבת מן הים.')) === 'השמש זורחת מעל הגבעות, והרוח נושבת מן הים.' && (await has('רישום · קול')) && hebrew.row === 'ltr', hebrew)
+      await shot('h54-e-voice-hebrew-light')
       nativeTheme.themeSource = 'dark'
-      await shot('h54-d-voice-hebrew-dark')
+      await shot('h54-e-voice-hebrew-dark')
       nativeTheme.themeSource = 'light'
       await click('ביטול')
-      await waitText('רישום הקול מחדש')
+      await waitText('רישום מחדש')
       await page(`await window.mbs.call('changeLanguage', { language: 'en' })`)
       reloaded = loaded()
       win.webContents.reload()
       await reloaded
       await page(HELPERS)
-      await waitText('Enrol my voice again', 20_000)
-      // The synthetic voice is deleted, so the later steps see no enrolment.
-      await click('Delete the voice enrolment')
-      await click('Delete')
+      await waitText('Enrol again', 20_000)
+      // The synthetic voice is deleted from its glass popover, so the later steps see no enrolment.
+      await page(`window.__t.named('Delete the voice enrolment').click()`)
+      await until(() => page(`return Boolean(document.querySelector('[role=alertdialog] button.danger'))`), 'the deletion’s popover')
+      await page(`document.querySelector('[role=alertdialog] button.danger').click()`)
       await waitText('The voice enrolment was deleted', 10_000)
-      check('the synthetic voice enrolment is deleted again (H54)', await has('Not enrolled yet.'))
+      check('the synthetic voice enrolment is deleted again (H54)', await has('Not enrolled yet'))
       await home()
       await waitText('Not enrolled yet')
     }
