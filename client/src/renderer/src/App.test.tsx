@@ -11,7 +11,6 @@ import { FaceIdentifyResult, FaceVerifyResult } from './face/FaceResults'
 import { FaceStored } from './face/FaceStored'
 import { Fusion } from './pages/Fusion'
 import { SessionProvider } from './session'
-import type { PanelProps } from './voice/MicrophonePanel'
 import { VoiceCapture, type VoiceOutcome } from './voice/VoiceCapture'
 import { VoiceEnrol, type KeptRecording } from './voice/VoiceEnrol'
 import { VoiceIdentifyResult, VoiceVerifyResult } from './voice/VoiceResults'
@@ -580,15 +579,32 @@ const FUSION_METHOD = {
   available: { fingerprint: true, face: true, voice: true },
 }
 
-// A test of finger 7 and the voice whose fingerprint gave 30 pairs, below its own threshold: the voice carried it.
-const FUSED: FusionEvent = {
+// H60's arithmetic, so the points add up to the score: a test of finger 7 and the voice, the face not enrolled (half of
+// its 25 points). The fingerprint alone matched (70 pairs, above 57), the voice did not (0.20): the test stopped.
+const STOPPED: FusionEvent = {
   type: 'verified', attempt_id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', at: '2026-11-23T12:00:00+00:00', mode: 'verify',
-  finger: 7, score: 76.4, threshold: 75, accepted: true, evidence: 3.17, duration_ms: 920, policy: 1,
+  finger: 7, score: 49.37, threshold: 75, accepted: false, evidence: -0.075, duration_ms: 920, policy: 1,
   parts: [
-    { modality: 'fingerprint', algorithm: 'opencv-sift', score: 30, threshold: 57, accepted: false, compared: 3,
-      evidence: 0.343, points: 30.4, weight: 55, provisional: false },
+    { modality: 'fingerprint', algorithm: 'opencv-sift', score: 70, threshold: 57, accepted: true, compared: 3,
+      evidence: 1.125, points: 36.87, weight: 55, provisional: false },
+    { modality: 'voice', algorithm: 'ecapa-voxceleb', score: 0.2, threshold: 0.25, accepted: false, compared: 3,
+      evidence: -1.2, points: 0, weight: 20, provisional: true, values: [0.1, -0.2, 0.3, 0.05] },
+  ],
+}
+// 1:N over two people enrolled with a fingerprint and the voice: the user leads with 383 pairs and the voice at 0.75.
+const FOUND: FusionEvent = {
+  type: 'identified', attempt_id: '9b2f6679-7425-40de-944b-e07fc1f90ae8', at: '2026-11-23T12:05:00+00:00', mode: 'identify',
+  score: 82.64, threshold: 75, accepted: true, evidence: 3.917, duration_ms: 1630, policy: 1,
+  parts: [
+    { modality: 'fingerprint', algorithm: 'opencv-sift', score: 383, threshold: 57, accepted: true, compared: 6,
+      evidence: 2.717, points: 50.14, weight: 55, provisional: false },
     { modality: 'voice', algorithm: 'ecapa-voxceleb', score: 0.75, threshold: 0.25, accepted: true, compared: 3,
       evidence: 1.2, points: 20, weight: 20, provisional: true, values: [0.1, -0.2, 0.3, 0.05] },
+  ],
+  people: 2, tied_leaders: 1, leader: { own: true, finger: 7 },
+  candidates: [
+    { rank: 1, own: true, score: 82.64, accepted: true, finger: 7, points: { fingerprint: 50.14, voice: 20 } },
+    { rank: 2, own: false, score: 31.2, accepted: false, points: { fingerprint: 12.1, voice: 6.6 } },
   ],
 }
 
@@ -2924,90 +2940,110 @@ describe('voice verification and identification (H55 to H57), flow 4', () => {
   })
 })
 
-describe('the combined test (H60)', () => {
-  let queue: string[] = []
-  function FakePanel({ busy, sentence, onRecorded }: PanelProps) {
-    return (
-      <div>
-        <p data-testid="sentence">{sentence}</p>
-        <button type="button" disabled={busy} onClick={() => onRecorded({ recording: queue.shift() ?? 'voice', capturedAt: new Date().toISOString(), pcm: new Int16Array(800) })}>
-          Fake recording
-        </button>
-      </div>
-    )
-  }
+describe('the combined test (H60), flow 5', () => {
+  const VOICE = { enrolled: true, enrolled_at: '2026-11-11T12:00:00+00:00' }
+  const SCAN: FusionEvent[] = [{ type: 'place', capture: 1, maximum: 12 }, { type: 'captured', image: 'AAAA', checks: [] }]
+  beforeEach(() => {
+    microphone.present = true
+    microphone.queue = []
+  })
+  afterEach(() => {
+    microphone.present = false
+  })
 
   function testHere(language: Language = 'en') {
     server.current = server.add('dana', 'user', { language })
-    render(<MemoryRouter><SessionProvider><Fusion Panel={FakePanel} /></SessionProvider></MemoryRouter>)
+    render(<MemoryRouter><SessionProvider><Fusion /></SessionProvider></MemoryRouter>)
+  }
+  async function record() {
+    const button = await screen.findByRole('button', { name: 'Record' }) as HTMLButtonElement
+    await waitFor(() => expect(button.disabled).toBe(false), { timeout: 3000 })
+    fireEvent.click(button)
   }
 
-  it('is a card on the home screen', async () => {
+  it('is a tile on the home screen', async () => {
     server.add('dana', 'user')
     open('/sign-in')
     await signIn('dana', 'dana password 1')
     fireEvent.click(await screen.findByRole('link', { name: /^Combined test/ }))
-    expect(await screen.findByRole('heading', { name: 'Combined test' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Not ready yet' })).toBeTruthy()
+    expect(screen.getByText('To start, enrol a finger and also your face or your voice.')).toBeTruthy()
   })
 
-  it('shows each modality’s points and asks for a finger and one more modality first', async () => {
+  it('draws each part’s points as its arc, and asks for a finger and one more part first', async () => {
     server.fingers = [7]
     testHere()
-    expect(await screen.findByText('The combined test needs an enrolled finger and at least one more modality, the face or the voice.')).toBeTruthy()
-    expect(screen.getAllByText('points').length).toBe(3)
-    expect(screen.getByText('55') && screen.getByText('25') && screen.getByText('20')).toBeTruthy()
-    expect(screen.getAllByText('provisional scale').length).toBe(2)
-    expect(screen.getByRole('button', { name: 'Enrol my face' }) && screen.getByRole('button', { name: 'Enrol my voice' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Verify me (1:1)' })).toBeNull()
+    expect(await screen.findByRole('heading', { name: 'Not ready yet' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'The test’s points: Fingerprint 55; Face 25, not enrolled; Voice 20, not enrolled' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Enrol your face' }) && screen.getByRole('button', { name: 'Enrol your voice' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Verify/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'How the combined test works' }))
+    expect(await screen.findByText(/^The test passes above 75 points/)).toBeTruthy()
   })
 
-  it('takes the voice, then scans the chosen finger and shows what each modality gave', async () => {
+  it('takes the voice, scans the chosen finger, and adds each part’s points up to the score', async () => {
     server.fingers = [2, 7]
-    server.voice = { enrolled: true, enrolled_at: '2026-11-11T12:00:00+00:00' }
-    server.fusion = [{ type: 'place', capture: 1, maximum: 12 }, { type: 'captured', image: 'AAAA', checks: [] },
-      { type: 'comparing' }, { type: 'saving' }, FUSED]
+    server.voice = VOICE
+    server.fusion = [...SCAN, { type: 'comparing' }, { type: 'saving' }, STOPPED]
     testHere()
-    fireEvent.click(await screen.findByRole('radio', { name: 'left index' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Verify me (1:1)' }))
-    expect(await screen.findByRole('heading', { name: 'Read the sentence aloud' })).toBeTruthy()
-    queue = ['take-1']
-    fireEvent.click(screen.getByRole('button', { name: 'Fake recording' }))
-    expect(await screen.findByRole('heading', { name: 'Identity confirmed' })).toBeTruthy()
-    expect(server.voiceChecked).toEqual(['take-1'])
+    expect(await screen.findByText('Fingerprint and voice in one test, with one score out of 100.')).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: 'Verify (1:1): choose a finger' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^Left index/ }))
+    await record()
+    expect(await screen.findByRole('heading', { name: 'Identity not confirmed' }, { timeout: 8000 })).toBeTruthy()
     expect(server.fusions).toHaveLength(1)
     const [sent] = server.fusions
     expect(sent!.mode).toBe('verify')
     expect(sent!.finger).toBe(7)
-    expect(sent!.samples.voice?.recording).toBe('take-1')
+    expect(sent!.samples.voice?.recording.startsWith('UklGR')).toBe(true) // the WAV the page made
     expect(sent!.samples.face).toBeUndefined()
-    expect(screen.getByText('76.4')).toBeTruthy()
-    expect(screen.getByText('The fingerprint alone would not have matched: the face and the voice carried it.')).toBeTruthy()
-    expect(screen.getByText(/30 matching points; alone no match \(above 57\)/)).toBeTruthy()
-    expect(screen.getByText(/similarity 0.75; alone a match \(above 0.25\)/)).toBeTruthy()
-  })
+    expect(screen.getByText('To confirm your identity, your samples need more than 75 points together.')).toBeTruthy()
+    expect(screen.getByText('Stopped')).toBeTruthy()
+    expect(screen.getAllByText('49.4').length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: 'About this result' }))
+    expect(await screen.findByText(/70 matching points: on its own a match \(needs more than 57\)/)).toBeTruthy()
+    expect(screen.getByText(/similarity 0\.200: on its own not a match \(needs more than 0\.25\)/)).toBeTruthy()
+    expect(screen.getByText('Not enrolled: counts as 12.5 of 25, neither for nor against')).toBeTruthy()
+    expect(screen.getByText(/^The fingerprint alone would have matched/)).toBeTruthy()
+  }, 15000)
 
-  it('keeps the voice step when its recording is refused, and goes back to it when the server refuses it', async () => {
+  it('records again when the page refuses the recording, and goes back to it when the server does', async () => {
     server.fingers = [7]
-    server.voice = { enrolled: true, enrolled_at: '2026-11-11T12:00:00+00:00' }
+    server.voice = VOICE
     server.fusion = [{ type: 'sample_rejected', modality: 'voice', checks: [] }]
     testHere()
-    fireEvent.click(await screen.findByRole('button', { name: 'Verify me (1:1)' }))
-    queue = ['quiet']
-    fireEvent.click(await screen.findByRole('button', { name: 'Fake recording' }))
-    expect(await screen.findByText('This recording cannot be used. Record again.')).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: /^Verify/ }))
+    microphone.queue = ['silence']
+    await record()
+    expect(await screen.findByRole('heading', { name: 'This recording cannot be used' })).toBeTruthy()
     expect(server.fusions).toHaveLength(0)
-    queue = ['take-2']
-    fireEvent.click(screen.getByRole('button', { name: 'Fake recording' }))
-    expect(await screen.findByText('The server could not use the recording. Record it again.')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Read the sentence aloud' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Record again' }))
+    await record()
+    expect(await screen.findByText('The server could not use the recording. Record it again.', {}, { timeout: 8000 })).toBeTruthy()
     expect(server.fusions).toHaveLength(1)
-  })
+    expect(await screen.findByRole('button', { name: 'Record' })).toBeTruthy()
+  }, 15000)
+
+  it('finds the user among the people searched, others without a name (H18)', async () => {
+    server.fingers = [7]
+    server.voice = VOICE
+    server.fusion = [...SCAN, { type: 'searching' }, { type: 'saving' }, FOUND]
+    testHere()
+    fireEvent.click(await screen.findByRole('button', { name: /^Identify/ }))
+    await record()
+    expect(await screen.findByRole('heading', { name: 'Found: you' }, { timeout: 8000 })).toBeTruthy()
+    expect(server.fusions[0]!.finger).toBeNull()
+    expect(screen.getByText('Your account is the best match among the 2 people searched.')).toBeTruthy()
+    expect(screen.getByText('You · left index')).toBeTruthy()
+    expect(screen.getByText('Another registered user')).toBeTruthy()
+  }, 15000)
 
   it('speaks Hebrew', async () => {
     server.fingers = [7]
-    server.voice = { enrolled: true, enrolled_at: '2026-11-11T12:00:00+00:00' }
+    server.voice = VOICE
     testHere('he')
-    expect(await screen.findByRole('heading', { name: 'בדיקה משולבת' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'אימות (1:1)' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'מוכנה' })).toBeTruthy()
+    expect(screen.getByText('טביעת אצבע וקול בבדיקה אחת, עם ציון אחד מתוך 100.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^אימות/ })).toBeTruthy()
   })
 })

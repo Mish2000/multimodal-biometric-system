@@ -2,6 +2,7 @@
 // strokes for the face and of 192 for the voice, as many as the values of their templates (SFace, ECAPA-TDNN), and three
 // arcs for the combined test, one per modality, inked for those enrolled. They are drawn from a formula, never from
 // anyone's template; the fingerprint's tile shows the person's own enrolled fingers instead (fingerprint/Hands.tsx).
+import type { Weights } from './known'
 
 // A repeatable value between 0 and 1 for the stroke at an index.
 const noise = (index: number, seed: number) => {
@@ -43,7 +44,20 @@ export function Ring({ kind }: { kind: 'face' | 'voice' }) {
   )
 }
 
-// One arc per modality, in the combined test's order: the fingerprint, the face, the voice.
+// One arc per modality, in the combined test's order: the fingerprint, the face, the voice, each as long as its share
+// of the test's 100 points (H60), 12 degrees apart.
+const GAP = 12
+export function arcsOf(weights: Weights): Array<{ modality: keyof Weights; from: number; to: number }> {
+  const total = weights.fingerprint + weights.face + weights.voice
+  let at = GAP / 2
+  return (['fingerprint', 'face', 'voice'] as const).map((modality) => {
+    const from = at
+    const to = from + ((360 - 3 * GAP) * weights[modality]) / total
+    at = to + GAP
+    return { modality, from, to }
+  })
+}
+
 function arc(start: number, end: number, radius: number): string {
   const point = (degrees: number) => {
     const angle = ((degrees - 90) * Math.PI) / 180
@@ -52,15 +66,12 @@ function arc(start: number, end: number, radius: number): string {
   return `M${point(start)}A${radius} ${radius} 0 ${end - start > 180 ? 1 : 0} 1 ${point(end)}`
 }
 
-export function Arcs({ enrolled }: { enrolled: { fingerprint: boolean; face: boolean; voice: boolean } }) {
-  const parts = [
-    { on: enrolled.fingerprint, from: 6, to: 114 },
-    { on: enrolled.face, from: 126, to: 234 },
-    { on: enrolled.voice, from: 246, to: 354 },
-  ]
+export function Arcs({ enrolled, weights }: { enrolled: { fingerprint: boolean; face: boolean; voice: boolean }; weights: Weights }) {
   return (
     <svg className="emblem emblem--arcs" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
-      {parts.map((part, index) => <path key={index} className={part.on ? 'is-on' : undefined} d={arc(part.from, part.to, 62)} />)}
+      {arcsOf(weights).map((part) => (
+        <path key={part.modality} className={enrolled[part.modality] ? 'is-on' : undefined} d={arc(part.from, part.to, 62)} />
+      ))}
     </svg>
   )
 }

@@ -255,7 +255,7 @@ app.whenReady().then(async () => {
               : pseudo.includes('(hand-') ? ' hand' : pseudo.includes('(finger-title)') ? ' title'
               : pseudo.includes('(capture-plate)') ? ' plate' : pseudo.includes('(enrol-glass)') ? ' glass'
               : pseudo.includes('(template-') ? ' template' : pseudo.includes('(face-') ? ' face'
-              : pseudo.includes('(voice-') ? ' voice' : ''), name: a.animationName,
+              : pseudo.includes('(voice-') ? ' voice' : pseudo.includes('(fusion-') ? ' fusion' : ''), name: a.animationName,
               duration: timing.duration, delay: timing.delay })
           }
         }, () => {})
@@ -486,14 +486,21 @@ app.whenReady().then(async () => {
       leak.storage === 0 && leak.cookie === '' && !leak.found, leak)
     await shot('03-home')
 
-    // H60: the combined test's card and page; with nothing enrolled it asks for a finger and one more modality first.
+    // H60 in Light Table 3 (flow 5, 2026-12-02): the combined test's tile flies to its page, whose arcs are each part's
+    // share of the 100 points; with nothing enrolled it asks for a finger and one more part first.
+    await record()
     await openTile('fusion')
-    await waitText('The combined test needs an enrolled finger and at least one more modality')
-    const weights = await page(`return [...document.querySelectorAll('.points-list__weight b')].map((b) => b.textContent).join(',')`)
-    check('the combined test shows each modality’s points and asks for its enrolments first (H60)', weights === '55,25,20', weights)
+    await waitText('To start, enrol a finger and also your face or your voice.')
+    const arcs = (await recorded()).flat().filter((ran) => ran.part.endsWith(' fusion')).map((ran) => ran.part)
+    check('the home’s combined test tile flies to its page (flow 5)', arcs.includes('old fusion') && arcs.includes('new fusion'), arcs)
+    const weights = await page(`return [...document.querySelectorAll('.arc-label b')].map((b) => b.textContent).join(',')`)
+    check('the combined test shows each part’s points and asks for its enrolments first (H60, flow 5)', weights === '55,25,20' &&
+      await has('Enrol your face') && await has('Enrol your voice'), weights)
+    // Not ready yet, the page names what to enrol: its line and a pill for each part, the bar included.
+    const fusionWords = await words()
+    check('the combined test’s page has few words at rest (flow 5)', fusionWords.all <= 36, fusionWords)
     await shot('03f-fusion')
-    await click('Back home')
-    await waitText('Hello, dana')
+    await home()
 
     // Light Table 3, flow 1 (2026-11-30): the home and the fingers' screen keep to the words at rest; the fingerprint's
     // tile opens the fingers' screen, whose two hands fly from the tile to the stage and back as shared elements; a

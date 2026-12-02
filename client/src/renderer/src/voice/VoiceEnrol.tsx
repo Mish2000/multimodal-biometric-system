@@ -20,7 +20,7 @@ import { useSession } from '../session'
 import { Notice } from '../ui/Notice'
 import { VoiceChecks, refusalOf } from './checks'
 import { MicrophoneGlass, MicrophoneMenu, type MicrophoneControl, type MicrophoneGuide } from './MicrophoneGlass'
-import type { Recorded } from './MicrophonePanel'
+import type { Recorded } from './MicrophoneGlass'
 import { useMicrophones } from './useMicrophones'
 import { VoicePlate } from './VoicePlate'
 

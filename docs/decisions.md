@@ -2918,3 +2918,63 @@ themes and both window sizes, without layout findings), and with the fingerprint
 The look in the client with the microphone and the manual check after the offscreen runs passed on 2026-12-01: an
 enrolment of three recordings and its stored enrolment, verification from the microphone and from a recording file,
 identification, and the face's image file now shown on its plate.
+
+## 2026-12-02: the combined test in Light Table 3
+
+Under H22, the fifth user flow, approved on 2026-12-01: the combined test (H60) in the design of the flows before it.
+Its rules stay: a fingerprint enrolment and the face or the voice, live devices only, the face and the voice taken for
+the test and checked at once by their own routes, the scan last in one streamed request that checks them again,
+compares, fuses and saves the whole test, the policy's weights and threshold. Nothing stored, compared or decided
+changes, and the server is unchanged.
+
+- The page: a column beside the combined test's plate, which holds the home tile's three arcs, flown in from the tile as
+  a shared element; each arc is as long as its part's share of the 100 points (55, 25 and 20), inked when it is
+  enrolled and dashed when it is not, with its points beside it. Verify opens a glass menu of the enrolled fingers (one
+  finger starts at once), Identify starts at once, the rules are behind an info control, and a person not ready yet is
+  offered the enrolments the test needs. The home tile's arcs take the same shares, so the same drawing flies.
+- The samples: the capture screens' layout (flows 2 to 4), with the steps of the test above the column. One glass grows
+  from the page's plate and passes from device to device, the camera's, the microphone's, then the scanner's; under it a
+  tray holds a place per part of the test and stays where it is while the devices change. A face or a recording that
+  passes its check rests on the glass and flies to its place; the next device follows. A refused one dims with its
+  reason in the column and its checks behind the glass's info control, and is taken again; no attempt is made. The
+  print develops on the scanner's glass and flies to the tray while the server compares. A sample the server refuses at
+  the end returns the test to its step, with the other samples kept.
+- The result: the face's and the voice's layout. The samples fly from the tray to their plates, the face and the
+  recording inside the rings of their values, the recording playable; each part's points stand under its plate. On one
+  rail of 100 each part in turn pours its points where the last one ended, the figure counts their sum, the threshold's
+  tick lights once the sum passes it, and the verdict follows; a press or Escape ends it within 150 ms. A part not
+  enrolled says nothing either way and stands as half of its weight, dashed: the earlier rail left it out, so it ended
+  short of the score by those points. "Rescued" and "stopped" are tags beside the verdict, as in the reports. Each
+  part's score against its own threshold, its decision alone and its points, how much more likely the samples together
+  are the user's, the time and the policy are behind the info control. In 1:N the gallery is passed over first, and the leading people
+  follow as short rails of their own, others without a name (H18). The rail fills in the reading direction, as every
+  result's rail does.
+- The words: every sentence written as a person would say it, after the look in the client on 2026-12-02 found one a
+  first-time user would not understand; the line under a result says what the score means ("Together, your samples
+  earned more than the 75 points needed to confirm your identity"), and how many times more likely the samples are the
+  user's than another person's is behind the info control, in plain words.
+- In the client: `fusion/shared.ts`, `fusion/FusionSteps.tsx` and `fusion/FusionResult.tsx` (new), `pages/Fusion.tsx`,
+  the home's combined test tile, the arcs drawn by the policy's weights, the camera's, the microphone's and the
+  scanner's glasses named by the screen that holds them, the texts in both languages and the styles.
+  `face/CameraPanel.tsx`, `voice/MicrophonePanel.tsx` and `fusion/Ring.tsx` are removed, with their styles and the texts
+  no screen read any more. Nothing was downloaded.
+- Checks: the client's 257 tests (the combined test's rewritten with the stand-in microphone, one more), type checks,
+  lint and build. In Electron, with Chromium's synthetic camera and the synthetic recording as the microphone, on a local
+  harness that answers as the routes and the stream do with H60's arithmetic on synthetic prints and made-up values, the
+  whole test in English and in Hebrew, at 1280 x 820 and at 1024 x 680, in 1:1 and in 1:N, with reduced motion, rescued,
+  stopped, another person leading, nobody passing, and a face refused at the end: no console error, no screen that
+  scrolls and nothing outside the window; words at rest on the page 15 to 18, on a step 22 to 31 with the sentence to
+  read, on a result 26 to 39; in Hebrew each change of screen drawn half-way. Found on the way: a plate drawn to its
+  box needs a sized box (the result's print had none), the Identify pill split its "(1:N)", and a refusal the server
+  gives without checks now says that the server could not use the sample.
+The offscreen check follows the new page: the combined test's tile flies to its page, the arcs carry the parts' points
+(55, 25 and 20), a person not ready yet is offered the face's and the voice's enrolments, and the page keeps to its
+words at rest. The check's runs never hold a finger and a voice in one account, so the whole test runs on the harness
+above and in the server's tests. Its first runs stopped at the page's former "Back home" control and found that a page
+not ready yet also said the engines were unavailable; that notice now shows only when a test could start. Without
+engines 81 of 81, with the face and the voice 131 of 131 (240 screenshots in both themes and both window sizes, without
+layout findings), and with the fingerprint on synthetic prints 135 of 135.
+The look in the client and the manual check after the offscreen runs passed on 2026-12-02, with the scanner, the camera
+and the microphone: the tile's flight to the page, a test of 1:1 with its points poured into the rail, its details in
+the new wording and its recording played, a test of one finger chosen and another placed, which was not confirmed, and
+a test of 1:N with the gallery and the leading people.

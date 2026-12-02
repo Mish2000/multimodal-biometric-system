@@ -13,7 +13,7 @@ import type { Cameras } from './useCameras'
 /** The face page's ring, the enrolment's and the capture's glass: one element that grows from one into the other. */
 export const FACE_GLASS = 'face-glass'
 
-export function CameraGlass({ choice, busy, minimumWidth, onTaken, onGuide, control, frozen, overlay, state }: {
+export function CameraGlass({ choice, busy, minimumWidth, onTaken, onGuide, control, frozen, overlay, state, name = FACE_GLASS }: {
   choice: Cameras
   busy: boolean
   minimumWidth: number
@@ -25,6 +25,8 @@ export function CameraGlass({ choice, busy, minimumWidth, onTaken, onGuide, cont
   /** What lies over the picture: the face just kept, before it flies. */
   overlay?: ReactNode
   state?: 'live' | 'checking' | 'refused' | undefined
+  /** The element it grows from and into: the face page's ring, or the combined test's glass (flow 5). */
+  name?: string | undefined
 }) {
   const { t } = useSession()
   const f = t.face
@@ -71,7 +73,7 @@ export function CameraGlass({ choice, busy, minimumWidth, onTaken, onGuide, cont
 
   return (
     <div className="camera-glass" data-state={stuck ? 'problem' : (state ?? 'live')}>
-      <ViewTransition name={FACE_GLASS} share="vt-plate" enter="vt-fade" exit="vt-fade" default="none">
+      <ViewTransition name={name} share="vt-plate" enter="vt-fade" exit="vt-fade" default="none">
         <div className="camera-glass__frame">
           {content}
           {frozen && <img className="camera-glass__frozen" src={`data:image/png;base64,${frozen}`} alt="" />}

@@ -12,3 +12,14 @@ export function knownModalities(account: string | undefined): Modalities | null 
 export function rememberModalities(account: string | undefined, modalities: Modalities): void {
   if (account !== undefined) known = { account, modalities }
 }
+
+// The combined test's shares of its 100 points (H60), as the policy last said them; the home's tile draws its arcs by
+// them, so the same drawing flies into the combined test's page. Policy 1's until the page has asked.
+export type Weights = { fingerprint: number; face: number; voice: number }
+let weights: Weights = { fingerprint: 55, face: 25, voice: 20 }
+
+export const knownWeights = (): Weights => weights
+
+export function rememberWeights(next: Weights): void {
+  weights = next
+}

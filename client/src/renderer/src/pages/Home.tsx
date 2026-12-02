@@ -4,7 +4,8 @@ import { FACE_GLASS } from '../face/CameraGlass'
 import { SmallHands } from '../fingerprint/Hands'
 import { Arcs, Ring } from '../frame/Emblems'
 import { entryIsNew, entryPlayed } from '../frame/firstEntry'
-import { knownModalities, rememberModalities, type Modalities } from '../frame/known'
+import { knownModalities, knownWeights, rememberModalities, type Modalities } from '../frame/known'
+import { FUSION_GLASS } from '../fusion/shared'
 import { InfoTip, Waiting } from '../motion/parts'
 import { useReduced } from '../motion/time'
 import { useSession } from '../session'
@@ -74,7 +75,8 @@ export function Home() {
             plate={enrolled.face ? <Ring kind="face" /> : null} shared={FACE_GLASS} />
           <Tile to="/voice" name={t.modalities.voice ?? ''} status={enrolled.voice ? t.enrolled : t.notEnrolled}
             plate={enrolled.voice ? <Ring kind="voice" /> : null} shared={VOICE_GLASS} />
-          <Tile to="/fusion" name={t.fusion.name} status={ready ? t.fusionReady : t.fusionNeeds} plate={<Arcs enrolled={enrolled} />} />
+          <Tile to="/fusion" name={t.fusion.name} status={ready ? t.fusionReady : t.fusionNeeds} plate={<Arcs enrolled={enrolled} weights={knownWeights()} />}
+            shared={FUSION_GLASS} />
         </ul>
       )}
     </section>
@@ -82,7 +84,8 @@ export function Home() {
 }
 
 // A tile: one link with its plate, the modality's name and its state. A modality not enrolled shows an empty plate. The
-// face's and the voice's plates fly to their pages' stages (flow 4, 2026-12-01), as the fingerprint's hands do.
+// face's and the voice's plates fly to their pages' stages (flow 4, 2026-12-01), as the fingerprint's hands do, and so
+// do the combined test's arcs (flow 5).
 function Tile({ to, name, status, plate, shared }: { to: string; name: string; status: string; plate: ReactNode; shared?: string | undefined }) {
   const box = <span className={plate === null ? 'tile__plate tile__plate--empty' : 'tile__plate'} aria-hidden="true">{plate}</span>
   return (

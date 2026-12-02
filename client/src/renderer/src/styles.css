@@ -1931,53 +1931,8 @@ progress::-webkit-progress-value { background: var(--ink); }
 :root.theme-changing *::before,
 :root.theme-changing *::after { transition: none !important; }
 
-/* H60: the combined test, as its key screens were approved: the points of each modality, the steps with the camera or
-   the microphone beside them, and the result's rail of 100 points stacked from the three modalities. */
-.fusion-choice { display: grid; gap: var(--space-16); max-width: 46rem; }
-.fusion-head { display: grid; gap: var(--space-8); }
-.points-list { display: grid; gap: var(--space-12); margin: 0; padding: 0; list-style: none; }
-.points-list li { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: var(--space-16); }
-.points-list li[data-enrolled='false'] { opacity: 0.6; }
-.points-list__weight { display: grid; justify-items: center; padding: var(--space-8) 0; border: 1px solid var(--mist); border-radius: var(--radius-12); background: var(--surface); }
-.points-list__weight b { font-size: 28px; font-weight: 300; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.points-list__weight span { color: var(--ink-2); font-size: 12px; }
-.points-list__text { display: grid; gap: 2px; }
-.points-list__text strong { font-size: 17px; font-weight: 600; }
-.points-list__text > span { color: var(--ink-2); font-size: 14px; }
-.fusion-rule { max-width: 40rem; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
-.finger-choice { display: flex; flex-wrap: wrap; gap: var(--space-8); margin: 0; padding: 0; border: 0; }
-.finger-choice legend { margin-bottom: var(--space-8); font-weight: 600; }
-.finger-choice label { display: flex; align-items: center; gap: var(--space-8); padding: 6px 14px; border: 1px solid var(--mist); border-radius: var(--radius-pill); background: var(--surface); font-size: 15px; }
-.finger-choice label:has(input:checked) { border-color: var(--ink); }
-.fusion-test { display: grid; grid-template-columns: minmax(0, 42fr) minmax(0, 58fr); gap: var(--space-32); align-items: center; }
-.fusion-column { display: grid; gap: var(--space-16); align-content: center; }
-.fusion-device { min-width: 0; }
-.fusion-capture { justify-self: start; }
-.taken { display: grid; gap: var(--space-4); margin: 0; padding: 0; list-style: none; color: var(--ink-2); font-size: 14px; }
-.taken li { display: flex; align-items: center; gap: var(--space-8); }
-.taken li svg { color: var(--mark-text); }
-.fusion-result { display: grid; gap: var(--space-16); }
-.fusion-result__head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-16) var(--space-48); }
-.fusion-result__verdict { display: grid; gap: var(--space-8); }
-.fusion-result__figure { display: grid; justify-items: end; margin: 0; text-align: end; color: var(--ink-2); font-size: 15px; }
-.fusion-result__figure .figure { color: var(--mark-text); font-size: 60px; font-weight: 300; line-height: 1.05; font-variant-numeric: tabular-nums; }
-.fusion-result.not-accepted .fusion-result__figure .figure { color: var(--ink); }
-.fusion-note { color: var(--ink); font-size: 15px; }
-.fusion-result__body { display: grid; grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); gap: var(--space-32); align-items: center; }
-.fusion-plates { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-24); }
-.fusion-plates figure { display: grid; justify-items: center; gap: var(--space-8); margin: 0; }
-.fusion-plates figcaption { display: grid; justify-items: center; gap: 2px; }
-.fusion-plates figcaption span { color: var(--ink-2); font-size: 13px; }
-.ring-holder { display: grid; place-items: center; width: 128px; height: 128px; border-radius: var(--radius-6); background: var(--surface); box-shadow: inset 0 0 0 1px var(--mist); }
-.ring-plate path { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-linecap: round; }
-.fusion-result__foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-16) var(--space-32); }
-.fusion-result .stack-rail__piece { box-shadow: inset -2px 0 0 var(--surface); }
-[dir='rtl'] .fusion-result .stack-rail__piece { box-shadow: inset 2px 0 0 var(--surface); }
-.fusion-result.not-accepted .stack-rail__piece, .fusion-result.not-accepted .contrib__name i,
-.fusion-result.not-accepted .contrib__track span { background: var(--ink); }
-@media (max-width: 900px) {
-  .fusion-test, .fusion-result__body { grid-template-columns: minmax(0, 1fr); }
-}
+/* The combined test's rail of 100 points as the attempt history opens it (H61): its pieces stacked, the threshold's
+   tick. The combined test's own screens draw theirs in flow 5's block at the end. */
 .stack-rail { position: relative; display: grid; gap: 6px; }
 .stack-rail__groove { position: relative; height: 12px; border-radius: var(--radius-pill); background: var(--wash); overflow: hidden; }
 .stack-rail__piece { position: absolute; top: 0; bottom: 0; inset-inline-start: calc(var(--from) * 100%); width: calc(var(--size) * 100%); background: var(--mark); box-shadow: inset -2px 0 0 var(--surface); }
@@ -1987,27 +1942,6 @@ progress::-webkit-progress-value { background: var(--ink); }
 .stack-rail__tick { position: absolute; top: -4px; height: 20px; width: 2px; inset-inline-start: calc(var(--at) * 100%); background: var(--ink); }
 .stack-rail__ends { position: relative; display: flex; justify-content: space-between; color: var(--ink-2); font-size: 13px; }
 .stack-rail__at { position: absolute; inset-inline-end: calc((1 - var(--at)) * 100% + 6px); color: var(--ink); font-weight: 600; }
-.contrib { display: grid; gap: var(--space-16); margin: 0; padding: 0; list-style: none; }
-.contrib__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px var(--space-12); }
-.contrib__name { display: flex; align-items: center; gap: var(--space-8); font-size: 16px; font-weight: 600; }
-.contrib__name i { width: 10px; height: 10px; border-radius: 2px; background: var(--mark); }
-.contrib__row[data-modality='face'] .contrib__name i { opacity: 0.72; }
-.contrib__row[data-modality='voice'] .contrib__name i { opacity: 0.5; }
-.contrib__pts { color: var(--ink-2); font-size: 14px; }
-.contrib__pts b { color: var(--ink); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.contrib__track { grid-column: 1 / -1; position: relative; height: 6px; border-radius: var(--radius-pill); background: var(--wash); overflow: hidden; }
-.contrib__track span { position: absolute; inset-block: 0; inset-inline-start: 0; width: calc(var(--fill) * 100%); background: var(--mark); }
-.contrib__row[data-modality='face'] .contrib__track span { opacity: 0.72; }
-.contrib__row[data-modality='voice'] .contrib__track span { opacity: 0.5; }
-.contrib__track::after { content: ''; position: absolute; inset-block: 0; inset-inline-start: 50%; width: 2px; background: var(--surface); }
-.contrib__detail { grid-column: 1 / -1; color: var(--ink-2); font-size: 13px; line-height: 1.45; }
-.ranking { width: 100%; table-layout: fixed; font-size: 14px; }
-.ranking th:nth-child(1) { width: 6%; } .ranking th:nth-child(2) { width: 31%; } .ranking th:nth-child(3) { width: 17%; }
-.ranking th:nth-child(4), .ranking th:nth-child(5) { width: 14%; } .ranking th:nth-child(6) { width: 18%; }
-.ranking th, .ranking td { padding-inline: 6px; }
-.ranking th { white-space: normal; vertical-align: bottom; }
-.ranking__sub { display: block; color: var(--ink-2); font-size: 12px; font-weight: 400; }
-.ranking tr.own td { font-weight: 600; }
 
 /* H61: the administration area. Its sections are underline tabs under the bar, a level below the bar's own pills;
    each section keeps the page still, and a list scrolls inside its panel under a header that stays. */
@@ -4080,4 +4014,117 @@ button.voice-plate:disabled .voice-plate__glyph { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .voice-glass__level { transition: none; }
   .voice-glass__bars { transition: none; }
+}
+
+/* Flow 5 (H22, 2026-12-02): the combined test (H60) in Light Table 3. The page's plate holds the home tile's arcs, each
+   as long as its share of the 100 points, with its points beside it. The test's samples are taken before one glass that
+   passes from device to device, over a tray that keeps what was taken; the result pours each sample's points into one
+   rail of 100. */
+.fusion-plate { position: relative; }
+.fusion-plate .emblem--arcs path { stroke-width: 10; }
+.fusion-plate .emblem--arcs path:not(.is-on) { stroke: var(--edge); stroke-dasharray: 2 7; stroke-linecap: round; stroke-width: 6; }
+.arc-label {
+  position: absolute;
+  display: grid;
+  line-height: 1.15;
+  color: var(--ink-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.arc-label b { color: var(--ink); font-size: 28px; font-weight: 300; font-variant-numeric: tabular-nums; }
+.arc-label:not([data-on]) { opacity: 0.55; }
+.arc-label.is-right { translate: 0 -50%; justify-items: start; text-align: left; }
+.arc-label.is-left { translate: -100% -50%; justify-items: end; text-align: right; }
+.arc-label.is-middle { translate: -50% -50%; justify-items: center; text-align: center; }
+
+.fusion-stage { display: grid; justify-items: center; align-content: center; gap: var(--space-24); width: 100%; }
+.fusion-stage.is-passing { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: center; }
+.fusion-stage.is-passing .fusion-tray { grid-column: 1 / -1; }
+.fusion-stage__glass { position: relative; display: grid; justify-items: center; width: 100%; }
+.fusion-stage .camera-glass { width: min(100%, 600px, calc((100vh - var(--bar-height) - 340px) * 16 / 9)); }
+.fusion-stage .voice-glass { width: min(100%, 600px, calc((100vh - var(--bar-height) - 340px) * 2)); }
+.fusion-stage .scan-plate { width: min(100%, 420px, calc(100vh - var(--bar-height) - 330px)); }
+.fusion-stage__glass .scan-plate__print { transition: opacity calc(300ms * var(--slow)) var(--ease-out); }
+.fusion-stage__glass.is-latent .scan-plate__print { opacity: 0.28; }
+.scan-landing { position: absolute; inset: 0; z-index: 2; overflow: hidden; border-radius: inherit; }
+.scan-landing > .plate,
+.fusion-tray__sample > .plate,
+.fusion-sample__print > .plate { width: 100%; height: 100%; }
+
+.fusion-tray { display: flex; justify-content: center; gap: var(--space-32); margin: 0; padding: 0; list-style: none; }
+.fusion-tray__slot { display: grid; justify-items: center; gap: var(--space-8); }
+.fusion-tray__place { position: relative; display: block; width: 64px; height: 64px; border-radius: 50%; }
+.fusion-tray__place::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1.5px dashed var(--edge);
+  border-radius: inherit;
+  transition: opacity calc(150ms * var(--slow)) ease;
+}
+.fusion-tray__slot[data-state='kept'] .fusion-tray__place::before { opacity: 0; }
+.fusion-tray__sample {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--mist);
+}
+.fusion-tray__slot[data-modality='fingerprint'] .fusion-tray__place { border-radius: 10px; }
+.fusion-tray__sample img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fusion-tray__sample .voice-plate { width: 100%; height: 100%; background: transparent; box-shadow: none; }
+.fusion-tray__name { color: var(--ink-2); font-size: 13px; }
+
+.fusion-moment__words { display: grid; min-width: 0; }
+.fusion-moment__words .match-later { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.fusion-body { display: grid; gap: var(--space-24); margin-top: var(--space-8); }
+.fusion-result.is-search .fusion-body { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: center; gap: var(--space-48); }
+.fusion-main { display: grid; gap: var(--space-8); min-width: 0; }
+.fusion-samples {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-items: center;
+  height: clamp(170px, calc(100vh - var(--bar-height) - 470px), 300px);
+  container-type: size;
+}
+.fusion-result.is-search .fusion-samples { height: clamp(140px, calc(100vh - var(--bar-height) - 500px), 230px); }
+.fusion-sample { display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; align-items: center; gap: var(--space-8); margin: 0; min-height: 0; }
+.fusion-sample .pair-plate__ring { width: min(28cqw, calc(100cqh - 52px)); }
+.fusion-sample__print { position: absolute; inset: 16%; display: block; overflow: hidden; border-radius: 8%; }
+.fusion-sample__empty { position: absolute; inset: 22%; border: 1.5px dashed var(--edge); border-radius: 50%; }
+.fusion-sample figcaption { display: grid; justify-items: center; gap: 2px; color: var(--ink-2); font-size: 13px; text-align: center; }
+.fusion-sample__points b { color: var(--ink); font-size: 22px; font-weight: 300; font-variant-numeric: tabular-nums; }
+.fusion-sample[data-neutral] { opacity: 0.7; }
+
+.fusion-rail .match-track { height: 12px; }
+.fusion-rail .match-groove { border-radius: 6px; }
+.fusion-rail .match-track b { inset-block: -5px; transition: background-color calc(150ms * var(--slow)) ease; }
+.fusion-rail .match-track b.is-passed { background: var(--mark); }
+.fusion-rail__piece {
+  position: absolute;
+  inset-block: 0;
+  background: var(--mark);
+  box-shadow: inset -2px 0 0 var(--surface);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.app[dir='rtl'] .fusion-rail__piece { box-shadow: inset 2px 0 0 var(--surface); transform-origin: right; }
+.fusion-rail__piece[data-modality='face'] { opacity: 0.72; }
+.fusion-rail__piece[data-modality='voice'] { opacity: 0.5; }
+.fusion-rail__piece[data-neutral] { background: transparent; opacity: 1; box-shadow: none; outline: 1.5px dashed var(--edge); outline-offset: -1.5px; }
+.fusion-moment.below .fusion-rail__piece:not([data-neutral]),
+.mini-rail.below .fusion-rail__piece:not([data-neutral]) { background: var(--ink); }
+.match-ends > span.fusion-rail__end { inset-inline-start: auto; inset-inline-end: 0; color: var(--ink-2); translate: none; }
+.app[dir='rtl'] .match-ends > span.fusion-rail__end { translate: none; }
+.fusion-ranking li { padding: 8px 0; }
+.mini-rail { position: relative; display: block; grid-column: 2 / -1; height: 6px; margin-top: 4px; border-radius: 3px; background: var(--mist); }
+.mini-rail .fusion-rail__piece { transform: none; }
+.mini-rail b { position: absolute; inset-block: -3px; width: 2px; background: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  .fusion-stage__glass .scan-plate__print,
+  .fusion-rail .match-track b { transition-duration: calc(160ms * var(--slow)); }
 }

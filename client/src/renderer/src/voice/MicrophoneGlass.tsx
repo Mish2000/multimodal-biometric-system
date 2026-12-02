@@ -9,7 +9,6 @@ import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, ViewT
 import { PillMenu } from '../embedding/controls'
 import { useSession } from '../session'
 import { openMicrophone, problemOf, record, type MicrophoneInput, type MicrophoneProblem } from './input'
-import type { Recorded } from './MicrophonePanel'
 import { looksSilent, SILENT_SECONDS, type Microphone } from './microphone'
 import type { Microphones } from './useMicrophones'
 import { WaveBars } from './VoicePlate'
@@ -18,6 +17,13 @@ import { barHeight, barsOf, LiveBars, LOWEST } from './waveform'
 
 /** The voice page's ring, the enrolment's and the capture's glass: one element that grows from one into the other. */
 export const VOICE_GLASS = 'voice-glass'
+
+/** A recording the glass made: its WAV, when it was made, and its samples, kept by the page for its bars and playback. */
+export interface Recorded {
+  recording: string // the WAV, in base64
+  capturedAt: string
+  pcm: Int16Array
+}
 /** The bars of the glass's row: 20 a second for a recording of five seconds. */
 export const GLASS_BARS = 100
 
@@ -150,7 +156,7 @@ function MicrophoneView({ microphone, rate, seconds, busy, control, held, refuse
   )
 }
 
-export function MicrophoneGlass({ choice, rate, seconds, busy, control, onGuide, onRecorded, held = null, state, overlay }: {
+export function MicrophoneGlass({ choice, rate, seconds, busy, control, onGuide, onRecorded, held = null, state, overlay, name = VOICE_GLASS }: {
   choice: Microphones
   rate: number
   seconds: number
@@ -163,6 +169,8 @@ export function MicrophoneGlass({ choice, rate, seconds, busy, control, onGuide,
   /** What lies over the row: the recording just kept, before it flies. */
   overlay?: ReactNode
   state?: 'live' | 'checking' | 'refused' | undefined
+  /** The element it grows from and into: the voice page's ring, or the combined test's glass (flow 5). */
+  name?: string | undefined
 }) {
   const { t } = useSession()
   const v = t.voice
@@ -212,7 +220,7 @@ export function MicrophoneGlass({ choice, rate, seconds, busy, control, onGuide,
 
   return (
     <div className="voice-glass" data-state={stuck ? 'problem' : recording && content !== undefined ? 'recording' : (state ?? 'live')}>
-      <ViewTransition name={VOICE_GLASS} share="vt-plate" enter="vt-fade" exit="vt-fade" default="none">
+      <ViewTransition name={name} share="vt-plate" enter="vt-fade" exit="vt-fade" default="none">
         <div className="voice-glass__frame">
           {content}
           {overlay}

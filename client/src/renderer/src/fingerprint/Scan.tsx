@@ -22,7 +22,7 @@ export function qualityOf(checks: Check[] | null | undefined): number | null {
   return typeof score === 'number' ? score : null
 }
 
-export function ScanPlate({ image, refused = false, sensing, develop, checks, marks, shared }: {
+export function ScanPlate({ image, refused = false, sensing, develop, checks, marks, shared, name, children }: {
   /** The capture on the glass, or null while the scanner waits for the first one. */
   image: string | null
   refused?: boolean
@@ -35,6 +35,10 @@ export function ScanPlate({ image, refused = false, sensing, develop, checks, ma
   marks?: { done: number; total: number } | null | undefined
   /** The glass is the capture that flies on (CAPTURE); a glass without a capture never flies. */
   shared: boolean
+  /** The glass itself grows from and into another element of this name (the combined test's glass, flow 5). */
+  name?: string | undefined
+  /** What lies over the glass: the capture kept, before it flies (flow 5). */
+  children?: ReactNode
 }) {
   const { t } = useSession()
   const f = t.fingerprint
@@ -44,11 +48,13 @@ export function ScanPlate({ image, refused = false, sensing, develop, checks, ma
         <Plate key={image} image={image} size={PRINT_SIDE} fill state={refused ? 'rejected' : 'captured'}
           className={develop ? 'scan-plate__print is-developing' : 'scan-plate__print'} />
       )}
+      {children}
     </div>
   )
   return (
     <div className="scan-plate" data-sensing={sensing ? 'yes' : undefined} data-state={refused ? 'rejected' : image === null ? 'empty' : 'captured'}>
-      {shared && image !== null ? <ViewTransition name={CAPTURE} share="vt-plate" default="none">{glass}</ViewTransition> : glass}
+      {name !== undefined ? <ViewTransition name={name} share="vt-plate" enter="vt-fade" exit="vt-fade" default="none">{glass}</ViewTransition>
+        : shared && image !== null ? <ViewTransition name={CAPTURE} share="vt-plate" default="none">{glass}</ViewTransition> : glass}
       {checks && checks.length > 0 && (
         <InfoTip label={f.scan.checks} align="end" className="scan-plate__info">
           <Checks checks={checks} />
