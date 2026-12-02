@@ -34,23 +34,27 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 }
 
+// In Light Table 3 (flow 6, 2026-12-02): a headline, one line and a pill back to where the account belongs.
 function ScreenFailed({ retry }: { retry: () => void }) {
   const { account, t } = useSession()
   const navigate = useNavigate()
   return (
-    <section className="narrow" role="alert">
-      <h1>{t.screenFailed.title}</h1>
-      <p>{t.screenFailed.text}</p>
-      <button
-        type="button"
-        className="primary"
-        onClick={() => {
-          navigate(landing(account))
-          retry()
-        }}
-      >
-        {t.screenFailed.back}
-      </button>
+    <section className="solo" role="alert">
+      <p className="eyebrow">{t.appName}</p>
+      <h1 className="flow__title">{t.screenFailed.title}</h1>
+      <p className="lead flow__line">{t.screenFailed.text}</p>
+      <div className="flow__actions">
+        <button
+          type="button"
+          className="primary"
+          onClick={() => {
+            navigate(landing(account))
+            retry()
+          }}
+        >
+          {t.screenFailed.back}
+        </button>
+      </div>
     </section>
   )
 }

@@ -1,6 +1,6 @@
 // Light Table's steps (H22): where a flow stands, on one line, a bar and a word per step. Reached steps are ink, the
-// current one also names itself in ink; the bars change colour and nothing slides. The flow's own notice says what
-// happens inside the current step.
+// current one also names itself in ink; a step's bar fills from the reading direction's start once it is reached
+// (flow 6, 2026-12-02). The flow's own notice says what happens inside the current step.
 export function Steps({ label, steps, current, reached }: {
   label: string
   steps: string[]

@@ -2978,3 +2978,77 @@ The look in the client and the manual check after the offscreen runs passed on 2
 and the microphone: the tile's flight to the page, a test of 1:1 with its points poured into the rail, its details in
 the new wording and its recording played, a test of one finger chosen and another placed, which was not confirmed, and
 a test of 1:N with the gallery and the leading people.
+
+## 2026-12-02: the screens before sign-in and the settings in Light Table 3
+
+Under H22, the sixth and last user flow, approved on 2026-12-02 with the registration in three steps: the sign-in, the
+registration, the password's recovery and the screen its link opens (H29 to H32), the one-time password's replacement
+(H12) and the settings (H24, H28, H31). Their rules stay: the mobile phone at registration, the password's rules and the
+meter's four levels, the language per account and its switch before sign-in, the recovery's single-use link of 30
+minutes with the same answer either way, the theme per account, and an account with a one-time password going nowhere
+else until it is replaced. Nothing stored or decided changes, and the server is unchanged.
+
+- The frame before sign-in: a top line as the bar after sign-in has one, the system's name at its start and the
+  language as a segmented control at its end, and a column beside a stage whose glass plate holds the system's mark:
+  the combined test's three arcs, one per modality, as long as their shares of the first policy (55, 25 and 20), drawn
+  in ink. The first time the client shows it, its arcs draw themselves one after the other. A change between these
+  screens moves the column alone, forward or back; the line and the stage stay where they are.
+- Signing in and out: the column steps back and the mark flies from the stage into the bar, where it stands beside the
+  name from then on, the name making room for it, while the two bars cross; signing out brings the mark back to the
+  stage.
+- The sign-in: a headline, one line, the two fields and the button, then the recovery and a new account as pills
+  instead of underlined links. A server that does not answer says so in a notice with a pill to check again.
+- The registration: three steps (the account's details; the password with its meter; the national ID, whose one-way
+  code is explained behind an info control), each a sub-screen that moves forward or back while the steps' rail stays;
+  what was typed stays. The server still checks everything at the end, and a field it refuses brings its own step back
+  with the reason under it. The formats of the username and the mobile phone are behind info controls.
+- The recovery: SMS or email as a segmented control, the field changing softly under it, then a screen that says where
+  to look for the link, from which it can be sent again. The screen a link opens says it is checking only after a
+  moment; a link that no longer works offers a new one; once the new password is saved, a check draws itself beside a
+  pill to sign in.
+- The password's fields: the meter's four segments fill from the reading direction's start as the password is typed,
+  with the level's word at their end; the five rules show while the field is in use, each drawing its check once it is
+  met, and fold away once the field is left with the required ones met, while a required one still missing stays, in
+  alert.
+- The one-time password's replacement: one quiet column; once the password is saved, the account's landing arrives from
+  ahead with the bar's places.
+- The settings fit the smallest window without scrolling, in three rows: the appearance and the language as segmented
+  controls, and the password, changed on a screen of its own that moves forward from them and back with a toast. A
+  theme chosen by the pointer spreads in a circle from the option chosen over the whole window; a new language changes
+  the words in place, the old and the new crossing at once; chosen from the keyboard, either fades. While such a change
+  runs, every other named part of the page joins the window's one snapshot.
+- The client's start says it is loading only after a moment, and a screen that fails speaks the same design.
+- The words: every line and the errors of these screens rewritten as a person would say them; the rules shortened to
+  stand in two columns.
+- In the client: `frame/GateFrame.tsx`, `frame/Mark.tsx`, `frame/wholeWindow.ts` and `ui/Segmented.tsx` (new),
+  `App.tsx`, `session.tsx` (signing in and out as view transitions of the type `gate`), `Layout.tsx`, the six pages,
+  `Field.tsx`, `PasswordField.tsx`, `PasswordForm.tsx`, `LanguageSwitch.tsx`, `ErrorBoundary.tsx` and `frame/route.ts`
+  (the one-time password's replacement comes before the landing), the texts in both languages and the styles. The
+  styles' underlined button, radio lists, narrow column, old meter and a card no screen used are removed; the steps'
+  rail of every flow now fills a step's bar from its start. Nothing was downloaded.
+- Checks: the client's 258 tests (these screens' tests rewritten, one more for a refused field), type checks, lint and
+  build. In Electron, on a local harness that answers as these routes do, in English and in Hebrew, at 1024 x 680 and at
+  1280 x 820 and with reduced motion, through the registration, the recovery, a link, a link that no longer works, the
+  one-time password, the settings and the gate both ways: no console error, no screen that scrolls and nothing outside
+  the window; words at rest on the sign-in 22 (23 in Hebrew), on a step of the registration 21 to 24, on the settings 25
+  to 27; the theme's circle half-way leaves 82 % of the window in the theme before; a change of language is drawn
+  half-way as at rest (29.5 % against 28.5 %), after a first version, which faded the old words out before the new ones
+  in, blinked.
+The offscreen check follows the new screens: the sign-in beside the stage with the mark and the language as a segmented
+control; the registration's three steps, moving forward while the stage stays; the rules that stay while a required one
+is missing, fold once it is met and the field is left, and come back while the field is in use; a theme chosen by the
+pointer spreading in a circle from it; a language's words crossing in place; the settings' password screen; the gate
+both ways, with the bars crossing and the mark flying between the stage and the bar; and the administration area
+arriving from ahead once a one-time password is replaced. The sign-in, the registration's steps, the settings, the
+password's screen and the one-time replacement fit 1024 x 680, with their words at rest (the sign-in 22, the
+registration's steps 21 and 24, the replacement 26, the password's screen 29 with its rules shown). The settings now fit
+every window the client allows, so the scroll rule is checked on them in a window 440 px high; and a change of screen
+half-way is now measured against what the screen draws at rest, since the airy settings draw less of the window even
+at rest (2.7 %) than the check's former fixed 5 % (half-way 3.2 %, in Hebrew 2.9 % against 2.6 %; an empty window
+draws nothing). The check's window is never focused, so it gives the password field its focus as events. The first
+runs stopped on those three checks of the check's own; then without engines 95 of 95, with the face and the voice 145
+of 145 (240 screenshots in both themes and both window sizes, without layout findings), and with the fingerprint on
+synthetic prints 149 of 149.
+The look in the client and the manual check after the offscreen runs passed on 2026-12-02: signing out and in, with the
+mark's flight both ways, the language changed before sign-in, the registration's three steps, a recovery link sent by
+email, and in the settings the theme and the language changed and the password's screen opened and left.

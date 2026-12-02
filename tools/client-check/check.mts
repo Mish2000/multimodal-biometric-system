@@ -115,7 +115,9 @@ window.__t = {
     return [...document.querySelectorAll('tbody tr')].find((r) => r.innerText.includes(text)) ?? null
   },
   choose(label) {
-    [...document.querySelectorAll('label')].find((l) => l.textContent.trim() === label).querySelector('input').click()
+    const radio = [...document.querySelectorAll('[role=radio]')].find((r) => r.textContent.trim() === label)
+    if (radio) return radio.click()
+    ;[...document.querySelectorAll('label')].find((l) => l.textContent.trim() === label).querySelector('input').click()
   },
 }`
 
@@ -204,8 +206,26 @@ app.whenReady().then(async () => {
   // The settings through the bar, waited for as the home is, before a choice is made in them.
   const settings = async (label = 'Settings') => {
     await click(label)
-    await until(() => page(`return location.hash === '#/settings' && Boolean(document.querySelector('.choices input'))`), 'the settings')
+    await until(() => page(`return location.hash === '#/settings' && Boolean(document.querySelector('.settings__rows [role=radio]'))`), 'the settings')
   }
+  // A press of the pointer on an element, at its centre: a theme chosen so spreads from there (flow 6).
+  const press = async (selector: string) => {
+    const box = await page(`const r = ${selector}.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }`) as { x: number; y: number }
+    win.webContents.sendInputEvent({ type: 'mouseMove', x: box.x, y: box.y })
+    win.webContents.sendInputEvent({ type: 'mouseDown', x: box.x, y: box.y, button: 'left', clickCount: 1 })
+    win.webContents.sendInputEvent({ type: 'mouseUp', x: box.x, y: box.y, button: 'left', clickCount: 1 })
+  }
+  // A screen in the smallest window (1024 x 680): its words at rest and whether it fits without scrolling (flow 6).
+  const atSmallest = async () => {
+    win.setContentSize(1024, 680)
+    await pause(500)
+    const counted = await words()
+    const fits = await page(`return document.scrollingElement.scrollHeight <= innerHeight + 1`) as boolean
+    win.setContentSize(1280, 820)
+    await pause(300)
+    return { ...counted, fits }
+  }
+  const headline = (text: string) => until(() => page(`return document.querySelector('h1')?.textContent === ${JSON.stringify(text)}`), JSON.stringify(text))
   // Words at rest, as Light Table 3 counts them: words with a letter, on screen, not hidden; the values in tables and
   // charts do not count.
   const words = (): Promise<{ all: number; small: number }> => page(`
@@ -255,7 +275,8 @@ app.whenReady().then(async () => {
               : pseudo.includes('(hand-') ? ' hand' : pseudo.includes('(finger-title)') ? ' title'
               : pseudo.includes('(capture-plate)') ? ' plate' : pseudo.includes('(enrol-glass)') ? ' glass'
               : pseudo.includes('(template-') ? ' template' : pseudo.includes('(face-') ? ' face'
-              : pseudo.includes('(voice-') ? ' voice' : pseudo.includes('(fusion-') ? ' fusion' : ''), name: a.animationName,
+              : pseudo.includes('(voice-') ? ' voice' : pseudo.includes('(fusion-') ? ' fusion'
+              : pseudo.includes('(brand-mark)') ? ' mark' : pseudo.includes('(brand-name)') ? ' name' : ''), name: a.animationName,
               duration: timing.duration, delay: timing.delay })
           }
         }, () => {})
@@ -270,14 +291,9 @@ app.whenReady().then(async () => {
   // How much of the window a change of screen draws mid-way: the motion slowed four times, a capture 350 ms after the
   // view transition is ready, and the share of a coarse grid that is not the plain canvas. Under a right-to-left root,
   // Electron 45.2.1 ran every view transition and drew none of it, an empty window until it ended (2026-11-29).
-  const drawnMidway = async (act: string): Promise<number> => {
-    await record()
-    await page(`document.documentElement.style.setProperty('--slow', '4'); window.__vtReadyAt = null; ${act}`)
-    await until(() => page(`return window.__vtReadyAt !== null`), 'the view transition')
-    await pause(350)
-    const image = await win.webContents.capturePage()
-    await pause(1500)
-    await page(`document.documentElement.style.removeProperty('--slow')`)
+  // Since flow 6 (2026-12-02) the screen at rest is measured too: an airy screen such as the settings draws little of the
+  // window even at rest, while an empty window draws nothing.
+  const share = (image: Electron.NativeImage): number => {
     const { width, height } = image.getSize()
     const bitmap = image.toBitmap()
     const at = (x: number, y: number): [number, number, number] => {
@@ -295,6 +311,18 @@ app.whenReady().then(async () => {
     }
     return drawn / all
   }
+  const drawnMidway = async (act: string): Promise<{ mid: number; rest: number }> => {
+    await record()
+    await page(`document.documentElement.style.setProperty('--slow', '4'); window.__vtReadyAt = null; ${act}`)
+    await until(() => page(`return window.__vtReadyAt !== null`), 'the view transition')
+    await pause(350)
+    const image = await win.webContents.capturePage()
+    await pause(1500)
+    await page(`document.documentElement.style.removeProperty('--slow')`)
+    const rest = await win.webContents.capturePage()
+    return { mid: share(image), rest: share(rest) }
+  }
+  const drawnEnough = (drawn: { mid: number; rest: number }) => drawn.rest > 0.01 && drawn.mid > 0.4 * drawn.rest
   const layer = async (name: string) => {
     await page(`[...document.querySelectorAll('.layer-list__item')].find((b) => b.textContent.startsWith(${JSON.stringify(name)})).click()`)
     await pause(900)
@@ -398,7 +426,7 @@ app.whenReady().then(async () => {
     await page('window.scrollTo(0, 0)')
   }
   const strength = () => page(`return document.querySelector('.meter [role=status]')?.textContent ?? ''`)
-  const signInPage = 'Sign in with your username or email.'
+  const signInPage = 'Use your username or email.'
 
   try {
     if (pageUrl) await win.loadURL(pageUrl)
@@ -414,6 +442,12 @@ app.whenReady().then(async () => {
     check("before sign-in the window follows Windows' setting", nativeTheme.themeSource === 'system', nativeTheme.themeSource)
     await until(() => win.getTitle() === 'Identification System', 'the English title').catch(() => {})
     check('the window title is the English name', win.getTitle() === 'Identification System', win.getTitle())
+    // Light Table 3, flow 6 (2026-12-02): the screens before sign-in stand beside a stage with the system's mark, under a
+    // top line with the language as a segmented control, and fit the smallest window.
+    check("the sign-in stands beside the stage with the system's mark, the language a segmented control in its top line",
+      await page(`return Boolean(document.querySelector('.gate-plate .mark')) && document.querySelector('.top--gate [role=radiogroup] [aria-checked=true]')?.textContent === 'English'`))
+    const signInRest = await atSmallest()
+    check('the sign-in fits 1024 x 680 with about 20 words at rest', signInRest.fits && signInRest.all <= 24, signInRest)
     await shot('01-sign-in')
 
     // 2. What the page can and cannot reach.
@@ -448,11 +482,27 @@ app.whenReady().then(async () => {
     check('the page cannot navigate away', win.webContents.getURL() === address, win.webContents.getURL())
 
     // 3. Registration with the mobile phone (H29) and the meter (H30) signs the new account in.
-    await click('Register')
-    await waitText('New account')
+    await record()
+    await click('Create an account')
+    await headline('Create an account')
+    const registering = await recorded(500)
+    check('the registration arrives from ahead as a change of screen, the stage staying where it is',
+      registering.length === 1 && ran(registering[0], 'old', 'vt-leave', 160, 0) && ran(registering[0], 'new', 'vt-arrive', 300, 50) &&
+      (await page(`return Boolean(document.querySelector('.gate-plate .mark'))`)), registering)
+    check('the registration starts at the first of its three steps',
+      await page(`return [...document.querySelectorAll('.steps-rail li')].map((li) => li.textContent).join() === 'Details,Password,ID' &&
+        document.querySelector('.steps-rail [aria-current=step]')?.textContent === 'Details'`))
+    const detailsRest = await atSmallest()
+    check("the registration's first step fits 1024 x 680 with about 20 words", detailsRest.fits && detailsRest.all <= 26, detailsRest)
     await fill('Username', 'dana')
     await fill('Email', 'dana@example.com')
     await fill('Mobile phone', '050-123-4567')
+    await record()
+    await click('Continue')
+    await headline('Choose a password')
+    const stepping = await recorded(500)
+    check("a step moves forward as a sub-screen", stepping.length === 1 && ran(stepping[0], 'new', 'vt-arrive', 300, 50) &&
+      (await page(`return document.documentElement.dataset.route`)) === 'forward', stepping)
     const levels: string[] = []
     for (const typed of ['dana', 'DANA2026', 'Dana2026', 'Dana password 1']) {
       await fill('Password', typed)
@@ -466,9 +516,24 @@ app.whenReady().then(async () => {
     const after = await page(`return window.__t.field('Password').type`)
     check('the eye shows the password, and shows it is shown', before === 'password' && after === 'text' &&
       (await page(`return Boolean(window.__t.named('Hide password'))`)), { before, after })
+    await page(`window.__t.named('Hide password').click()`)
+    // The check's window is never focused, so the field's focus is given as its events.
+    const rulesNow = async () => { await pause(400); return page(`return [...document.querySelectorAll('.rules li')].map((li) => li.className).join()`) }
+    await page(`window.__t.field('Password').dispatchEvent(new FocusEvent('focusout', { bubbles: true }))`)
+    await fill('Password', 'dana')
+    const missing = await rulesNow()
+    await fill('Password', 'Dana password 1')
+    const folded = await rulesNow()
+    await page(`window.__t.field('Password').dispatchEvent(new FocusEvent('focusin', { bubbles: true }))`)
+    const inUse = await rulesNow()
+    check('the rules stay while a required one is missing, fold once met and the field is left, and show while it is in use',
+      missing === 'missing,missing,missing,met,open' && folded === '' && inUse === 'met,met,met,met,met', { missing, folded, inUse })
+    await click('Continue')
+    await headline('Your national ID')
+    const idRest = await atSmallest()
+    check("the registration's last step fits 1024 x 680", idRest.fits && idRest.all <= 26, idRest)
     await fill('National ID', '000000018')
     await shot('02-register')
-    await page(`window.__t.named('Hide password').click()`)
     await click('Create the account')
     await waitText('Hello, dana')
     check('registration signs the new account in, to the home screen', true)
@@ -1485,8 +1550,14 @@ app.whenReady().then(async () => {
     const other = nativeTheme.shouldUseDarkColors ? 'light' : 'dark'
     await settings()
     await waitText('Appearance')
-    await page(`window.__t.choose(${JSON.stringify(other === 'dark' ? 'Dark' : 'Light')})`)
+    const settingsRest = await atSmallest()
+    check('the settings fit 1024 x 680 without scrolling, with about 25 words at rest', settingsRest.fits && settingsRest.all <= 30, settingsRest)
+    await record()
+    await press(`[...document.querySelectorAll('[role=radio]')].find((r) => r.textContent === ${JSON.stringify(other === 'dark' ? 'Dark' : 'Light')})`)
     await until(() => nativeTheme.themeSource === other, `the ${other} theme`)
+    const spread = await recorded()
+    check('a theme chosen by the pointer spreads in a circle from it over the whole window (flow 6)',
+      spread.length === 1 && ran(spread[0], 'new', 'whole-reveal', 520), spread)
     const dark = await page(`return matchMedia('(prefers-color-scheme: dark)').matches`)
     check(`choosing ${other} turns the window ${other}`, dark === (other === 'dark'))
     await shot(`04-settings-${other}`)
@@ -1497,29 +1568,42 @@ app.whenReady().then(async () => {
     await waitText('Appearance')
     check('a reload keeps the session and the screen', true)
     check('the account keeps its theme after the reload', nativeTheme.themeSource === other, nativeTheme.themeSource)
-    await page(`window.__t.choose('עברית')`)
-    await waitText('אבטחה')
+    await record()
+    await press(`[...document.querySelectorAll('[role=radio]')].find((r) => r.textContent === 'עברית')`)
+    await waitText('מראה')
+    const crossing = await recorded()
+    check("a language chosen by the pointer changes the window's words in place, old and new crossing at once (flow 6)",
+      crossing.length === 1 && ran(crossing[0], 'old', 'words-out', 280, 0) && ran(crossing[0], 'new', 'words-in', 280, 0), crossing)
     await until(() => win.getTitle() === 'מערכת הזיהוי', 'the Hebrew title').catch(() => {})
     check('Hebrew in the settings turns every screen right to left (H31)', (await direction()) === 'rtl' &&
       win.getTitle() === 'מערכת הזיהוי', win.getTitle())
     await shot(`04b-settings-hebrew-${other}`)
     await page(`window.__t.choose('English')`)
-    await waitText('Security')
-    // The password is changed in the settings' security area, which has no screen or link of its own (H28).
-    check('the password lives in the settings, with no link of its own', !(await has('Change password')))
+    await waitText('Appearance')
+    // The password is changed in the settings (H28), on a screen of their own since flow 6, which moves forward from them.
+    await record()
+    await click('Change the password')
+    await headline('Change your password')
+    const toPassword = await recorded(500)
+    check("the settings' password screen moves forward from them", toPassword.length === 1 &&
+      ran(toPassword[0], 'new', 'vt-arrive', 300, 50) && (await page(`return document.documentElement.dataset.route`)) === 'forward', toPassword)
     await fill('Current password', 'Dana password 1')
     await fill('New password', 'Dana new password 2')
     await fill('New password again', 'Dana new password 2')
+    const passwordRest = await atSmallest()
+    check("the password's screen fits 1024 x 680, its rules shown", passwordRest.fits, passwordRest)
+    await shot(`04c-settings-password-${other}`)
     await click('Change the password')
     await waitText('The password was changed')
-    check('the settings replace the password, and the session goes on', serverClient.signedIn)
-    await shot(`04c-settings-password-${other}`)
+    await headline('dana')
+    check('the settings replace the password, return with a toast, and the session goes on', serverClient.signedIn &&
+      (await page(`return Boolean(document.querySelector('.toast'))`)))
     await home()
     await waitText('Hello, dana')
     await shot(`05-home-${other}`)
     const drawnEnglish = await drawnMidway(`window.__t.button('Settings').click()`)
-    await until(() => page(`return location.hash === '#/settings' && Boolean(document.querySelector('.choices input'))`), 'the settings')
-    check('a change of screen is drawn mid-way, not an empty window', drawnEnglish > 0.05, drawnEnglish)
+    await until(() => page(`return location.hash === '#/settings' && Boolean(document.querySelector('.settings__rows [role=radio]'))`), 'the settings')
+    check('a change of screen is drawn mid-way, not an empty window', drawnEnough(drawnEnglish), drawnEnglish)
 
     // 5. Sign-out returns to sign-in, in Windows' setting again: one view transition, in which the screen steps back, the
     // bar rises away and sign-in arrives (the gate, Light Table 3).
@@ -1529,22 +1613,24 @@ app.whenReady().then(async () => {
     await until(() => nativeTheme.themeSource === 'system', "Windows' setting")
     check("sign-out returns to sign-in and to Windows' setting", !serverClient.signedIn)
     const leaving = await recorded()
-    check('sign-out is one view transition: the screen steps back, the bar rises away, sign-in arrives',
-      leaving.length === 1 && ran(leaving[0], 'old', 'vt-gate-leave', 200) && ran(leaving[0], 'old app-bar', 'vt-bar-leave', 180) &&
-      ran(leaving[0], 'new', 'vt-gate-arrive', 420, 80), leaving)
+    check("sign-out is one view transition: the screen steps back, the bars cross, the mark flies back to the stage, sign-in arrives",
+      leaving.length === 1 && ran(leaving[0], 'old', 'vt-gate-leave', 200) && ran(leaving[0], 'old app-bar', 'vt-fade-out', 160) &&
+      ran(leaving[0], 'new app-bar', 'vt-fade-in', 240, 80) && ran(leaving[0], 'new mark', '-ua-view-transition-fade-in', 420) &&
+      ran(leaving[0], 'new', 'vt-gate-arrive', 420, 80) && (await page(`return Boolean(document.querySelector('.gate-plate .mark'))`)), leaving)
 
     // 6. Password recovery by email (H32): the outbox's link opens the new-password screen. The screens before sign-in
     // change as the frame's do: the one before leaves at once, the next arrives from its side.
     await record()
     await click('Forgot your password?')
-    await waitText('Reset your password')
+    await headline('Forgot your password?')
     const recovery = await recorded(500)
     check('a screen before sign-in leaves at once and the next arrives from its side',
       recovery.length === 1 && ran(recovery[0], 'old', 'vt-leave', 160, 0) && ran(recovery[0], 'new', 'vt-arrive', 300, 50) &&
       (await page(`return document.documentElement.dataset.route`)) === 'forward', recovery)
-    await page(`window.__t.choose('By email')`)
-    await fill('Email', 'dana@example.com')
+    await page(`window.__t.choose('Email')`)
+    await fill('Your email', 'dana@example.com')
     await click('Send the link')
+    await headline('Check your email')
     await waitText('If this address belongs to an account')
     await shot('06-forgot-password')
     const sent = await until(() => {
@@ -1556,7 +1642,7 @@ app.whenReady().then(async () => {
     if (!resetToken || lang !== 'en') throw new Error('the outbox has no link to open')
     serverClient.openLink({ token: resetToken, language: lang })
     win.webContents.send('mbs:link')
-    await waitText('Choose a new password for your account.')
+    await headline('Choose a new password')
     const hidden = await page(`return document.documentElement.outerHTML.includes(${JSON.stringify(resetToken)})`)
     check("the link's token stays in the main process", !hidden)
     await fill('New password', 'Dana reset password 3')
@@ -1570,7 +1656,7 @@ app.whenReady().then(async () => {
 
     // 7. Hebrew chosen at sign-in: right to left, the eye on the left, and saved in the account (H31).
     await click('עברית')
-    await waitText('כניסה עם שם משתמש או אימייל.')
+    await waitText('נכנסים עם שם המשתמש או האימייל.')
     const eyeSide = await page(`const input = window.__t.field('סיסמה').getBoundingClientRect()
       const button = window.__t.named('הצגת הסיסמה').getBoundingClientRect()
       return button.left - input.left < input.right - button.right ? 'left' : 'right'`)
@@ -1583,16 +1669,17 @@ app.whenReady().then(async () => {
     await waitText('שלום, dana')
     check('the account signs in with the new password, in Hebrew', true)
     const entering = await recorded()
-    check('sign-in is one view transition: sign-in steps back, the frame arrives and its bar comes down',
+    check("sign-in is one view transition: sign-in steps back, the bars cross, the mark flies into the bar, the frame arrives",
       entering.length === 1 && ran(entering[0], 'old', 'vt-gate-leave') && ran(entering[0], 'new', 'vt-gate-arrive') &&
-      ran(entering[0], 'new app-bar', 'vt-bar-arrive', 360, 60), entering)
+      ran(entering[0], 'new app-bar', 'vt-fade-in', 240, 80) && ran(entering[0], 'old mark', '-ua-view-transition-fade-out', 420) &&
+      (await page(`return Boolean(document.querySelector('.top .brand .mark'))`)), entering)
     await shot('09-home-hebrew')
     const drawnHebrew = await drawnMidway(`window.__t.button('הגדרות').click()`)
-    await until(() => page(`return location.hash === '#/settings' && Boolean(document.querySelector('.choices input'))`), 'ההגדרות')
+    await until(() => page(`return location.hash === '#/settings' && Boolean(document.querySelector('.settings__rows [role=radio]'))`), 'ההגדרות')
     check('in Hebrew too a change of screen is drawn mid-way, under a page root that stays left to right',
-      drawnHebrew > 0.05 && (await direction()) === 'rtl' && (await page(`return document.documentElement.dir`)) !== 'rtl', drawnHebrew)
+      drawnEnough(drawnHebrew) && (await direction()) === 'rtl' && (await page(`return document.documentElement.dir`)) !== 'rtl', drawnHebrew)
     await signOutWith('יציאה')
-    await waitText('כניסה עם שם משתמש או אימייל.')
+    await waitText('נכנסים עם שם המשתמש או האימייל.')
     check('after sign-out the screens stay in the last language', (await direction()) === 'rtl')
     await click('English')
     await waitText(signInPage)
@@ -1601,19 +1688,22 @@ app.whenReady().then(async () => {
     await fill('Username or email', server.administrator)
     await fill('Password', server.one_time_password)
     await click('Sign in')
-    await waitText('choose your own')
+    await waitText('Choose your own password')
     check('a one-time password leads to its replacement, with no navigation', !(await page(`return Boolean(document.querySelector('nav'))`)))
+    const oneTimeRest = await atSmallest()
+    check('the replacement fits 1024 x 680 with about 25 words', oneTimeRest.fits && oneTimeRest.all <= 30, oneTimeRest)
     // Asked for by address, the administration area sends the account straight back: two changes of screen, each a view
     // transition that waits for the one before, so the check waits for the replacement screen to return.
     await page(`location.hash = '#/admin'`)
-    await until(() => page(`return location.hash === '#/password' && document.body.innerText.includes('choose your own')`), 'the replacement again')
-    check('the administration area stays closed until then', (await has('choose your own')) && !(await has('Audit log')))
+    await until(() => page(`return location.hash === '#/password' && document.body.innerText.includes('Choose your own password')`), 'the replacement again')
+    check('the administration area stays closed until then', (await has('Choose your own password')) && !(await has('Audit log')))
     await shot('10-one-time-password')
     await fill('One-time password', server.one_time_password)
     await fill('New password', 'Admin password 1')
     await fill('New password again', 'Admin password 1')
-    await click('Save')
+    await click('Save and continue')
     await waitText('Audit log')
+    check('once replaced, the administration area arrives from ahead (flow 6)', (await page(`return document.documentElement.dataset.route`)) === 'forward')
     // The audit log has a section of its own since H61, and arrives after it, so the check waits for its first row.
     await click('Audit log')
     await until(() => has('First administrator created'), 'the audit log')
@@ -1861,8 +1951,8 @@ app.whenReady().then(async () => {
 
     // 11. The administration area in both themes, then sign-out. A change of screen through the bar is one view
     // transition, forward to the settings and back again, and keeps its frames: the screen before leaves at once
-    // (160 ms, eased out), the next arrives from its side (300 ms from 50 ms). The settings scroll in this window, so
-    // they show the scroll rule: no thumb at rest, a thin one while the page scrolls, and the lower edge fading
+    // (160 ms, eased out), the next arrives from its side (300 ms from 50 ms). In a window too low for them the settings
+    // scroll and show the scroll rule: no thumb at rest, a thin one while the page scrolls, and the lower edge fading
     // while more waits below.
     for (const [theme, label] of [['light', 'Light'], ['dark', 'Dark']] as const) {
       await record()
@@ -1876,6 +1966,9 @@ app.whenReady().then(async () => {
           forward.length === 1 && ran(forward[0], 'old', 'vt-leave', 160, 0) && ran(forward[0], 'new', 'vt-arrive', 300, 50) &&
           ran(forward[0], 'new page-edge', '-ua-view-transition-fade-in'), forward)
         check("the bar's thumb moves to the settings", await page(`return document.querySelector('.places__item[aria-current=page]')?.textContent === 'Settings'`))
+        // Since flow 6 the settings fit every window the client allows; the scroll rule shows in one too low for them.
+        win.setContentSize(1280, 440)
+        await pause(500)
         const scrolling = await page(`
           const root = document.documentElement
           const look = () => ({ marked: root.hasAttribute('data-scrolling'), thumb: getComputedStyle(root).scrollbarColor.split(') ')[0] + ')',
@@ -1891,10 +1984,12 @@ app.whenReady().then(async () => {
           scrollTo(0, 0)
           return { max, rest, moving, end }`) as { max: number; rest: Scrolled; moving: Scrolled; end: Scrolled }
         const clear = (s: Scrolled) => s.thumb === 'rgba(0, 0, 0, 0)'
-        check('the settings scroll here, and their bar shows no thumb at rest while the lower edge fades',
+        check('in a window too low for them the settings scroll, and their bar shows no thumb at rest while the lower edge fades',
           scrolling.max > 40 && !scrolling.rest.marked && clear(scrolling.rest) && scrolling.rest.edge === 1, scrolling)
         check('while the page scrolls, a thin thumb shows; after it, the thumb goes and the edge at the end is clear',
           scrolling.moving.marked && !clear(scrolling.moving) && !scrolling.end.marked && clear(scrolling.end) && scrolling.end.edge === 0, scrolling)
+        win.setContentSize(1280, 820)
+        await pause(300)
       }
       await page(`window.__t.choose(${JSON.stringify(label)})`)
       await until(() => nativeTheme.themeSource === theme, `the ${theme} theme`)

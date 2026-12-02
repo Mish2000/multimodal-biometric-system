@@ -26,7 +26,9 @@ export function areaOf(pathname: string): Area {
   if (pathname === '/settings') return { key: 'settings', rank: 2 }
   if (pathname === '/sign-in') return { key: 'sign-in', rank: 0 }
   if (BEFORE_SIGN_IN.includes(pathname)) return { key: pathname, rank: 1 }
-  return { key: pathname, rank: 0 } // the one-time password's replacement, before anything else
+  // The one-time password's replacement comes before anything else: once replaced, the landing arrives from ahead.
+  if (pathname === '/password') return { key: pathname, rank: -1 }
+  return { key: pathname, rank: 0 }
 }
 
 // The bar's item that holds the screen: the home holds the modalities' screens, as the administration area holds its

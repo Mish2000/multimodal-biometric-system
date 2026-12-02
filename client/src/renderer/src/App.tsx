@@ -1,8 +1,10 @@
-import { useEffect, useEffectEvent, ViewTransition, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, ViewTransition, type ReactElement } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import type { Account, OpenedLink } from '../../shared/bridge'
 import { ErrorBoundary } from './ErrorBoundary'
+import { GateFrame } from './frame/GateFrame'
 import { areaOf, useRouteDirection } from './frame/route'
+import { Waiting } from './motion/parts'
 import { Layout } from './Layout'
 import { AdminAccounts } from './admin/Accounts'
 import { AdminAudit } from './admin/Audit'
@@ -28,14 +30,16 @@ import { landing, useSession } from './session'
 // password goes nowhere but its own replacement screen until it is replaced (H12). A reset link opens its
 // screen whoever is signed in. The server checks every request again, whatever the page shows.
 // In Light Table 3 (H22, 2026-11-29) signing in and out is one view transition, the gate: the screen before steps back
-// and the frame arrives, or the other way round (session.tsx changes the account and the screen together); the screens
-// before sign-in change as the frame's screens do, each a view transition of its own.
+// and the frame arrives, or the other way round (session.tsx changes the account and the screen together). Since flow 6
+// (2026-12-02) the screens before sign-in stand in a frame of their own (frame/GateFrame.tsx), whose column alone moves
+// between them, and whose mark flies into the bar as the account signs in. Until the session is known the window stays
+// empty, and says it is loading only after a moment.
 export function App() {
   const { account, ready, t } = useSession()
   const location = useLocation()
   useOpenedLinks()
   useRouteDirection(areaOf(location.pathname))
-  if (!ready) return <p className="aside centered">{t.loading}</p>
+  if (!ready) return <div className="starting"><Waiting text={t.loading} /></div>
   const home = landing(account)
 
   // An account sees a screen only when its role fits and its one-time password is gone.
@@ -52,11 +56,13 @@ export function App() {
         <ViewTransition key={account === null ? 'out' : 'in'} enter="vt-gate-in" exit="vt-gate-out" default="none">
           <div className="gate">
             <Routes>
-              <Route path="/sign-in" element={signedOut(<Screen key="sign-in"><SignIn /></Screen>)} />
-              <Route path="/register" element={signedOut(<Screen key="register"><Register /></Screen>)} />
-              <Route path="/forgot-password" element={signedOut(<Screen key="forgot-password"><ForgotPassword /></Screen>)} />
-              {/* Each opened link checks its own token, so a newer link starts the screen afresh. */}
-              <Route path="/reset-password" element={<Screen key="reset-password"><ResetPassword key={location.key} /></Screen>} />
+              <Route element={<GateFrame />}>
+                <Route path="/sign-in" element={signedOut(<SignIn />)} />
+                <Route path="/register" element={signedOut(<Register />)} />
+                <Route path="/forgot-password" element={signedOut(<ForgotPassword />)} />
+                {/* Each opened link checks its own token, so a newer link starts the screen afresh. */}
+                <Route path="/reset-password" element={<ResetPassword key={location.key} />} />
+              </Route>
               <Route element={account ? <Layout /> : <Navigate to="/sign-in" replace />}>
                 <Route path="/" element={only('user', <Home />)} />
                 <Route path="/fingerprint" element={only('user', <Fingerprint />)} />
@@ -81,15 +87,6 @@ export function App() {
           change of screen moves under it and the screens before sign-in have it too. */}
       <div className="page-edge" aria-hidden="true" />
     </>
-  )
-}
-
-// A screen before sign-in: it leaves and arrives as the frame's screens do (frame/route.ts gives the direction).
-function Screen({ children }: { children: ReactNode }) {
-  return (
-    <ViewTransition enter="vt-route-in" exit="vt-route-out" default="none">
-      <div className="route">{children}</div>
-    </ViewTransition>
   )
 }
 

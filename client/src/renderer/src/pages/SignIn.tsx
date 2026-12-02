@@ -1,13 +1,17 @@
+import { AnimatePresence } from 'motion/react'
 import { useCallback, useLayoutEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import type { Account } from '../../../shared/bridge'
 import { Field } from '../Field'
-import { LanguageSwitch } from '../LanguageSwitch'
+import { Arriving } from '../motion/parts'
 import { PasswordField } from '../PasswordField'
 import { useSession } from '../session'
 import { errorText } from '../texts'
 import { Notice } from '../ui/Notice'
 
+// Sign-in with a username or an email (H3, H31), in Light Table 3 (flow 6, 2026-12-02): a headline, one line, the two
+// fields and the button, then the recovery of a password (H32) and a new account as pills. A server that does not answer
+// says so with a pill to check again. Signing in hands the screen to the frame through App's gate.
 export function SignIn() {
   const { call, signedIn, notice, t, chosenLanguage } = useSession()
   const [login, setLogin] = useState('')
@@ -43,44 +47,40 @@ export function SignIn() {
   }
 
   return (
-    <main className="narrow">
-      <LanguageSwitch />
-      <h1>{t.appName}</h1>
-      <p className="lead">{t.signInLead}</p>
-      {notice && (
-        <Notice role="status" still>
-          {notice}
-        </Notice>
-      )}
-      {server === 'down' && (
-        <Notice tone="alert" role="alert">
-          <p>
-            {t.serverDown.before}
-            <button type="button" className="link" onClick={checkServer}>
-              {t.serverDown.action}
-            </button>
-            {t.serverDown.after}
-          </p>
-        </Notice>
-      )}
-      <form onSubmit={submit} noValidate>
-        <Field label={t.login} value={login} onChange={setLogin} autoComplete="username" />
-        <PasswordField label={t.password} value={password} onChange={setPassword} autoComplete="current-password" />
-        {error && (
-          <Notice tone="alert" role="alert">
-            {error}
-          </Notice>
+    <section className="gate-screen">
+      <h1 className="flow__title">{t.signInTitle}</h1>
+      <p className="lead flow__line">{t.signInLead}</p>
+      {notice !== '' && <Notice role="status" still>{notice}</Notice>}
+      <AnimatePresence initial={false}>
+        {server === 'down' && (
+          <Arriving key="server">
+            <Notice tone="alert" role="alert" still
+              actions={<button type="button" className="small" onClick={checkServer}>{t.serverDown.action}</button>}>
+              {t.serverDown.text}
+            </Notice>
+          </Arriving>
         )}
-        <button type="submit" className="primary" disabled={busy || !login || !password}>
-          {busy ? t.signingIn : t.signIn}
-        </button>
+      </AnimatePresence>
+      <form className="gate-form" onSubmit={submit} noValidate>
+        <Field label={t.login} value={login} onChange={setLogin} autoComplete="username" autoFocus />
+        <PasswordField label={t.password} value={password} onChange={setPassword} autoComplete="current-password" />
+        <AnimatePresence initial={false}>
+          {error !== '' && (
+            <Arriving key={error}>
+              <Notice tone="alert" role="alert" still>{error}</Notice>
+            </Arriving>
+          )}
+        </AnimatePresence>
+        <div className="flow__actions">
+          <button type="submit" className="primary" disabled={busy || !login || !password}>
+            {busy ? t.signingIn : t.signIn}
+          </button>
+        </div>
       </form>
-      <p className="aside">
-        <Link to="/forgot-password">{t.forgotPassword}</Link>
-      </p>
-      <p className="aside">
-        {t.noAccount} <Link to="/register">{t.toRegister}</Link>
-      </p>
-    </main>
+      <div className="gate-screen__more">
+        <Link className="button quiet" to="/forgot-password">{t.forgotPassword}</Link>
+        <Link className="button" to="/register">{t.createAnAccount}</Link>
+      </div>
+    </section>
   )
 }

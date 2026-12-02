@@ -673,7 +673,7 @@ describe('the navigation', () => {
     expect(document.documentElement.dataset.route).toBe('forward')
     expect(home.getAttribute('aria-current')).toBe('page')
     fireEvent.click(settings)
-    expect(await screen.findByRole('heading', { name: 'Settings', level: 1 })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'dana', level: 1 })).toBeTruthy()
     expect(document.documentElement.dataset.route).toBe('forward')
     expect(settings.getAttribute('aria-current')).toBe('page')
     expect(home.getAttribute('aria-current')).toBeNull()
@@ -705,21 +705,58 @@ describe('the navigation', () => {
     open('/sign-in')
     expect(await screen.findByText(/The server is not running/)).toBeTruthy()
     server.up = true
-    fireEvent.click(screen.getByRole('button', { name: 'check again' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
     await waitFor(() => expect(screen.queryByText(/The server is not running/)).toBeNull())
   })
 
-  it('signs a new account in after registration, with its mobile phone (H29)', async () => {
+  // Light Table 3, flow 6 (2026-12-02): the registration takes three steps, each a sub-screen that moves forward or back;
+  // the steps' rail stays, and what was typed stays when going back.
+  it('signs a new account in after registration in three steps, with its mobile phone (H29)', async () => {
     open('/register')
-    await screen.findByRole('heading', { name: 'New account' })
+    await screen.findByRole('heading', { name: 'Create an account', level: 1 })
+    const rail = screen.getByRole('list', { name: 'New account' })
+    expect(within(rail).getByText('Details').closest('li')?.getAttribute('aria-current')).toBe('step')
+    expect((screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement).disabled).toBe(true)
     type('Username', 'noa')
     type('Email', 'noa@example.com')
     type('Mobile phone', '050-123-4567')
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByRole('heading', { name: 'Choose a password', level: 1 })).toBeTruthy()
+    expect(document.documentElement.dataset.route).toBe('forward')
+    type('Password', 'weak')
+    expect((screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement).disabled).toBe(true)
     type('Password', 'A long password 1')
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByRole('heading', { name: 'Create an account', level: 1 })).toBeTruthy()
+    expect(document.documentElement.dataset.route).toBe('back')
+    expect((screen.getByLabelText('Username') as HTMLInputElement).value).toBe('noa')
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(((await screen.findByLabelText('Password')) as HTMLInputElement).value).toBe('A long password 1')
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByRole('heading', { name: 'Your national ID', level: 1 })).toBeTruthy()
     type('National ID', '000000018')
     fireEvent.click(screen.getByRole('button', { name: 'Create the account' }))
     expect(await screen.findByRole('heading', { name: 'Hello, noa' })).toBeTruthy()
     expect(server.accounts[0]).toMatchObject({ phone: '050-123-4567', language: 'en' })
+  })
+
+  it('brings back the step of a field the server refuses, with the reason under it', async () => {
+    server.add('noa', 'user')
+    open('/register')
+    await screen.findByRole('heading', { name: 'Create an account', level: 1 })
+    type('Username', 'noa')
+    type('Email', 'noa2@example.com')
+    type('Mobile phone', '050-765-4321')
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await screen.findByLabelText('Password')
+    type('Password', 'A long password 1')
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await screen.findByLabelText('National ID')
+    type('National ID', '000000018')
+    fireEvent.click(screen.getByRole('button', { name: 'Create the account' }))
+    expect(await screen.findByRole('heading', { name: 'Create an account', level: 1 })).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toBe('This username is taken.')
+    expect((screen.getByLabelText('Username') as HTMLInputElement).value).toBe('noa')
   })
 
   it('keeps an administrator with a one-time password on the password screen until it is replaced', async () => {
@@ -727,16 +764,19 @@ describe('the navigation', () => {
     server.add('dana', 'user')
     open('/admin')
     await signIn('admin', 'one-time-1')
-    expect(await screen.findByRole('heading', { name: 'Choose a new password' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Choose your own password' })).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Administration' })).toBeNull()
     type('One-time password', 'one-time-1')
     type('New password', 'A new password 1')
     type('New password again', 'Another password 1')
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }))
     expect(await screen.findByText('The two new passwords are not the same.')).toBeTruthy()
     type('New password again', 'A new password 1')
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }))
     expect(await screen.findByRole('heading', { name: 'Accounts', level: 1 })).toBeTruthy()
+    // Flow 6: the area arrives from ahead, and the bar's places with it.
+    expect(document.documentElement.dataset.route).toBe('forward')
+    expect(screen.getByRole('link', { name: 'Administration' })).toBeTruthy()
     expect(await screen.findByRole('row', { name: /dana/ })).toBeTruthy()
   })
 
@@ -750,7 +790,7 @@ describe('the navigation', () => {
   it('returns to sign-in with a notice when the server has ended the session', async () => {
     server.current = server.add('dana', 'user')
     open('/settings')
-    const dark = await screen.findByLabelText('Dark')
+    const dark = await screen.findByRole('radio', { name: 'Dark' })
     server.current = null
     fireEvent.click(dark)
     expect(await screen.findByText('Your sign-in has ended. Please sign in again.')).toBeTruthy()
@@ -764,10 +804,15 @@ describe('the language (H31)', () => {
   it('is English by default; Hebrew chosen at sign-in turns the screens right to left and enters the account', async () => {
     server.add('dana', 'user')
     open('/sign-in')
-    await screen.findByRole('heading', { name: 'Identification System' })
+    await screen.findByRole('heading', { name: 'Welcome' })
     expect(appDirection()).toBe('ltr')
-    fireEvent.click(screen.getByRole('button', { name: 'עברית' }))
-    expect(await screen.findByRole('heading', { name: 'מערכת הזיהוי' })).toBeTruthy()
+    // Light Table 3, flow 6: the language is a segmented control in the screens' top line; the mark stands on the stage.
+    const languages = screen.getByRole('radiogroup', { name: 'Language' })
+    expect(within(languages).getByRole('radio', { name: 'English' }).getAttribute('aria-checked')).toBe('true')
+    expect(document.querySelector('.gate-plate .mark')).not.toBeNull()
+    fireEvent.click(within(languages).getByRole('radio', { name: 'עברית' }))
+    expect(await screen.findByRole('heading', { name: 'ברוכים הבאים' })).toBeTruthy()
+    expect(document.title).toBe('מערכת הזיהוי')
     expect(appDirection()).toBe('rtl')
     expect(document.documentElement.lang).toBe('he')
     // Electron 45.2.1 draws no view transition under a right-to-left root, so the root never turns.
@@ -775,6 +820,9 @@ describe('the language (H31)', () => {
     await signIn('dana', 'dana password 1', hebrew)
     expect(await screen.findByRole('heading', { name: 'שלום, dana' })).toBeTruthy()
     expect(server.accounts[0]?.language).toBe('he')
+    // The mark has gone from the stage to the bar, beside the system's name.
+    expect(document.querySelector('.top .brand .mark')).not.toBeNull()
+    expect(document.querySelector('.gate-plate')).toBeNull()
   })
 
   it("keeps the account's own language when none was chosen at sign-in, and keeps it after sign-out", async () => {
@@ -790,12 +838,16 @@ describe('the language (H31)', () => {
 
   it('registers the language of the registration screen', async () => {
     open('/register')
-    fireEvent.click(await screen.findByRole('button', { name: 'עברית' }))
-    await screen.findByRole('heading', { name: 'חשבון חדש' })
+    fireEvent.click(await screen.findByRole('radio', { name: 'עברית' }))
+    await screen.findByRole('heading', { name: 'יצירת חשבון', level: 1 })
     type('שם משתמש', 'noa')
     type('אימייל', 'noa@example.com')
     type('טלפון נייד', '050-123-4567')
+    fireEvent.click(screen.getByRole('button', { name: 'המשך' }))
+    await screen.findByRole('heading', { name: 'בחירת סיסמה', level: 1 })
     type('סיסמה', 'A long password 1')
+    fireEvent.click(screen.getByRole('button', { name: 'המשך' }))
+    await screen.findByRole('heading', { name: 'מספר הזהות שלך', level: 1 })
     type('מספר זהות', '000000018')
     fireEvent.click(screen.getByRole('button', { name: 'יצירת החשבון' }))
     expect(await screen.findByRole('heading', { name: 'שלום, noa' })).toBeTruthy()
@@ -806,11 +858,13 @@ describe('the language (H31)', () => {
     const dana = server.add('dana', 'user')
     server.current = dana
     open('/settings')
-    fireEvent.click(await screen.findByLabelText('עברית'))
-    expect(await screen.findByRole('heading', { name: 'הגדרות', level: 1 })).toBeTruthy()
+    fireEvent.click(await screen.findByRole('radio', { name: 'עברית' }))
+    expect(await screen.findByRole('radiogroup', { name: 'שפה' })).toBeTruthy()
+    expect(appDirection()).toBe('rtl')
     expect(dana.language).toBe('he')
-    fireEvent.click(screen.getByLabelText('English'))
-    expect(await screen.findByRole('heading', { name: 'Settings', level: 1 })).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: 'English' }))
+    expect(await screen.findByRole('radiogroup', { name: 'Language' })).toBeTruthy()
+    expect(screen.getByRole('radio', { name: 'English' }).getAttribute('aria-checked')).toBe('true')
     expect(dana.language).toBe('en')
   })
 })
@@ -818,7 +872,12 @@ describe('the language (H31)', () => {
 describe('passwords (H30)', () => {
   it('show their strength while they are typed: invalid, weak, medium, strong', async () => {
     open('/register')
-    await screen.findByRole('heading', { name: 'New account' })
+    await screen.findByRole('heading', { name: 'Create an account', level: 1 })
+    type('Username', 'noa')
+    type('Email', 'noa@example.com')
+    type('Mobile phone', '050-123-4567')
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await screen.findByLabelText('Password')
     expect(screen.queryByText(/Password strength/)).toBeNull()
     for (const [password, level] of [
       ['abc', 'Invalid'],
@@ -829,6 +888,15 @@ describe('passwords (H30)', () => {
       type('Password', password)
       expect(screen.getByRole('status').textContent).toBe(`Password strength: ${level}`)
     }
+    // The rules show while the field is in use, and stay while a required one is missing once it is left (flow 6).
+    const field = screen.getByLabelText('Password')
+    fireEvent.focusOut(field)
+    type('Password', 'abc')
+    expect(screen.getByText('8 to 32 characters').closest('li')?.className).toBe('missing')
+    type('Password', 'Abcdefg1!')
+    await waitFor(() => expect(screen.queryByText('8 to 32 characters')).toBeNull())
+    fireEvent.focusIn(field)
+    expect((await screen.findByText('8 to 32 characters')).closest('li')?.className).toBe('met')
   })
 
   it('can be shown and hidden with the eye', async () => {
@@ -846,14 +914,18 @@ describe('password recovery (H32)', () => {
   it('sends a link by SMS or by email, and gives the same answer either way', async () => {
     open('/sign-in')
     fireEvent.click(await screen.findByRole('link', { name: 'Forgot your password?' }))
-    expect(await screen.findByRole('heading', { name: 'Reset your password' })).toBeTruthy()
-    type('Mobile phone', '050-123-4567')
+    expect(await screen.findByRole('heading', { name: 'Forgot your password?', level: 1 })).toBeTruthy()
+    type('Your mobile phone', '050-123-4567')
     fireEvent.click(screen.getByRole('button', { name: 'Send the link' }))
-    expect(await screen.findByText(/If this number belongs to an account, an SMS with a link is on its way/)).toBeTruthy()
-    fireEvent.click(screen.getByLabelText('By email'))
-    type('Email', 'dana@example.com')
+    expect(await screen.findByRole('heading', { name: 'Check your phone' })).toBeTruthy()
+    expect(screen.getByText(/If this number belongs to an account, a link was sent to it/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Send again' }))
+    expect(await screen.findByRole('heading', { name: 'Forgot your password?', level: 1 })).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: 'Email' }))
+    type('Your email', 'dana@example.com')
     fireEvent.click(screen.getByRole('button', { name: 'Send the link' }))
-    expect(await screen.findByText(/If this address belongs to an account, an email with a link is on its way/)).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeTruthy()
+    expect(screen.getByText(/If this address belongs to an account, a link was sent to it/)).toBeTruthy()
     expect(server.resets).toEqual([
       { channel: 'sms', destination: '050-123-4567', language: 'en' },
       { channel: 'email', destination: 'dana@example.com', language: 'en' },
@@ -870,7 +942,8 @@ describe('password recovery (H32)', () => {
     expect(screen.getByRole('status').textContent).toBe('חוזק הסיסמה: חזקה')
     type('הסיסמה החדשה שוב', 'Better one 2027!')
     fireEvent.click(screen.getByRole('button', { name: 'שמירת הסיסמה החדשה' }))
-    expect(await screen.findByText(/הסיסמה הוחלפה, וכל הכניסות לחשבון נותקו/)).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'הסיסמה הוחלפה' })).toBeTruthy()
+    expect(screen.getByText(/כל הכניסות לחשבון נותקו/)).toBeTruthy()
     expect(dana.password).toBe('Better one 2027!')
     fireEvent.click(screen.getByRole('link', { name: 'לכניסה' }))
     await signIn('dana', 'Better one 2027!', { button: 'כניסה', login: 'שם משתמש או אימייל', password: 'סיסמה' })
@@ -883,9 +956,10 @@ describe('password recovery (H32)', () => {
     open('/sign-in')
     await screen.findByRole('button', { name: 'Sign in' })
     act(() => server.openLink(null, null)) // a link that arrives while the client runs
-    expect(await screen.findByText('This link no longer works. A link works once, for 30 minutes.')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'This link no longer works' })).toBeTruthy()
+    expect(screen.getByText('A link works once, for 30 minutes.')).toBeTruthy()
     fireEvent.click(screen.getByRole('link', { name: 'Ask for a new link' }))
-    expect(await screen.findByRole('heading', { name: 'Reset your password' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Forgot your password?', level: 1 })).toBeTruthy()
   })
 })
 
@@ -894,17 +968,30 @@ describe('the settings', () => {
     const dana = server.add('dana', 'user')
     server.current = dana
     open('/settings')
-    fireEvent.click(await screen.findByLabelText('Dark'))
+    const look = await screen.findByRole('radiogroup', { name: 'Appearance' })
+    expect(within(look).getByRole('radio', { name: 'System' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(within(look).getByRole('radio', { name: 'Dark' }))
     await waitFor(() => expect(server.themes.at(-1)).toBe('dark'))
     expect(dana.theme).toBe('dark')
-    expect((screen.getByLabelText('Dark') as HTMLInputElement).checked).toBe(true)
+    expect(within(look).getByRole('radio', { name: 'Dark' }).getAttribute('aria-checked')).toBe('true')
+    // The arrows choose the next option at once.
+    fireEvent.keyDown(within(look).getByRole('radio', { name: 'Dark' }), { key: 'ArrowLeft' })
+    await waitFor(() => expect(dana.theme).toBe('light'))
   })
 
   it('change the password in the security area, only with the current one (H28)', async () => {
     const dana = server.add('dana', 'user')
     server.current = dana
     open('/settings')
-    expect(await screen.findByRole('heading', { name: 'Security' })).toBeTruthy()
+    // Light Table 3, flow 6: the password is changed on a screen of its own, which moves forward and back.
+    fireEvent.click(await screen.findByRole('button', { name: 'Change the password' }))
+    expect(await screen.findByRole('heading', { name: 'Change your password', level: 1 })).toBeTruthy()
+    expect(document.documentElement.dataset.route).toBe('forward')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(await screen.findByRole('heading', { name: 'dana', level: 1 })).toBeTruthy()
+    expect(document.documentElement.dataset.route).toBe('back')
+    fireEvent.click(screen.getByRole('button', { name: 'Change the password' }))
+    await screen.findByRole('heading', { name: 'Change your password', level: 1 })
     type('Current password', 'not her password')
     type('New password', 'A new password 1')
     expect(screen.getByRole('status').textContent).toBe('Password strength: Strong')
@@ -916,7 +1003,7 @@ describe('the settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Change the password' }))
     expect(await screen.findByText('The password was changed. Your other sign-ins were signed out.')).toBeTruthy()
     expect(dana.password).toBe('A new password 1')
-    expect((screen.getByLabelText('Current password') as HTMLInputElement).value).toBe('')
+    expect(screen.getByRole('heading', { name: 'dana', level: 1 })).toBeTruthy()
   })
 
   it('have no password screen of their own: the bar has no link, and its old address leads home', async () => {

@@ -1,6 +1,6 @@
 // Who is signed in, as the page knows it, and the language of the screens (H31). The session itself (its
 // token) is kept by the main process.
-import { createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { addTransitionType, createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import type { Account, ApiResult, Language, RouteName } from '../../shared/bridge'
 import { markEntry } from './frame/firstEntry'
@@ -92,8 +92,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       call,
       // Light Table 3 (H22, 2026-11-29): signing in and out changes the account and the screen in one transition, so
       // App's gate leaves the screen before and brings the next as one view transition, with no empty screen between.
+      // The transition is of the type `gate` (flow 6, 2026-12-02): the bars cross-fade while the mark flies (styles.css).
       signedIn: (next) => {
         startTransition(() => {
+          addTransitionType('gate')
           setNotice('')
           enter(next)
           navigate(landing(next), { replace: true })
@@ -106,6 +108,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signOut: async () => {
         await window.mbs.call('logout')
         startTransition(() => {
+          addTransitionType('gate')
           setNotice('')
           setAccount(null)
           navigate('/sign-in', { replace: true })

@@ -296,31 +296,12 @@ a.button.small {
   font-size: 14px;
 }
 
-/* A button inside running text, such as "check again" or "Sign out": the words of a link. */
-button.link {
-  display: inline;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  color: inherit;
-  font-size: inherit;
-  font-weight: 600;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-  white-space: normal;
-}
-
-button.link:active:not(:disabled) { transform: none; }
-
 @media (hover: hover) and (pointer: fine) {
   button:hover:not(:disabled),
   a.button:hover { border-color: var(--ink); }
   button.primary:hover:not(:disabled) { border-color: var(--ink-hover); background: var(--ink-hover); }
   button.quiet:hover:not(:disabled) { border-color: transparent; background: var(--wash); color: var(--ink); }
   button.danger:hover:not(:disabled) { border-color: var(--alert); background: var(--alert); color: var(--on-ink); }
-  button.link:hover:not(:disabled) { text-decoration-thickness: 2px; }
 }
 
 .actions {
@@ -422,27 +403,6 @@ form.inline {
 form.inline .reveal { width: 12rem; }
 form > button[type='submit'] { margin-top: var(--space-8); }
 
-/* A choice among a few options (the theme, the language, a recovery channel): native radios in ink, one per line. */
-.choices {
-  display: grid;
-  gap: var(--space-4);
-  margin: 0;
-  padding: var(--space-8) var(--space-16);
-  border: 1px solid var(--mist);
-  border-radius: var(--radius-12);
-  background: var(--surface);
-}
-
-.choices label {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  min-height: var(--control-small);
-  cursor: pointer;
-}
-
-.choices + .field { margin-top: var(--space-24); }
-
 /* The eye of a password field (H30): at the end of the page's line in either direction, while the password itself is
    typed left to right, so the input's padding follows the page's direction rather than the input's own. */
 .reveal { position: relative; }
@@ -474,97 +434,6 @@ form > button[type='submit'] { margin-top: var(--space-8); }
   .reveal .eye:hover:not(:disabled) { background: var(--wash); color: var(--ink); }
 }
 
-/* The strength meter (H30): the number of bars and the word carry the level; only an invalid password turns alert.
-   It follows the typing at once, without a transition. */
-.strength {
-  display: grid;
-  gap: var(--space-8);
-}
-
-.meter {
-  display: grid;
-  gap: 6px;
-}
-
-.meter .bars {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: var(--space-4);
-}
-
-.meter .bars span {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--mist);
-}
-
-.meter.invalid .bars span:nth-child(-n + 1) { background: var(--alert); }
-.meter.weak .bars span:nth-child(-n + 2),
-.meter.medium .bars span:nth-child(-n + 3),
-.meter.strong .bars span { background: var(--ink); }
-
-.meter p {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: 13px;
-}
-
-.meter strong { color: var(--ink); }
-.meter.invalid strong { color: var(--alert); }
-
-/* The rules: a ring for one not met yet, a check in ink once it is, alert for a required one still missing. */
-.rules {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  color: var(--ink-2);
-  font-size: 13px;
-  list-style: none;
-}
-
-.rules li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-.rules .icon {
-  width: 16px;
-  height: 16px;
-  color: var(--edge);
-}
-
-.rules li.met,
-.rules li.met .icon { color: var(--ink); }
-.rules li.missing,
-.rules li.missing .icon { color: var(--alert); }
-
-/* The language switch before sign-in (H31), at the end of the first line. */
-.language-switch {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-16);
-  margin-bottom: var(--space-32);
-  font-size: 15px;
-}
-
-.language-switch button.current {
-  display: inline;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  color: var(--ink);
-  font-size: inherit;
-  cursor: default;
-}
-
-.language-switch button.link {
-  color: var(--ink-2);
-  font-weight: 400;
-}
-
 /* Text */
 
 .lead {
@@ -575,11 +444,6 @@ form > button[type='submit'] { margin-top: var(--space-8); }
 
 .aside { color: var(--ink-2); }
 p.aside { font-size: 15px; }
-
-.centered {
-  margin-top: 30vh;
-  text-align: center;
-}
 
 /* Notice: a message inside a flow; the icon and, for an alert, the boundary carry its tone. */
 
@@ -681,17 +545,6 @@ p.aside { font-size: 15px; }
 .tag[data-tone='alert'] { border-color: var(--alert); color: var(--alert); }
 
 /* The frame after sign-in */
-
-.narrow {
-  max-width: 28rem;
-  margin: 0 auto;
-  padding: var(--space-64) var(--space-24);
-}
-
-.page .narrow {
-  margin: 0;
-  padding: 0;
-}
 
 .shell {
   display: flex;
@@ -874,16 +727,6 @@ button.account__item:focus-visible { outline: none; background: var(--menu-hover
   padding: var(--space-48) var(--page-gutter) var(--space-64);
 }
 
-/* The areas of a screen (the settings, a modality's state), one under the other, with a hairline between them. */
-.setting { margin-top: var(--space-24); }
-
-.setting + .setting {
-  margin-top: var(--space-32);
-  padding-top: var(--space-24);
-  border-top: 1px solid var(--mist);
-}
-
-.setting h2 { margin: 0 0 var(--space-12); }
 
 
 /* Data table: numbers on the end side with tabular figures, one hairline between rows, no stripes; wider than its
@@ -1134,12 +977,18 @@ table.numbers td {
   line-height: 1.4;
 }
 
+/* A step's bar fills from the reading direction's start once the step is reached (Light Table 3, flow 6). */
 .steps-rail li::before {
   content: '';
   height: 3px;
   border-radius: 2px;
-  background: var(--mist);
-  transition: background-color var(--duration-fast) ease;
+  background: linear-gradient(to right, var(--ink) 50%, var(--mist) 50%) 100% 0 / 200% 100%;
+  transition: background-position calc(300ms * var(--slow)) var(--ease-out);
+}
+
+.app[dir='rtl'] .steps-rail li::before {
+  background-image: linear-gradient(to left, var(--ink) 50%, var(--mist) 50%);
+  background-position: 0 0;
 }
 
 .steps-rail li span {
@@ -1149,7 +998,13 @@ table.numbers td {
 }
 
 .steps-rail li[data-state='done']::before,
-.steps-rail li[data-state='current']::before { background: var(--ink); }
+.steps-rail li[data-state='current']::before { background-position: 0 0; }
+.app[dir='rtl'] .steps-rail li[data-state='done']::before,
+.app[dir='rtl'] .steps-rail li[data-state='current']::before { background-position: 100% 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .steps-rail li::before { transition: none; }
+}
 
 .steps-rail li[data-state='current'] {
   color: var(--ink);
@@ -1185,26 +1040,6 @@ table.numbers td {
   font-size: 13px;
   line-height: 1.4;
 }
-
-/* A single method's card, where there is nothing to choose (SFace, ECAPA-TDNN). */
-.setting.method-card {
-  max-width: 40rem;
-  padding: var(--space-24);
-  border: 1px solid var(--mist);
-  border-radius: var(--radius-12);
-  background: var(--surface);
-}
-
-.setting.method-card h2 {
-  margin: 0 0 var(--space-8);
-  font-size: 18px;
-  font-weight: 600;
-  direction: ltr;
-  text-align: start;
-}
-
-.setting.method-card p { margin: var(--space-8) 0 0; }
-.setting + .setting.method-card { border-top: 1px solid var(--mist); }
 
 /* Score meter: a score against its threshold. */
 
@@ -4127,4 +3962,259 @@ button.voice-plate:disabled .voice-plate__glyph { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .fusion-stage__glass .scan-plate__print,
   .fusion-rail .match-track b { transition-duration: calc(160ms * var(--slow)); }
+}
+
+/* ------------------------------------------------------------------------------------------------------------------
+   Flow 6 (Light Table 3, H22, 2026-12-02): the screens before sign-in, the settings and the password's screens. They fit
+   the smallest window (1024 x 680) without scrolling, every action is a pill, and the details are behind info. */
+
+/* A link that is a pill: primary and quiet, as the buttons are. */
+a.button.primary { border-color: var(--ink); background: var(--ink); color: var(--on-ink); }
+a.button.quiet { padding-inline: var(--space-16); border-color: transparent; color: var(--ink-2); }
+@media (hover: hover) and (pointer: fine) {
+  a.button.primary:hover { border-color: var(--ink-hover); background: var(--ink-hover); }
+  a.button.quiet:hover { border-color: transparent; background: var(--wash); color: var(--ink); }
+}
+
+/* The segmented control (ui/Segmented.tsx): one choice of a few in one pill, its thumb sliding to the option chosen. */
+.seg { display: inline-flex; flex: none; gap: 2px; padding: 3px; border-radius: var(--radius-pill); background: var(--wash); }
+button.seg__option {
+  position: relative;
+  min-height: 0;
+  height: 34px;
+  padding-inline: var(--space-16);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.seg--small button.seg__option { height: 30px; padding-inline: var(--space-12); font-size: 13px; }
+button.seg__option.is-on { color: var(--ink); cursor: default; }
+button.seg__option:active:not(:disabled) { transform: none; }
+.seg__thumb { position: absolute; inset: 0; border-radius: var(--radius-pill); background: var(--thumb); box-shadow: var(--thumb-edge); }
+.seg__label { position: relative; display: inline-block; transition: transform calc(160ms * var(--slow)) var(--ease-out); }
+button.seg__option:active .seg__label { transform: scale(0.97); transition-duration: calc(100ms * var(--slow)); }
+@media (hover: hover) and (pointer: fine) {
+  button.seg__option:hover:not(:disabled):not(.is-on) { color: var(--ink); }
+}
+
+/* The brand: the system's mark beside its name (frame/Mark.tsx). The mark's arcs draw themselves the first time the
+   client shows it, one after the other. */
+.top .brand { display: inline-flex; align-items: center; gap: 10px; }
+.brand__name { font-size: 15px; font-weight: 600; white-space: nowrap; }
+.mark-box { display: inline-grid; flex: none; place-items: center; width: 24px; height: 24px; }
+.mark { display: block; width: 100%; height: 100%; overflow: visible; }
+.mark path { fill: none; stroke: var(--ink); stroke-width: 24; stroke-linecap: round; }
+.mark-box--stage { width: 68%; height: auto; aspect-ratio: 1; }
+.mark-box--stage .mark path { stroke-width: 11; }
+@keyframes mark-draw {
+  from { stroke-dashoffset: 1; opacity: 0; }
+  6% { opacity: 1; }
+  to { stroke-dashoffset: 0; opacity: 1; }
+}
+.mark.is-drawing path {
+  stroke-dasharray: 1 1;
+  animation: mark-draw calc(480ms * var(--slow)) var(--ease-out) calc((220ms + var(--i, 0) * 150ms) * var(--slow)) both;
+}
+
+/* The top line before sign-in has the bar's grid: the name at its start, the language at its end. */
+.top--gate .language-switch { grid-column: 3; justify-self: end; }
+
+/* The screens before sign-in: the column beside the stage, whose glass plate holds the mark. */
+.gate-page {
+  display: grid;
+  grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
+  gap: var(--space-48);
+  align-items: center;
+  min-height: calc(100vh - var(--bar-height) - var(--space-48) - var(--space-64));
+}
+.gate-page__column { min-width: 0; }
+.gate-page__stage { display: grid; place-items: center; min-width: 0; }
+.gate-plate {
+  display: grid;
+  place-items: center;
+  width: min(100%, 440px, calc((100vh - var(--bar-height) - 220px) * 1.25));
+  aspect-ratio: 1.25;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--mist);
+}
+
+/* A column of its own: a headline, one line, a form and its pills. Inside the frame, a quiet column in the middle of the
+   page (the one-time password, the settings' password, a screen that failed). */
+.gate-screen,
+.gate-step,
+.solo { display: grid; align-content: start; justify-items: start; gap: 4px; min-width: 0; }
+.gate-step { justify-self: stretch; }
+.gate-screen .flow__title,
+.solo .flow__title { margin: 0; }
+.gate-screen .steps-rail { justify-self: stretch; margin: var(--space-8) 0 var(--space-16); }
+.solo {
+  width: min(100%, 28rem);
+  min-height: calc(100vh - var(--bar-height) - var(--space-48) - var(--space-64));
+  margin-inline: auto;
+  align-content: center;
+}
+.gate-form,
+.password-form { display: grid; justify-self: stretch; gap: var(--space-16); max-width: 26rem; margin-top: var(--space-24); }
+.password-form { margin-top: var(--space-24); }
+.password-form .flow__actions { margin-top: var(--space-8); }
+.gate-form .field,
+.password-form .field { margin: 0; }
+.gate-form .notice,
+.password-form .notice { margin: 0; }
+.gate-screen > .notice,
+.gate-screen > .arriving,
+.solo > .notice { justify-self: stretch; margin-block: var(--space-16) 0; }
+.gate-screen__more { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-12); }
+.gate-choice { margin-bottom: var(--space-4); }
+.gate-done {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: var(--space-12);
+  border-radius: 50%;
+  background: var(--mark);
+  color: var(--surface);
+}
+.gate-done .icon { width: 26px; height: 26px; }
+.field__label { display: flex; align-items: center; gap: 2px; min-height: 21px; }
+.field__label .info { margin-block: -8px; }
+
+/* The strength meter (H30): four segments that fill with the typing, from the reading direction's start, and the level's
+   word at their end; only an invalid password turns alert. The rules show while the field is in use. */
+.strength { display: grid; gap: var(--space-8); }
+.meter { display: flex; align-items: center; gap: var(--space-12); min-height: 18px; }
+.meter .bars { display: grid; flex: 1; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); }
+.meter .bars span { position: relative; height: 4px; overflow: hidden; border-radius: 2px; background: var(--mist); }
+.meter .bars span::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform calc(300ms * var(--slow)) var(--ease-out), background-color calc(150ms * var(--slow)) ease;
+}
+.app[dir='rtl'] .meter .bars span::after { transform-origin: right; }
+.meter[data-level='1'] .bars span:nth-child(-n + 1)::after,
+.meter[data-level='2'] .bars span:nth-child(-n + 2)::after,
+.meter[data-level='3'] .bars span:nth-child(-n + 3)::after,
+.meter[data-level='4'] .bars span::after { transform: scaleX(1); }
+.meter.invalid .bars span::after { background: var(--alert); }
+.meter p { flex: none; min-width: 5.5em; margin: 0; color: var(--ink); font-size: 13px; font-weight: 600; text-align: end; }
+.meter.invalid p { color: var(--alert); }
+.rules {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px var(--space-16);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 13px;
+  list-style: none;
+}
+.rules li { display: flex; align-items: center; gap: 6px; min-height: 20px; }
+.rules .icon { flex: none; width: 16px; height: 16px; color: var(--edge); }
+.rules li.met,
+.rules li.met .icon { color: var(--ink); }
+.rules li.missing,
+.rules li.missing .icon { color: var(--alert); }
+
+/* The settings: three rows with a hairline between them, the name at the start and its control at the end. */
+.settings-screen { position: relative; }
+.settings { display: grid; gap: var(--space-32); width: min(100%, 44rem); }
+.settings__head { display: grid; gap: 4px; }
+.settings__head .flow__title { margin: 0; }
+.settings__rows { display: grid; }
+.settings__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-24);
+  min-height: 68px;
+  border-top: 1px solid var(--mist);
+}
+.settings__row:last-child { border-bottom: 1px solid var(--mist); }
+.settings__name { display: flex; align-items: center; gap: 2px; }
+.settings__name h2 { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.4; letter-spacing: 0; }
+.settings .arriving,
+.settings .notice { margin: 0; }
+
+/* In a low window the page gives these columns more of its height. */
+@media (max-height: 760px) {
+  .page:has(> .gate-page),
+  .page:has(.solo) { padding-block: var(--space-24); }
+  .gate-page,
+  .solo { min-height: calc(100vh - var(--bar-height) - 2 * var(--space-24)); }
+}
+
+/* The waiting line before the session is known, in the middle of an empty window. */
+.starting { display: grid; place-items: center; min-height: 100vh; }
+.starting .waiting { margin: 0; }
+
+/* The view transitions of flow 6. Signing in and out (type `gate`, session.tsx): the bars cross-fade while the mark flies
+   between the stage and the bar and the name makes room for it. */
+::view-transition-group(.vt-mark),
+::view-transition-group(brand-name) {
+  z-index: 11;
+  animation-duration: calc(420ms * var(--slow));
+  animation-timing-function: var(--ease-in-out);
+}
+::view-transition-old(.vt-mark),
+::view-transition-new(.vt-mark) {
+  height: 100%;
+  animation-duration: calc(420ms * var(--slow));
+  animation-timing-function: var(--ease-in-out);
+}
+:root:active-view-transition-type(gate)::view-transition-old(app-bar) {
+  display: block;
+  animation: calc(160ms * var(--slow)) var(--ease-out) both vt-fade-out;
+}
+:root:active-view-transition-type(gate)::view-transition-new(app-bar) {
+  animation: calc(240ms * var(--slow)) var(--ease-out) calc(80ms * var(--slow)) both vt-fade-in;
+}
+
+/* A change of the whole window (frame/wholeWindow.ts): every named part joins the window's snapshot, so nothing moves on
+   its own. A new theme spreads in a circle from the option chosen; a new language's words cross-fade with a soft blur;
+   a choice from the keyboard fades. */
+:root.whole-window body,
+:root.whole-window body * { view-transition-name: none !important; }
+@keyframes whole-reveal {
+  from { clip-path: circle(0 at var(--reveal-x, 50%) var(--reveal-y, 50%)); }
+  to { clip-path: circle(var(--reveal-r, 150vmax) at var(--reveal-x, 50%) var(--reveal-y, 50%)); }
+}
+@keyframes words-out { to { opacity: 0; filter: blur(2px); } }
+@keyframes words-in { from { opacity: 0; filter: blur(4px); } }
+:root:active-view-transition-type(theme)::view-transition-old(root),
+:root:active-view-transition-type(language)::view-transition-old(root),
+:root:active-view-transition-type(whole-fade)::view-transition-old(root) { display: block; animation: none; }
+:root:active-view-transition-type(theme)::view-transition-new(root) {
+  animation: calc(520ms * var(--slow)) var(--ease-in-out) both whole-reveal;
+}
+/* The old and the new words cross at once, so whatever stays where it was stays steady (the pair blends additively). */
+:root:active-view-transition-type(language)::view-transition-old(root) {
+  animation: calc(280ms * var(--slow)) var(--ease-out) both words-out;
+}
+:root:active-view-transition-type(language)::view-transition-new(root) {
+  animation: calc(280ms * var(--slow)) var(--ease-out) both words-in;
+}
+:root:active-view-transition-type(whole-fade)::view-transition-old(root) { animation: calc(160ms * var(--slow)) ease both vt-fade-out; }
+:root:active-view-transition-type(whole-fade)::view-transition-new(root) { animation: calc(160ms * var(--slow)) ease both vt-fade-in; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mark.is-drawing path { stroke-dasharray: none; animation: calc(160ms * var(--slow)) ease both vt-fade-in; }
+  .meter .bars span::after { transition: background-color calc(150ms * var(--slow)) ease; }
+  ::view-transition-group(.vt-mark),
+  ::view-transition-group(brand-name) { animation-duration: 0s; }
+  ::view-transition-old(.vt-mark) { animation: calc(160ms * var(--slow)) ease both vt-fade-out; }
+  ::view-transition-new(.vt-mark) { animation: calc(160ms * var(--slow)) ease both vt-fade-in; }
+  :root:active-view-transition-type(theme)::view-transition-old(root),
+  :root:active-view-transition-type(language)::view-transition-old(root) { animation: calc(160ms * var(--slow)) ease both vt-fade-out; }
+  :root:active-view-transition-type(theme)::view-transition-new(root),
+  :root:active-view-transition-type(language)::view-transition-new(root) { animation: calc(160ms * var(--slow)) ease both vt-fade-in; }
 }

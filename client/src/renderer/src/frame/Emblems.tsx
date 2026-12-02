@@ -58,7 +58,7 @@ export function arcsOf(weights: Weights): Array<{ modality: keyof Weights; from:
   })
 }
 
-function arc(start: number, end: number, radius: number): string {
+export function arc(start: number, end: number, radius: number): string {
   const point = (degrees: number) => {
     const angle = ((degrees - 90) * Math.PI) / 180
     return `${(100 + radius * Math.cos(angle)).toFixed(2)} ${(100 + radius * Math.sin(angle)).toFixed(2)}`

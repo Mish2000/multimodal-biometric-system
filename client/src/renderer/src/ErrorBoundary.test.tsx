@@ -89,11 +89,11 @@ describe('a screen that fails while it renders', () => {
   it('shows a message inside the frame, which stays, and goes back to the main screen', async () => {
     failing.settings = true
     open('/settings', DANA)
-    expect(await screen.findByRole('heading', { name: 'This screen could not be shown' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Something went wrong on this screen' })).toBeTruthy()
     expect(screen.getByRole('alert').textContent).toContain('restart the client')
     expect(screen.getByRole('button', { name: 'Account: dana' })).toBeTruthy()
     failing.settings = false
-    fireEvent.click(screen.getByRole('button', { name: 'Back to the main screen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     expect(await screen.findByRole('heading', { level: 1, name: /Hello/ })).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
   })
@@ -101,27 +101,28 @@ describe('a screen that fails while it renders', () => {
   it('is shown again when its screen is chosen again', async () => {
     failing.settings = true
     open('/settings', DANA)
-    await screen.findByRole('heading', { name: 'This screen could not be shown' })
+    await screen.findByRole('heading', { name: 'Something went wrong on this screen' })
     failing.settings = false
     fireEvent.click(screen.getByRole('link', { name: 'Settings' }))
-    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeTruthy()
+    // The settings name the account in their headline (flow 6).
+    expect(await screen.findByRole('heading', { level: 1, name: 'dana' })).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it("speaks the account's language", async () => {
     failing.settings = true
     open('/settings', { ...DANA, language: 'he' })
-    expect(await screen.findByRole('heading', { name: 'לא ניתן היה להציג את המסך הזה' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'חזרה למסך הראשי' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'משהו השתבש במסך הזה' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'חזרה' })).toBeTruthy()
     expect(document.querySelector('.app')?.getAttribute('dir')).toBe('rtl')
   })
 
   it('covers the screens before sign-in too', async () => {
     failing.signIn = true
     open('/sign-in', null)
-    expect(await screen.findByRole('heading', { name: 'This screen could not be shown' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Something went wrong on this screen' })).toBeTruthy()
     failing.signIn = false
-    fireEvent.click(screen.getByRole('button', { name: 'Back to the main screen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
   })
