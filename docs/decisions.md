@@ -3052,3 +3052,15 @@ synthetic prints 149 of 149.
 The look in the client and the manual check after the offscreen runs passed on 2026-12-02: signing out and in, with the
 mark's flight both ways, the language changed before sign-in, the registration's three steps, a recovery link sent by
 email, and in the settings the theme and the language changed and the password's screen opened and left.
+On GitHub the offscreen check of 4e083a8 failed one of its 95 checks: in the change of screen to the settings, 20 of
+its 21 frames came at the runner's pace of about 33 ms and one took 66.6 ms, while the check allowed none over 50 ms.
+The offscreen window draws about 30 frames a second, on this PC and on the runner, which draws without a graphics
+card, so that limit allowed no dropped frame at all. A change now keeps its frames when at most one is dropped at the
+window's own pace: none as long as three of its usual frames, and never less than 50 ms. Looking at that change of
+screen also found that the bar's name, a part of its own since this flow so that it can make room for the mark, took
+part in every change of screen and stretched each from 350 to 420 ms with nothing to see, the name crossing with
+itself. The name is now a part of its own only when signing in or out, and in every other change it stays inside the
+bar's picture; the check looks for it in the gate both ways and for its absence in a change of screen.
+Then: the client's 258 tests, type checks, lint and build, and offscreen without engines 96 of 96 (the change to the
+settings in 21 frames, at a median of 33.3 ms and at most 33.4 ms), with the face and the voice 146 of 146, and with
+the fingerprint on synthetic prints 150 of 150. The change of screen looks as before, so there was no manual check.

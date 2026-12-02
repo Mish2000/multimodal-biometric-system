@@ -4158,7 +4158,9 @@ button.seg__option:active .seg__label { transform: scale(0.97); transition-durat
 .starting .waiting { margin: 0; }
 
 /* The view transitions of flow 6. Signing in and out (type `gate`, session.tsx): the bars cross-fade while the mark flies
-   between the stage and the bar and the name makes room for it. */
+   between the stage and the bar and the name makes room for it. The name is a part of its own in these alone; in every
+   other change it stays inside the bar's snapshot, so a change of screen lasts as long as its own motion (2026-12-02). */
+:root:active-view-transition-type(gate) .brand__name { view-transition-name: brand-name; }
 ::view-transition-group(.vt-mark),
 ::view-transition-group(brand-name) {
   z-index: 11;

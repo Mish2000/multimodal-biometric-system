@@ -19,7 +19,7 @@ export function GateFrame() {
     <div className="shell">
       <header className="top top--gate" style={{ viewTransitionName: 'app-bar' }}>
         <span className="brand">
-          <strong className="brand__name" style={{ viewTransitionName: 'brand-name' }}>{t.appName}</strong>
+          <strong className="brand__name">{t.appName}</strong>
         </span>
         <LanguageSwitch />
       </header>

@@ -34,7 +34,7 @@ export function Layout() {
           <ViewTransition name={MARK} share="vt-mark" default="none">
             <span className="mark-box"><Mark /></span>
           </ViewTransition>
-          <strong className="brand__name" style={{ viewTransitionName: 'brand-name' }}>{t.appName}</strong>
+          <strong className="brand__name">{t.appName}</strong>
         </span>
         {!account.must_change_password && (
           <nav className="places" aria-label={t.mainNav}>

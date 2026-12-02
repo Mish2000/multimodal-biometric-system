@@ -251,7 +251,8 @@ app.whenReady().then(async () => {
   // The view transitions that the next actions start (Light Table 3, 2026-11-29): for each, the keyframes its snapshots
   // run once it is ready, as "old" or "new", with " app-bar" for the bar's own, " page-edge" for the page's lower edge
   // and " hand" for the hands that fly between the home's tile and the fingers' screen (2026-11-30); " face" and " voice"
-  // for the samples of flow 4 (2026-12-01).
+  // for the samples of flow 4 (2026-12-01); " mark" and " name" for the system's mark and name, which move only when
+  // signing in or out (flow 6, 2026-12-02).
   type Ran = { part: string; name: string; duration: number; delay: number }
   // The page's scroll as the scroll rule shows it: the marker of a scrolling area, the thumb's colour, the lower edge.
   type Scrolled = { marked: boolean; thumb: string; edge: number }
@@ -331,15 +332,23 @@ app.whenReady().then(async () => {
     Boolean(entry?.some((a) => a.part === part && a.name === name && (duration === undefined || a.duration === duration) &&
       (delay === undefined || a.delay === delay)))
   // The time between animation frames while something moves: from now until the given milliseconds have passed.
+  type Frames = { n: number; mean: number; median: number; worst: number }
+  const FRAMES = `const f = window.__frames.slice(1), sorted = [...f].sort((a, b) => a - b)
+    return { n: f.length, mean: f.reduce((a, b) => a + b, 0) / Math.max(1, f.length),
+      median: sorted[Math.floor(sorted.length / 2)] ?? 0, worst: Math.max(0, ...f) }`
   const frames = async (ms: number, act: string) => {
     await page(`window.__frames = []; let last = performance.now(); const until = last + ${ms}
       const tick = (now) => { window.__frames.push(now - last); last = now; if (now < until) requestAnimationFrame(tick) }
       requestAnimationFrame(tick)
       ${act}`)
     await pause(ms + 100)
-    return page(`const f = window.__frames.slice(1); return { n: f.length, mean: f.reduce((a, b) => a + b, 0) / Math.max(1, f.length), worst: Math.max(0, ...f) }`) as
-      Promise<{ n: number; mean: number; worst: number }>
+    return page(FRAMES) as Promise<Frames>
   }
+  // A change keeps its frames when at most one is dropped at the window's own pace: none as long as three of its usual
+  // frames (2.5 of them leaves room for the timer's jitter around two), and never less than 50 ms. The offscreen window
+  // draws about 30 frames a second, here and on GitHub's runner, where the former limit of 50 ms allowed no dropped
+  // frame at all; the runner, which draws without a graphics card, once dropped one (2026-12-02).
+  const smooth = (f: Frames) => f.n > 10 && f.worst < Math.max(50, 2.5 * f.median)
   const capture = async (file: string) => {
     for (let attempt = 1; ; attempt += 1) {
       try {
@@ -1613,9 +1622,10 @@ app.whenReady().then(async () => {
     await until(() => nativeTheme.themeSource === 'system', "Windows' setting")
     check("sign-out returns to sign-in and to Windows' setting", !serverClient.signedIn)
     const leaving = await recorded()
-    check("sign-out is one view transition: the screen steps back, the bars cross, the mark flies back to the stage, sign-in arrives",
+    check("sign-out is one view transition: the screen steps back, the bars cross, the mark flies back to the stage while the name takes its place, sign-in arrives",
       leaving.length === 1 && ran(leaving[0], 'old', 'vt-gate-leave', 200) && ran(leaving[0], 'old app-bar', 'vt-fade-out', 160) &&
       ran(leaving[0], 'new app-bar', 'vt-fade-in', 240, 80) && ran(leaving[0], 'new mark', '-ua-view-transition-fade-in', 420) &&
+      ran(leaving[0], 'old name', '-ua-view-transition-fade-out', 420) && ran(leaving[0], 'new name', '-ua-view-transition-fade-in', 420) &&
       ran(leaving[0], 'new', 'vt-gate-arrive', 420, 80) && (await page(`return Boolean(document.querySelector('.gate-plate .mark'))`)), leaving)
 
     // 6. Password recovery by email (H32): the outbox's link opens the new-password screen. The screens before sign-in
@@ -1669,9 +1679,10 @@ app.whenReady().then(async () => {
     await waitText('שלום, dana')
     check('the account signs in with the new password, in Hebrew', true)
     const entering = await recorded()
-    check("sign-in is one view transition: sign-in steps back, the bars cross, the mark flies into the bar, the frame arrives",
+    check("sign-in is one view transition: sign-in steps back, the bars cross, the mark flies into the bar while the name makes room, the frame arrives",
       entering.length === 1 && ran(entering[0], 'old', 'vt-gate-leave') && ran(entering[0], 'new', 'vt-gate-arrive') &&
       ran(entering[0], 'new app-bar', 'vt-fade-in', 240, 80) && ran(entering[0], 'old mark', '-ua-view-transition-fade-out', 420) &&
+      ran(entering[0], 'old name', '-ua-view-transition-fade-out', 420) && ran(entering[0], 'new name', '-ua-view-transition-fade-in', 420) &&
       (await page(`return Boolean(document.querySelector('.top .brand .mark'))`)), entering)
     await shot('09-home-hebrew')
     const drawnHebrew = await drawnMidway(`window.__t.button('הגדרות').click()`)
@@ -1853,8 +1864,8 @@ app.whenReady().then(async () => {
         ;[...document.querySelectorAll('.report-list__item')][${everything.indexOf(busiest)}].click()`)
       await until(() => page(`return document.querySelector('.report-list__item[aria-current=true]') === [...document.querySelectorAll('.report-list__item')][${everything.indexOf(busiest)}]`), 'the busiest report')
       await new Promise((resolve) => setTimeout(resolve, 1000))
-      const frames = await page(`const f = window.__frames.slice(1); return { n: f.length, mean: f.reduce((a, b) => a + b, 0) / Math.max(1, f.length), worst: Math.max(0, ...f) }`)
-      check('choosing another report keeps its frames: none over 50 ms', frames.n > 10 && frames.worst < 50, frames)
+      const frames = await page(FRAMES) as Frames
+      check("choosing another report keeps its frames: at most one dropped at the machine's pace", smooth(frames), frames)
       check('the busiest report draws its scores on the rail with its threshold, without a grid', await until(() => page(`
         const chart = document.querySelector('.chart')
         const threshold = chart?.querySelector('.handle__slider')?.getAttribute('aria-valuetext') ?? chart?.querySelector('.chart__label-inner')?.textContent ?? ''
@@ -1960,11 +1971,13 @@ app.whenReady().then(async () => {
       await waitText('Appearance')
       if (theme === 'light') {
         const forward = await recorded(0)
-        check('a change of screen moves forward to the settings, and keeps its frames: none over 50 ms',
-          (await page(`return document.documentElement.dataset.route`)) === 'forward' && toSettings.n > 10 && toSettings.worst < 50, toSettings)
+        check("a change of screen moves forward to the settings, and keeps its frames: at most one dropped at the machine's pace",
+          (await page(`return document.documentElement.dataset.route`)) === 'forward' && smooth(toSettings), toSettings)
         check('the screen before leaves at once and the settings arrive from their side, under the page edge of their own',
           forward.length === 1 && ran(forward[0], 'old', 'vt-leave', 160, 0) && ran(forward[0], 'new', 'vt-arrive', 300, 50) &&
           ran(forward[0], 'new page-edge', '-ua-view-transition-fade-in'), forward)
+        check("the bar's name stays inside the bar's picture: it moves only when signing in or out",
+          forward.length === 1 && !(forward[0] ?? []).some((a) => a.part.endsWith(' name')), forward)
         check("the bar's thumb moves to the settings", await page(`return document.querySelector('.places__item[aria-current=page]')?.textContent === 'Settings'`))
         // Since flow 6 the settings fit every window the client allows; the scroll rule shows in one too low for them.
         win.setContentSize(1280, 440)
