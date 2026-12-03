@@ -2,7 +2,7 @@
 
 Approved on 2026-10-20 (H11–H20 in `docs/decisions.md`),
 from the draft of 2026-10-19 as revised on 2026-10-20, and amended with his
-approval since (H24 to H63). Every decision is cited by its ID; a change needs
+approval since (H24 to H64). Every decision is cited by its ID; a change needs
 the researcher's approval and a new entry in the decision record.
 
 ## 1. Purpose and scope
@@ -45,9 +45,10 @@ cameras itself (H48), and between the microphones (H54). The server listens on 1
   its own screens. The separation therefore holds even when someone calls the
   server directly.
 - **Re-authentication and audit:** every administrative change (accounts,
-  thresholds) asks for the administrator's password again and is written to
-  an audit log (time, administrator, action, target, and for a threshold what
-  changed, H63) that the client can read but not change.
+  thresholds, the combined test's policy) asks for the administrator's password
+  again and is written to an audit log (time, administrator, action, target,
+  and for a threshold or a policy's version what changed, H63, H64) that the
+  client can read but not change.
 
 ## 3. Architecture (H4)
 
@@ -434,7 +435,7 @@ SHA-256.
   provisional, ln LR = k (s - t), neutral at the model's threshold, with k
   from the published accuracy (38.8 for SFace, 46.4 for ECAPA-TDNN). The best
   of k comparisons counts its ratio divided by k.
-- **Points and decision:** the weights 55, 25 and 20 share six orders of
+- **Points and decision:** the first version's weights 55, 25 and 20 share six orders of
   magnitude: each modality's evidence is capped at 0.06 x its weight, and it
   earns weight x (1 + evidence / cap) / 2 points, half of its weight when it
   says nothing either way. The score is their sum, 50 + 50 x the total
@@ -447,8 +448,9 @@ SHA-256.
   and its own decision, pointing to the combined test, which records its
   score, threshold, decision, total evidence, duration and policy version
   (section 7). The policy (weights, shared evidence, threshold, calibration
-  with its origins) is a versioned table; its administration comes with the
-  thresholds' settings (H16).
+  with its origins) is a versioned table; an administrator makes a new
+  version in the combined test's report (H64, section 7), and every stored
+  test keeps the version it used and its decision.
 - **Screens (H22, 2026-12-02):** the page's plate holds the policy's shares as
   three arcs; the samples are taken before one glass that passes from the
   camera to the microphone to the scanner, over a tray that keeps them; the
@@ -474,7 +476,7 @@ SHA-256.
 | 1:1 result | the new print beside the enrolled one with lines between matched points or pores, the new aligned face beside the closest enrolled one (H49), or the new recording beside the closest enrolled one as waveforms that can be played (H55), a score gauge marked with the threshold, the decision and the time it took. For the face and the voice, the new sample flies from the glass to the first plate, each sample inside the ring of its values (a recording can be played), and between them the products of the two are swept around their own ring while their running sum counts up to the score on a rail with the threshold; the details are behind an info control (H22, 2026-12-01). For the fingerprint the capture flies from the scanner's glass to the result's stage, lands flat beside the stored one, and the stage tilts both into reliefs and draws the pairs; the three comparisons, the time, the threshold's origin and the capture's checks are behind an info control (H22, 2026-11-30) |
 | 1:N result | an animated pass over the enrolled gallery, the ranked candidates with their scores, the top one marked when it passes the threshold; for the face the search takes milliseconds, so the pass plays once, for about 0.6 s, when the answer arrives (skipped when Windows' animation effects are off), and the caller's own closest enrolled face is shown beside the new one when it is among the five candidates (H50); the voice does the same, with its own closest enrolled recording beside the new one, both of which can be played (H56; plates in rings since H22, 2026-12-01). For the fingerprint, small anonymous plates, one per enrolment, light as the search reaches them; the result names the verdict and who leads, lists the five leading candidates and draws the caller's own print on the stage when it is among them (H22, 2026-11-30) |
 | Combined test (H60) | a column beside the test's plate, the home tile's three arcs flown in, each as long as its part's share of the 100 points; Verify a glass menu of the enrolled fingers, Identify, the rules behind an info control. The samples as the capture screens: one glass passing from the camera to the microphone to the scanner over a tray that keeps what was taken, each sample flying to its place. The result: the samples on their plates, the face and the recording in the rings of their values, each part's points poured in turn into one rail of 100 against 75, the verdict after; in 1:N the leading people as short rails, others without a name (H18); the details behind an info control (H22, 2026-12-02) |
-| Administration area (H12) | its sections as tabs under the bar (H61): accounts with role and status, new administrators, disabling and enabling; the attempt history with filters (H61); the reports per method and for the combined test (H62); each method's threshold, changed in its own report (H63); the audit log; never national IDs or samples |
+| Administration area (H12) | its sections as tabs under the bar (H61): accounts with role and status, new administrators, disabling and enabling; the attempt history with filters (H61); the reports per method and for the combined test (H62); each method's threshold, changed in its own report (H63); a new version of the combined test's policy, made in its report (H64); the audit log; never national IDs or samples |
 
 OpenCV SIFT comes first because its threshold is the only one that is not
 provisional on the HiScan PRO, it did best there (28 of 30 same-finger pairs,
@@ -552,9 +554,11 @@ and the converted recording as its probe; a file refused by its own checks
 makes no attempt.
 
 Administrative changes are stored in the audit log of the accounts database:
-time, administrator, action and target (an account, or the algorithm whose
-threshold changed); a threshold's change also keeps what changed: the earlier
-and the new value, whether it is provisional, and where it comes from (H63).
+time, administrator, action and target (an account, the algorithm whose
+threshold changed, or the combined test whose policy has a new version); a
+threshold's change also keeps what changed: the earlier and the new value,
+whether it is provisional, and where it comes from (H63); a new version keeps
+both versions' number, weights and threshold, and where it comes from (H64).
 
 The attempt history (H61) shows administrators every comparison by every
 user, newest first, 50 rows at a time, read on after the last row by its time
@@ -624,6 +628,24 @@ threshold as the test starts, while its points and the test's decision come
 from the policy's calibration. Once an administrator set a threshold, the
 screens name where it comes from, as typed, and the day it was set, in place
 of the texts written for the installed thresholds.
+
+A new version of the combined test's policy (H64) is made in the combined
+test's report, on its rail of 0 to 100, as a method's threshold is: the three
+weights, whole numbers from 5 to 90 that sum to 100, set by two dividers of
+one bar, and the threshold, whole points from 55 to 95, with where the
+version comes from; the shared evidence and the calibration are copied from
+the version before. A version is refused when a photo and a recording could
+pass without a matching finger: 50 + (face + voice) / 2 must stay below the
+threshold. While it is made, a preview recomputes every stored combined test
+under it from the scores its comparisons stored and counts the decisions that
+would differ from each test's own; a verification is recomputed exactly, an
+identification by its stored leader alone, and one whose finger's evidence
+reached its cap is counted apart when the new threshold falls inside the
+range it could have. Saving asks for the administrator's password again; it
+is refused when another administrator saved a version since, or when it
+changes nothing, and the audit entry is committed first. New tests follow the
+new version, a running test keeps the one it started with, and stored tests
+keep theirs.
 
 ## 8. Repository and environments
 
@@ -811,3 +833,9 @@ themes during that work.
   method's report with a preview of the stored decisions they would change,
   the password again and an audit entry with what changed; stored attempts
   keep their own threshold and decision (6, 7).
+- **H64** A new version of the combined test's policy as an administrator's
+  setting, made in its report: the weights and the threshold, refused when a
+  photo and a recording could pass without a matching finger, with a preview
+  of the stored decisions it would change, the password again and an audit
+  entry with both versions; stored tests keep their version and decision
+  (5.4, 6, 7).

@@ -906,11 +906,15 @@ const en = {
     disable_account: 'Account disabled',
     enable_account: 'Account enabled',
     change_threshold: 'Threshold changed',
+    change_fusion_policy: 'Combined test’s policy changed',
   } as Record<string, string>,
   // H63: a threshold's change in the audit log, in words (no arrow, which Hebrew would turn around)
   auditDetail: (from: string, to: string, unit: string, provisional: boolean, origin: string) =>
     `From ${from} to ${to}${unit}, ${provisional ? 'provisional' : 'not provisional'}. Origin: ${origin}.`,
   auditPairs: ' pairs',
+  // H64: a version of the combined test's policy, and a change from one to another
+  auditVersion: (version: number, weights: string, threshold: string) => `version ${version} (${weights}; above ${threshold})`,
+  auditPolicy: (from: string, to: string, origin: string) => `From ${from} to ${to}. Origin: ${origin}.`,
   // H61: the area's sections and the attempt history
   accountsLead:
     'Users and administrators. Disabling an account ends its sessions and takes it out of 1:N searches; the last active administrator cannot be disabled.',
@@ -1147,6 +1151,33 @@ const en = {
         similarity: (v: string) => `Threshold saved: match above a similarity of ${v}`,
       },
     },
+    // H64: a new version of the combined test's policy, changed in its own report
+    policyEdit: {
+      handle: 'Threshold of the combined test',
+      actionLabel: 'Change the combined test’s policy',
+      title: 'A new version',
+      weights: 'Each part’s share',
+      divider: (from: string, to: string) => `Between ${from} and ${to}`,
+      modality: { fingerprint: 'Fingerprint', face: 'Face', voice: 'Voice' },
+      value: 'Accepted above',
+      unit: 'points',
+      means: (threshold: string, ratio: string) =>
+        `Above ${threshold}, the samples together must be about ${ratio} times more likely to be the person’s own.`,
+      rule: (points: string) => `Without a matching finger, a photo and a recording reach at most ${points}.`,
+      ruleBroken: (points: string) =>
+        `Without a matching finger, a photo and a recording would reach ${points}. Raise the threshold or the finger’s share.`,
+      same: 'Nothing would change: the shares and the threshold are as they are now.',
+      unknown: (n: number, shown: string) =>
+        n === 1
+          ? 'One identification (1:N) cannot be told: its finger counted up to its cap'
+          : `${shown} identifications (1:N) cannot be told: their fingers counted up to their cap`,
+      keep: 'Each test keeps its own version and decision.',
+      follow: 'New tests follow the new version, and the change enters the audit log.',
+      weightsText: (w: { fingerprint: number; face: number; voice: number }) => `fingerprint ${w.fingerprint}, face ${w.face}, voice ${w.voice}`,
+      summary: (version: number, weights: string, threshold: string) => `Version ${version}: ${weights}, accepted above ${threshold}.`,
+      kept: 'The stored tests keep their decisions.',
+      saved: (version: number, threshold: string) => `Version ${version} saved: accepted above ${threshold} points`,
+    },
   },
   dateLocale: 'en-GB',
   // H60: the combined test of every enrolled modality
@@ -1162,10 +1193,10 @@ const en = {
       verifyWith: 'Verify (1:1): choose a finger',
       identify: 'Identify (1:N)',
       about: 'How the combined test works',
-      rules: (w: { fingerprint: number; face: number; voice: number }) => [
+      rules: (w: { fingerprint: number; face: number; voice: number }, threshold: string, ratio: string) => [
         `Each part earns points by how clearly it matches you: the fingerprint up to ${w.fingerprint}, the face up to ${w.face}, the voice up to ${w.voice}.`,
         'Half of a part’s points means it cannot tell either way. A part you have not enrolled counts as half.',
-        'The test passes above 75 points: your samples are then at least 1,000 times more likely to be yours than someone else’s. The camera and the microphone alone can never get there.',
+        `The test passes above ${threshold} points: your samples are then at least ${ratio} times more likely to be yours than someone else’s. The camera and the microphone alone can never get there.`,
         'The points of the face and the voice are provisional, based on the accuracy published for their models.',
         'The face and the voice are taken from this computer’s camera and microphone, and compared together with the scan at the end.',
       ],
@@ -1275,6 +1306,9 @@ const en = {
     threshold_changed: 'Another administrator changed this threshold meanwhile. The report now shows the current value.',
     nothing_changed: 'Nothing would change: the value, where it comes from and the provisional box are as they are now.',
     invalid_threshold: 'This value is outside the method’s scale.',
+    policy_changed: 'Another administrator saved a new version meanwhile. The report now shows the current one.',
+    invalid_policy: 'This version is outside the rules: whole shares from 5 to 90 that sum to 100, a threshold from 55 to 95, and no pass without a matching finger.',
+    policy_unavailable: 'The combined test’s policy could not be read.',
     invalid_origin: 'Write where the new value comes from, in 1 to 120 characters on one line.',
     unknown_method: 'This method has no threshold to set.',
     no_such_account: 'The account was not found.',
@@ -2149,10 +2183,13 @@ const he: Texts = {
     disable_account: 'חשבון הושבת',
     enable_account: 'חשבון הופעל',
     change_threshold: 'סף שונה',
+    change_fusion_policy: 'מדיניות הבדיקה המשולבת שונתה',
   },
   auditDetail: (from, to, unit, provisional, origin) =>
     `מ־${from} ל־${to}${unit}, ${provisional ? 'זמני' : 'לא זמני'}. מקור: ${origin}.`,
   auditPairs: ' זוגות',
+  auditVersion: (version, weights, threshold) => `גרסה ${version} (${weights}; מעל ${threshold})`,
+  auditPolicy: (from, to, origin) => `מ${from} ל${to}. מקור: ${origin}.`,
   accountsLead:
     'משתמשים ומנהלים. השבתת חשבון מסיימת את החיבורים שלו ומוציאה אותו מחיפושי 1:N; את המנהל הפעיל האחרון אי אפשר להשבית.',
   auditLead: 'כל שינוי שנעשה באזור הזה, עם מי עשה אותו ומתי. אפשר לקרוא אותו כאן, ואי אפשר לשנות אותו.',
@@ -2384,6 +2421,32 @@ const he: Texts = {
         similarity: (v: string) => `הסף נשמר: התאמה מעל דמיון ${v}`,
       },
     },
+    policyEdit: {
+      handle: 'הסף של הבדיקה המשולבת',
+      actionLabel: 'שינוי המדיניות של הבדיקה המשולבת',
+      title: 'גרסה חדשה',
+      weights: 'החלק של כל רכיב',
+      divider: (from: string, to: string) => `בין ${from} ל${to}`,
+      modality: { fingerprint: 'טביעת אצבע', face: 'פנים', voice: 'קול' },
+      value: 'מאושר מעל',
+      unit: 'נקודות',
+      means: (threshold: string, ratio: string) =>
+        `מעל ${threshold}, הדגימות יחד צריכות להיות סבירות בערך פי ${ratio} יותר שהן של האדם עצמו.`,
+      rule: (points: string) => `בלי אצבע תואמת, תמונה והקלטה מגיעות לכל היותר ל־${points}.`,
+      ruleBroken: (points: string) =>
+        `בלי אצבע תואמת, תמונה והקלטה היו מגיעות ל־${points}. צריך להעלות את הסף או את החלק של האצבע.`,
+      same: 'שום דבר לא היה משתנה: החלקים והסף נשארו כמו שהם.',
+      unknown: (n: number, shown: string) =>
+        n === 1
+          ? 'על זיהוי אחד (1:N) אי אפשר לדעת: האצבע שלו נספרה עד התקרה שלה'
+          : `על ${shown} זיהויים (1:N) אי אפשר לדעת: האצבעות שלהם נספרו עד התקרה`,
+      keep: 'כל בדיקה שומרת על הגרסה ועל ההחלטה שלה.',
+      follow: 'בדיקות חדשות יפעלו לפי הגרסה החדשה, והשינוי נרשם ביומן הביקורת.',
+      weightsText: (w: { fingerprint: number; face: number; voice: number }) => `אצבע ${w.fingerprint}, פנים ${w.face}, קול ${w.voice}`,
+      summary: (version: number, weights: string, threshold: string) => `גרסה ${version}: ${weights}, מאושר מעל ${threshold}.`,
+      kept: 'הבדיקות השמורות שומרות על ההחלטות שלהן.',
+      saved: (version: number, threshold: string) => `גרסה ${version} נשמרה: מאושר מעל ${threshold} נקודות`,
+    },
   },
   dateLocale: 'he-IL',
   fusion: {
@@ -2398,10 +2461,10 @@ const he: Texts = {
       verifyWith: 'אימות (1:1): בוחרים אצבע',
       identify: 'זיהוי (1:N)',
       about: 'איך הבדיקה המשולבת עובדת',
-      rules: (w) => [
+      rules: (w, threshold, ratio) => [
         `כל חלק צובר נקודות לפי כמה ברור שהוא מתאים לך: טביעת האצבע עד ${w.fingerprint}, הפנים עד ${w.face} והקול עד ${w.voice}.`,
         'חצי מהנקודות של חלק פירושו שאי אפשר להכריע לפיו. חלק שלא נרשם נחשב כחצי.',
-        'הבדיקה עוברת מעל 75 נקודות: אז סביר לפחות פי 1,000 שהדגימות הן שלך ולא של מישהו אחר. המצלמה והמיקרופון לבדם לא יכולים להגיע לזה.',
+        `הבדיקה עוברת מעל ${threshold} נקודות: אז סביר לפחות פי ${ratio} שהדגימות הן שלך ולא של מישהו אחר. המצלמה והמיקרופון לבדם לא יכולים להגיע לזה.`,
         'הנקודות של הפנים והקול זמניות, לפי הדיוק שפורסם למודלים שלהם.',
         'הפנים והקול נלקחים מהמצלמה ומהמיקרופון של המחשב הזה, ומושווים יחד עם הסריקה בסוף.',
       ],
@@ -2510,6 +2573,9 @@ const he: Texts = {
     threshold_changed: 'מנהל אחר שינה בינתיים את הסף הזה. הדוח מציג עכשיו את הערך הנוכחי.',
     nothing_changed: 'שום דבר לא היה משתנה: הערך, המקור והסימון "זמני" נשארו כמו שהם.',
     invalid_threshold: 'הערך הזה מחוץ לסולם של השיטה.',
+    policy_changed: 'מנהל אחר שמר בינתיים גרסה חדשה. הדוח מציג עכשיו את הגרסה הנוכחית.',
+    invalid_policy: 'הגרסה הזו מחוץ לכללים: חלקים שלמים בין 5 ל־90 שסכומם 100, סף בין 55 ל־95, ובלי מעבר בלי אצבע תואמת.',
+    policy_unavailable: 'לא הצלחנו לקרוא את המדיניות של הבדיקה המשולבת.',
     invalid_origin: 'צריך לכתוב מאיפה הערך החדש, ב־1 עד 120 תווים בשורה אחת.',
     unknown_method: 'לשיטה הזו אין סף שאפשר לקבוע.',
     no_such_account: 'החשבון לא נמצא.',

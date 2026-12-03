@@ -4220,3 +4220,49 @@ button.seg__option:active .seg__label { transform: scale(0.97); transition-durat
   :root:active-view-transition-type(theme)::view-transition-new(root),
   :root:active-view-transition-type(language)::view-transition-new(root) { animation: calc(160ms * var(--slow)) ease both vt-fade-in; }
 }
+
+/* H64: a new version of the combined test's policy, in the editor that grows from the threshold's handle on its rail.
+   Each part's share is one bar in the reading direction, the fingerprint first, in the result's tones of the mark
+   (as the stack rail of the combined test's result), with a divider between each two parts. */
+.pedit { gap: 10px; }
+.pedit__weights { display: grid; gap: 8px; }
+.pedit__legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; color: var(--ink-2); font-size: 13px; }
+.pedit__legend li { display: inline-flex; align-items: center; gap: 6px; line-height: 20px; }
+.pedit__legend b { color: var(--ink); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pedit__swatch { width: 10px; height: 10px; border-radius: 3px; background: var(--mark); }
+.pedit__legend [data-modality='face'] .pedit__swatch { opacity: 0.72; }
+.pedit__legend [data-modality='voice'] .pedit__swatch { opacity: 0.5; }
+.wbar { position: relative; display: flex; height: 14px; margin: 4px 0; border-radius: var(--radius-pill); background: var(--wash); touch-action: none; }
+.wbar__part { height: 100%; background: var(--mark); }
+.wbar__part:first-child { border-start-start-radius: var(--radius-pill); border-end-start-radius: var(--radius-pill); }
+.wbar__part:nth-child(3) { border-start-end-radius: var(--radius-pill); border-end-end-radius: var(--radius-pill); }
+.wbar__part[data-modality='face'] { opacity: 0.72; }
+.wbar__part[data-modality='voice'] { opacity: 0.5; }
+.wbar__cut {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 26px;
+  translate: -50% -50%;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: 0 0 0 1.5px var(--ink), 0 2px 6px rgb(0 0 0 / 0.18);
+  cursor: ew-resize;
+  touch-action: none;
+  transition: scale calc(100ms * var(--slow)) var(--ease-out);
+}
+[dir='rtl'] .wbar__cut { translate: 50% -50%; }
+.wbar__cut:active { scale: 0.92; }
+.wbar__cut:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.pedit__threshold { display: grid; gap: 6px; }
+.pedit__value { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pedit__value .tedit__value { flex: none; }
+.pedit input.tedit__figure { width: 3ch; height: 40px; min-height: 40px; font-size: 26px; }
+.pedit .tedit__unit { margin-inline-end: 4px; }
+.pedit__means { margin: 0; color: var(--ink-2); font-size: 13px; line-height: 1.45; }
+.pedit__rule { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: var(--ink-2); font-size: 13px; line-height: 1.45; transition: color calc(150ms * var(--slow)) ease; }
+.pedit__rule--broken { color: var(--alert); }
+.pedit__rule .icon { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+@media (prefers-reduced-motion: reduce) {
+  .wbar__cut { transition: none; }
+}

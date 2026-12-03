@@ -15,7 +15,7 @@ import { Arcs, arcsOf } from '../frame/Emblems'
 import { knownModalities, knownWeights, rememberModalities, rememberWeights, type Modalities, type Weights } from '../frame/known'
 import { FusionResultView } from '../fusion/FusionResult'
 import { FaceStep, ScanStep, VoiceStep, type Taken } from '../fusion/FusionSteps'
-import { capital, FUSION_GLASS } from '../fusion/shared'
+import { capital, FUSION_GLASS, ratioOf, ratioText } from '../fusion/shared'
 import { Arriving, IconButton, InfoTip, TextSwap } from '../motion/parts'
 import { errorText } from '../texts'
 import { useSession } from '../session'
@@ -213,7 +213,9 @@ function FusionPage({ modalities, method, face, voice, weights, loadError, onRel
               ))
             )}
             <InfoTip label={p.about}>
-              {p.rules(weights).map((rule) => <p key={rule} className="popover__text">{rule}</p>)}
+              {p.rules(weights, (method?.policy.threshold ?? 75).toLocaleString(t.dateLocale),
+                ratioText(ratioOf(method?.policy.threshold ?? 75, method?.policy.budget ?? 6), t.dateLocale, true))
+                .map((rule) => <p key={rule} className="popover__text">{rule}</p>)}
             </InfoTip>
           </div>
         )}

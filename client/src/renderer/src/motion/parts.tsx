@@ -316,9 +316,13 @@ function Digit({ digit, direction, ref }: { digit: number; direction: number; re
   const y = useTransform(turn, (value) => `${-(((value % 10) + 10) % 10)}em`)
   useLayoutEffect(() => {
     const current = ((Math.round(at.current) % 10) + 10) % 10
-    if (current === digit) return
-    const steps = direction > 0 ? (digit - current + 10) % 10 : -((current - digit + 10) % 10)
-    at.current += steps
+    if (current !== digit) {
+      const steps = direction > 0 ? (digit - current + 10) % 10 : -((current - digit + 10) % 10)
+      at.current += steps
+    }
+    // A roll stopped on its way, as when the number turned back before this digit arrived, goes on from where it is
+    // (H64's offscreen check found a digit left on its old value, 2026-12-02).
+    if (turn.get() === at.current) return
     const run = animate(turn, at.current, spring('digit'))
     return () => run.stop()
   }, [digit, direction, turn])

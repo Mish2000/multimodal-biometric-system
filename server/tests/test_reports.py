@@ -212,8 +212,10 @@ def test_the_combined_tests_count_in_their_own_report_with_rescued_and_stopped(d
     assert (found["n"], found["scale"], found["threshold"], found["modality"]) == (4, "points", 75.0, "combined")
     assert {key: found["verify"][key] for key in ("n", "accepted", "rejected", "rescued", "stopped")} == \
         {"n": 4, "accepted": 2, "rejected": 2, "rescued": 1, "stopped": 1}
-    assert found["policy"] == {"id": 1, "weights": {"fingerprint": 55, "face": 25, "voice": 20}, "budget": 6.0,
-                               "threshold": 75.0, "provisional": ["face", "voice"]}
+    policy = dict(found["policy"])
+    assert policy.pop("origin").startswith("H60: ") and policy.pop("created_at")  # where the version comes from (H64)
+    assert policy == {"id": 1, "weights": {"fingerprint": 55, "face": 25, "voice": 20}, "budget": 6.0,
+                      "threshold": 75.0, "provisional": ["face", "voice"]}
     # Their comparisons count here only, as the history lists them inside their tests.
     assert [report_of(answer, code)["n"] for code in ("opencv-sift", "sface", "ecapa-voxceleb")] == [1, 0, 0]
     assert sum(sum(bar[key] for key in ("accepted", "rejected")) for bar in found["bars"]) == 4

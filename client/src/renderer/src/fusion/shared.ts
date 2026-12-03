@@ -11,6 +11,16 @@ export const FUSION_TRAY = 'fusion-tray'
 export const sampleName = (modality: FusionModality): string => `fusion-${modality}`
 /** A sample's flight from the glass that took it to its place in the tray, a layout within one screen. */
 export const keptName = (modality: FusionModality): string => `fusion-kept-${modality}`
+/** H64: the combined likelihood ratio a policy's threshold means: 75 points is 1,000 when the evidence shares six orders. */
+export const ratioOf = (threshold: number, budget: number): number => 10 ** (((threshold - 50) * budget) / 50)
+
+/** A ratio in two significant digits, as words read it; rounded down where they say "at least". */
+export function ratioText(value: number, locale: string, least = false): string {
+  const near = value * (1 + 1e-9) // 10 ** 3 may come out a hair below 1,000
+  const unit = 10 ** Math.max(0, Math.floor(Math.log10(near)) - 1)
+  return ((least ? Math.floor(near / unit) : Math.round(value / unit)) * unit).toLocaleString(locale)
+}
+
 /** The modalities in the order their points add up: the fingerprint, the face, the voice (H60's weights' order). */
 export const ORDER: readonly FusionModality[] = ['fingerprint', 'face', 'voice']
 

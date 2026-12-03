@@ -1,6 +1,7 @@
 """The administration's routes (H12): the accounts, a new administrator, disabling and enabling an account, the
-audit log, the attempt history (H61), the reports (H62) and the methods' thresholds (H63). A change asks for the acting
-administrator's password again and is written to the audit log; reading, and a threshold's preview, is not a change."""
+audit log, the attempt history (H61), the reports (H62), the methods' thresholds (H63) and the combined test's policy
+versions (H64). A change asks for the acting administrator's password again and is written to the audit log; reading,
+and a preview, is not a change."""
 
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from typing import Literal
 from fastapi import APIRouter
 from pydantic import AwareDatetime, BaseModel, Field
 
-from .. import accounts, history, reports, thresholds
+from .. import accounts, history, policies, reports, thresholds
 from ..models import ADMIN
 from .account import account_json
 from .common import DatabasesDep, KeysDep
@@ -72,6 +73,25 @@ class ThresholdChange(BaseModel):
     provisional: bool
 
 
+class PolicyWeights(BaseModel):
+    fingerprint: float = Field(allow_inf_nan=False)  # whole numbers from 5 to 90 that sum to 100 (H64)
+    face: float = Field(allow_inf_nan=False)
+    voice: float = Field(allow_inf_nan=False)
+
+
+class PolicyPreview(BaseModel):
+    weights: PolicyWeights
+    threshold: float = Field(allow_inf_nan=False)  # whole points from 55 to 95
+
+
+class PolicyChange(BaseModel):
+    password: str = Field(max_length=1024)  # the acting administrator's, asked again (H12)
+    expected: int  # the version the administrator saw: another one saved a version if it is no longer the last
+    weights: PolicyWeights
+    threshold: float = Field(allow_inf_nan=False)
+    origin: str = Field(max_length=480)  # 1 to 120 characters without the spaces around them
+
+
 @router.get("/api/admin/accounts")
 @allow(ADMIN)
 def admin_accounts(databases: DatabasesDep) -> dict:
@@ -126,3 +146,16 @@ def admin_threshold_preview(code: str, body: ThresholdPreview, databases: Databa
 def admin_threshold(code: str, body: ThresholdChange, databases: DatabasesDep, account: SignedInDep) -> dict:
     return {"method": thresholds.change(databases, account.id, body.password, code, body.expected, body.threshold,
                                         body.origin, body.provisional)}
+
+
+@router.post("/api/admin/fusion/preview")
+@allow(ADMIN)
+def admin_policy_preview(body: PolicyPreview, databases: DatabasesDep) -> dict:
+    return policies.preview(databases, body.weights.model_dump(), body.threshold)
+
+
+@router.post("/api/admin/fusion/policy")
+@allow(ADMIN)
+def admin_policy(body: PolicyChange, databases: DatabasesDep, account: SignedInDep) -> dict:
+    return {"policy": policies.change(databases, account.id, body.password, body.expected, body.weights.model_dump(),
+                                      body.threshold, body.origin)}

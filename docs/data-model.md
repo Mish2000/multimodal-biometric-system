@@ -152,9 +152,9 @@ Insert-only: a trigger refuses updates, deletes and truncation.
 | `id` | `bigint` | primary key, generated |
 | `at` | `timestamptz` | |
 | `administrator_id` | `uuid` | references `account.id` |
-| `action` | `varchar(40)` | `first_administrator`, `create_administrator`, `disable_account`, `enable_account`; `change_threshold` from increment 6 |
-| `target` | `varchar(200)` | the account's username, or the algorithm's code |
-| `detail` | `jsonb` | null, except for `change_threshold` (H63): `from` and `to` (the earlier and the new threshold), `provisional` and `origin` as set |
+| `action` | `varchar(40)` | `first_administrator`, `create_administrator`, `disable_account`, `enable_account`; `change_threshold` and `change_fusion_policy` from increment 6 |
+| `target` | `varchar(200)` | the account's username, the algorithm's code, or `combined` for the combined test's policy |
+| `detail` | `jsonb` | null, except for `change_threshold` (H63): `from` and `to` (the earlier and the new threshold), `provisional` and `origin` as set; and for `change_fusion_policy` (H64): `from` and `to` (each a version's number, weights and threshold) and `origin` |
 
 ## Biometric database (`mbs_biometric`)
 
@@ -452,7 +452,7 @@ deleted, including attempts made by other users.
 
 | Table | Column | Rules |
 | --- | --- | --- |
-| `fusion_policy` | `id` | a version, never changed; the current policy is the highest. The first: weights 55, 25 and 20 (summing to 100, checked), `budget` 6 (orders of magnitude of evidence, shared by the weights), `threshold` 75 (points out of 100), `calibration` each modality's curve with its origin and whether it is provisional, `origin` |
+| `fusion_policy` | `id` | a version, never changed; the current policy is the highest, and an administrator adds the next (H64) with its weights, threshold and `origin`, the budget and the calibration copied. The first: weights 55, 25 and 20 (summing to 100, checked), `budget` 6 (orders of magnitude of evidence, shared by the weights), `threshold` 75 (points out of 100), `calibration` each modality's curve with its origin and whether it is provisional, `origin` |
 | `fused_attempt` | `mode`, `policy_id` | 1:1 or 1:N, and the policy version it used |
 | | `fingerprint_enrolment_id`, `face_enrolment_id`, `voice_enrolment_id` | 1:1 only: the enrolments compared, `ON DELETE CASCADE`, so deleting any of them erases the test; 1:N names none (checked) |
 | | `gallery_size` | 1:N only: the people compared, those enrolled in every modality of the test |

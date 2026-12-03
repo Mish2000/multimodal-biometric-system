@@ -4,7 +4,7 @@ import { StrictMode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { MotionGlobalConfig } from 'motion/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Account, ApiResult, DisplayState, FaceIdentificationResult, FaceSaved, FaceVerificationResult, EnrolmentEvent, HistoryCombined, HistoryCursor, HistoryFilters, HistoryPage, HistoryRow, Language, MbsBridge, OpenedLink, MethodReport, Report, ReportBar, ReportFilters, ReportMode, ReportsAnswer, RouteName, Theme, VerificationEvent, FingerprintAlgorithm, FusionEvent, FusionSamples, IdentificationEvent, VoiceEnrolmentAnswer, VoiceIdentificationResult, VoiceMethod, VoiceSaved, VoiceVerificationResult } from '../../shared/bridge'
+import type { Account, ApiResult, DisplayState, FaceIdentificationResult, FaceSaved, FaceVerificationResult, EnrolmentEvent, HistoryCombined, HistoryCursor, HistoryFilters, HistoryPage, HistoryRow, Language, MbsBridge, OpenedLink, MethodReport, CombinedReport, Report, ReportBar, ReportFilters, ReportMode, ReportsAnswer, RouteName, Theme, VerificationEvent, FingerprintAlgorithm, FusionEvent, FusionSamples, IdentificationEvent, VoiceEnrolmentAnswer, VoiceIdentificationResult, VoiceMethod, VoiceSaved, VoiceVerificationResult } from '../../shared/bridge'
 import { App } from './App'
 import { TEXTS } from './texts'
 import { FaceIdentifyResult, FaceVerifyResult } from './face/FaceResults'
@@ -78,6 +78,10 @@ class FakeServer implements MbsBridge {
   thresholdPreviews: Array<{ code: string | undefined; threshold: number }> = []
   thresholdChanges: Array<Record<string, unknown>> = []
   thresholdTaken = false // H63: another administrator changed the threshold first
+  policyPreviews: Array<{ weights: Record<string, number>; threshold: number }> = []
+  policyChanges: Array<Record<string, unknown>> = []
+  policyTaken = false // H64: another administrator saved a version first
+  fusionMethod: typeof FUSION_METHOD = FUSION_METHOD
   auditEntries: Array<Record<string, unknown>> = [
     { at: '2026-10-22T09:00:00+00:00', administrator: 'admin', action: 'first_administrator', target: 'admin' }]
   faceThreshold: { threshold: number; threshold_origin: string; threshold_changed_at: string | null } = {
@@ -352,7 +356,7 @@ class FakeServer implements MbsBridge {
       case 'voiceMethod':
         return ok({ ...VOICE_METHOD, available: this.voiceAvailable })
       case 'fusionMethod':
-        return ok(FUSION_METHOD)
+        return ok(this.fusionMethod)
       case 'checkVoice': {
         this.voiceChecked.push(body.recording ?? '')
         const quiet = body.recording === 'quiet' || silentWav(body.recording ?? '')
@@ -446,6 +450,30 @@ class FakeServer implements MbsBridge {
           detail: { from: 57, to: change.threshold, provisional: change.provisional, origin: change.origin } }, ...this.auditEntries]
         return ok({ method: { code: id, threshold: change.threshold, threshold_provisional: change.provisional,
           threshold_origin: change.origin, threshold_changed_at: at } })
+      }
+      case 'policyPreview': { // H64: the combined test's 24 stored tests under a new version
+        const asked = body as unknown as { weights: Record<string, number>; threshold: number }
+        this.policyPreviews.push(asked)
+        const higher = asked.threshold > 75
+        return ok({ weights: asked.weights, threshold: asked.threshold, without_finger: 50 + ((asked.weights.face ?? 0) + (asked.weights.voice ?? 0)) / 2,
+          ratio: 10 ** (0.12 * (asked.threshold - 50)), n: 24,
+          verify: { n: 19, to_rejected: higher ? 2 : 0, to_accepted: higher ? 1 : 0, unknown: 0 },
+          identify: { n: 5, to_rejected: higher ? 1 : 0, to_accepted: 0, unknown: higher ? 1 : 0 },
+          bars: twoBars(asked.threshold, 5, 16, 8) })
+      }
+      case 'changePolicy': {
+        if (body.password !== me.password) return no(403, 'wrong_password')
+        if (this.policyTaken) return no(409, 'policy_changed')
+        const change = body as unknown as { weights: Record<'fingerprint' | 'face' | 'voice', number>; threshold: number; origin: string }
+        this.policyChanges.push({ ...body })
+        const at = '2026-12-02T20:00:00+00:00'
+        const policy = { id: 2, weights: change.weights, budget: 6, threshold: change.threshold, origin: change.origin, created_at: at }
+        this.reports = () => reportsAnswer({}, undefined, { threshold: change.threshold, bars: twoBars(change.threshold, 5, 19, 5),
+          policy: { ...policy, provisional: ['face', 'voice'] }, earlier: [{ policy: 1, threshold: 75, n: 24 }] })
+        this.auditEntries = [{ at, administrator: 'admin', action: 'change_fusion_policy', target: 'combined',
+          detail: { from: { version: 1, weights: { fingerprint: 55, face: 25, voice: 20 }, threshold: 75 },
+            to: { version: 2, weights: change.weights, threshold: change.threshold }, origin: change.origin } }, ...this.auditEntries]
+        return ok({ policy })
       }
       case 'attempts': // H61
         this.historyAsked.push(body as unknown as HistoryAsk)
@@ -1510,7 +1538,115 @@ async function about(label: string | RegExp) {
   return (await screen.findByRole('dialog', { name: label })).textContent
 }
 
-function reportsAnswer(sift: Partial<MethodReport> = {}, range: ReportsAnswer['range'] = { from: '2026-11-06', to: '2026-11-24', unit: 'day', slots: 19 }): ReportsAnswer {
+describe('the combined test’s policy (H64)', () => {
+  let restore: () => void = () => {}
+  beforeEach(() => {
+    restore = withBoxes()
+  })
+  afterEach(() => restore())
+  const rule = () => document.querySelector('.pedit__rule')?.textContent ?? ''
+  const preview = () => document.querySelector('.tedit__preview p')?.textContent ?? ''
+  async function openCombined() {
+    server.current = server.add('admin', 'admin')
+    open('/admin/reports')
+    await screen.findByRole('heading', { name: 'OpenCV SIFT', level: 1 })
+    fireEvent.click(screen.getByRole('button', { name: /^Combined test, 24/ }))
+    await screen.findByRole('heading', { name: 'Combined test', level: 1 })
+  }
+
+  it('makes a new version on its rail: the shares, the threshold, the finger’s rule, the preview and the password', async () => {
+    await openCombined()
+    expect((await screen.findByRole('slider', { name: 'Threshold of the combined test' })).getAttribute('aria-valuetext')).toBe('Accepted above 75 points')
+    fireEvent.click(screen.getByRole('button', { name: 'Change the combined test’s policy' }))
+    expect(screen.getByRole('dialog', { name: 'Threshold of the combined test' })).toBeTruthy()
+    expect(document.querySelector('.filters')?.hasAttribute('inert')).toBe(true)
+    const first = screen.getByRole('slider', { name: 'Between Fingerprint and Face' })
+    const second = screen.getByRole('slider', { name: 'Between Face and Voice' })
+    const shares = () => [first.getAttribute('aria-valuetext'), second.getAttribute('aria-valuetext')]
+    expect(shares()).toEqual(['Fingerprint 55, Face 25', 'Face 25, Voice 20'])
+    expect(rule()).toBe('Without a matching finger, a photo and a recording reach at most 72.5.')
+    for (let i = 0; i < 3; i += 1) fireEvent.keyDown(first, { key: 'ArrowRight', shiftKey: true })
+    fireEvent.keyDown(second, { key: 'ArrowRight', shiftKey: true })
+    expect(shares()).toEqual(['Fingerprint 70, Face 15', 'Face 15, Voice 15'])
+    // No share goes under 5: the face stops there against the fingerprint, and the voice keeps its own.
+    for (let i = 0; i < 4; i += 1) fireEvent.keyDown(first, { key: 'ArrowRight', shiftKey: true })
+    expect(shares()).toEqual(['Fingerprint 80, Face 5', 'Face 5, Voice 15'])
+    for (let i = 0; i < 2; i += 1) fireEvent.keyDown(first, { key: 'ArrowLeft', shiftKey: true })
+    expect(shares()).toEqual(['Fingerprint 70, Face 15', 'Face 15, Voice 15'])
+    // Keys sent together, before the screen is drawn again (as assistive technology may), each start where the one
+    // before ended.
+    const burst = (key: string) => act(() => {
+      for (let i = 0; i < 2; i += 1) first.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey: true, bubbles: true }))
+    })
+    burst('ArrowLeft')
+    expect(shares()).toEqual(['Fingerprint 60, Face 25', 'Face 25, Voice 15'])
+    burst('ArrowRight')
+    expect(shares()).toEqual(['Fingerprint 70, Face 15', 'Face 15, Voice 15'])
+    expect(rule()).toBe('Without a matching finger, a photo and a recording reach at most 65.')
+    // A threshold that a photo and a recording would reach is refused before any preview: in alert, Continue held.
+    const field = screen.getByLabelText('Accepted above') as HTMLInputElement
+    fireEvent.change(field, { target: { value: '60' } })
+    expect(document.querySelector('.pedit__rule--broken')?.textContent).toContain('would reach 65')
+    expect((screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(field, { target: { value: '78' } })
+    expect(screen.getByRole('slider', { name: 'New threshold, on the rail' }).getAttribute('aria-valuenow')).toBe('78')
+    expect(document.querySelector('.pedit__means')?.textContent).toBe('Above 78, the samples together must be about 2,300 times more likely to be the person’s own.')
+    await waitFor(() => expect(server.policyPreviews.at(-1)).toEqual({ weights: { fingerprint: 70, face: 15, voice: 15 }, threshold: 78 }))
+    expect(server.policyPreviews.some((asked) => asked.threshold === 60)).toBe(false)
+    await waitFor(() => expect(preview()).toContain('of 24 would have been decided otherwise'))
+    // While the version is made, the bars stand where it would place the stored tests, its threshold an edge.
+    await waitFor(() => expect(document.querySelector('figure ul.visually-hidden')?.textContent).toContain('Above 78, up to 83'))
+    fireEvent.click(screen.getByRole('button', { name: 'What would change' }))
+    const changes = (await screen.findByRole('dialog', { name: 'What would change' })).textContent
+    expect(changes).toContain('2 accepted in verification (1:1) would be rejected')
+    expect(changes).toContain('One identification (1:N) cannot be told')
+    expect(changes).toContain('Each test keeps its own version and decision.')
+    const next = screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement
+    expect(next.disabled).toBe(true) // where the version comes from is still missing
+    fireEvent.click(screen.getByRole('button', { name: 'Measured on this system' }))
+    expect(next.disabled).toBe(false)
+    fireEvent.click(next)
+    await waitFor(() => expect(document.querySelector('.tedit--confirm .tedit__summary')?.textContent)
+      .toBe('Version 2: fingerprint 70, face 15, voice 15, accepted above 78.'))
+    type('Your password, to confirm', 'not the right one')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('The password is wrong.')).toBeTruthy()
+    type('Your password, to confirm', 'admin password 1')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect((await screen.findByText('Version 2 saved: accepted above 78 points')).closest('[role=status]')).toBeTruthy()
+    expect(server.policyChanges).toEqual([{ password: 'admin password 1', expected: 1, weights: { fingerprint: 70, face: 15, voice: 15 },
+      threshold: 78, origin: 'Measured on this system' }])
+    await waitFor(() => expect(screen.getByRole('slider', { name: 'Threshold of the combined test' }).getAttribute('aria-valuetext'))
+      .toBe('Accepted above 78 points'))
+    const report = await about('About this report')
+    expect(report).toContain('Set on 2 December 2026')
+    expect(report).toContain('Measured on this system')
+    // The audit log names the combined test; the two versions are behind the row's info control.
+    fireEvent.click(screen.getByRole('link', { name: 'Audit log' }))
+    expect(await screen.findByText('Combined test’s policy changed')).toBeTruthy()
+    expect(await about('About this change'))
+      .toBe('From version 1 (55, 25, 20; above 75) to version 2 (70, 15, 15; above 78). Origin: Measured on this system.')
+  })
+
+  it('says so when another administrator saved a version first', async () => {
+    server.policyTaken = true
+    await openCombined()
+    fireEvent.click(await screen.findByRole('button', { name: 'Change the combined test’s policy' }))
+    fireEvent.change(await screen.findByLabelText('Accepted above'), { target: { value: '78' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Measured on this system' }))
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    type('Your password, to confirm', 'admin password 1')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    const notice = await screen.findByRole('alert')
+    expect(notice.textContent).toContain(TEXTS.en.errors.policy_changed)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Threshold of the combined test' })).toBeNull())
+    expect(server.policyChanges).toEqual([])
+  })
+})
+
+function reportsAnswer(sift: Partial<MethodReport> = {}, range: ReportsAnswer['range'] = { from: '2026-11-06', to: '2026-11-24', unit: 'day', slots: 19 },
+  combined: Partial<CombinedReport> = {}): ReportsAnswer {
   const slots = Array.from({ length: range.slots }, (_, index) => ({ accepted: index === 2 ? 15 : 5, other: 0, rejected: index === 2 ? 2 : 1 }))
   const method = (code: MethodReport['code'], modality: MethodReport['modality'], scale: MethodReport['scale'], threshold: number,
     provisional: boolean, verify: ReportMode, identify: ReportMode, step: number): MethodReport => ({
@@ -1529,6 +1665,7 @@ function reportsAnswer(sift: Partial<MethodReport> = {}, range: ReportsAnswer['r
       bars: twoBars(75, 5, 19, 5), slots,
       policy: { id: 1, weights: { fingerprint: 55, face: 25, voice: 20 }, budget: 6, threshold: 75, provisional: ['face', 'voice'] },
       earlier: [],
+      ...combined,
     },
   ]
   return { range, reports }
@@ -3065,7 +3202,18 @@ describe('the combined test (H60), flow 5', () => {
     expect(screen.getByRole('button', { name: 'Enrol your face' }) && screen.getByRole('button', { name: 'Enrol your voice' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /^Verify/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'How the combined test works' }))
-    expect(await screen.findByText(/^The test passes above 75 points/)).toBeTruthy()
+    expect(await screen.findByText(/^The test passes above 75 points: your samples are then at least 1,000 times/)).toBeTruthy()
+  })
+
+  it('reads its rules from the version in use (H64)', async () => {
+    server.fingers = [7]
+    server.fusionMethod = { ...FUSION_METHOD, policy: { ...FUSION_METHOD.policy, id: 2, weights: { fingerprint: 70, face: 15, voice: 15 }, threshold: 78 } }
+    testHere()
+    expect(await screen.findByRole('img', { name: 'The test’s points: Fingerprint 70; Face 15, not enrolled; Voice 15, not enrolled' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'How the combined test works' }))
+    // 10 ** 3.36 is 2,291: "at least" rounds it down.
+    expect(await screen.findByText(/^The test passes above 78 points: your samples are then at least 2,200 times/)).toBeTruthy()
+    expect(screen.getByText(/the fingerprint up to 70, the face up to 15, the voice up to 15/)).toBeTruthy()
   })
 
   it('takes the voice, scans the chosen finger, and adds each part’s points up to the score', async () => {

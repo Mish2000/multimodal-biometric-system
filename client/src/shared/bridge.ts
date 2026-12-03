@@ -23,6 +23,9 @@ export const ROUTES = {
   // H63: a method's threshold, one of THRESHOLD_METHODS in place of {method}: its preview, then the change.
   thresholdPreview: ['POST', '/api/admin/thresholds/{method}/preview'],
   changeThreshold: ['POST', '/api/admin/thresholds/{method}'],
+  // H64: a new version of the combined test's policy: its preview over the stored tests, then the save.
+  policyPreview: ['POST', '/api/admin/fusion/preview'],
+  changePolicy: ['POST', '/api/admin/fusion/policy'],
   // H34: a finger's position, 1 to 10, in place of {finger}.
   deleteFingerprint: ['DELETE', '/api/fingerprint/fingers/{finger}'],
   fingerprintMethods: ['GET', '/api/fingerprint/methods'],
@@ -210,8 +213,38 @@ export interface CombinedReport extends ReportBase {
   code: 'combined'
   modality: 'combined'
   scale: 'points'
-  policy: { id: number; weights: Record<HistoryModality, number>; budget: number; threshold: number; provisional: HistoryModality[] }
+  policy: {
+    id: number
+    weights: Record<HistoryModality, number>
+    budget: number
+    threshold: number
+    provisional: HistoryModality[]
+    origin?: string // H64: where the version comes from, and when it was saved
+    created_at?: string
+  }
   earlier: Array<{ policy: number; threshold: number; n: number }>
+}
+// H64: a new version of the combined test's policy, and what it would have decided otherwise among the stored tests.
+export interface PolicyPreviewMode extends ThresholdPreviewMode {
+  unknown: number // identifications whose decision cannot be told: their finger's evidence reached its cap
+}
+export interface PolicyPreview {
+  weights: Record<HistoryModality, number>
+  threshold: number
+  without_finger: number // the most a photo and a recording reach without a matching finger
+  ratio: number // the combined likelihood ratio the threshold means
+  n: number
+  verify: PolicyPreviewMode
+  identify: PolicyPreviewMode
+  bars: ReportBar[] // the stored tests where the version would place them, coloured by its decisions
+}
+export interface PolicyState {
+  id: number
+  weights: Record<HistoryModality, number>
+  budget: number
+  threshold: number
+  origin: string
+  created_at: string
 }
 export type Report = MethodReport | CombinedReport
 export interface ReportRange {

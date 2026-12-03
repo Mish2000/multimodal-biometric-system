@@ -77,6 +77,7 @@ export interface ChartEdit {
   onCancel(): void
   editor: ReactNode
   dir: 'ltr' | 'rtl' // the editor's, as the page's
+  width?: number // the editor's, where it holds more than a value (H64's policy)
 }
 
 // A value on the method's scale: within its bounds, in whole steps (a pair, or a thousandth of similarity).
@@ -390,8 +391,30 @@ function Handle({ edit, x, w, xOf, valueOf, onDrag, onKeyed, stepKeys }: {
   if (edit.open && openedAt === null) setOpenedAt(xOf(edit.value))
   if (!edit.open && openedAt !== null) setOpenedAt(null)
   const at = openedAt ?? 0
+  const wide = Math.min(edit.width ?? EDITOR_WIDTH, w)
   const right = at < w / 2
-  const left = right ? Math.min(at + 18, Math.max(0, w - EDITOR_WIDTH)) : Math.max(0, at - 18 - EDITOR_WIDTH)
+  const left = right ? Math.min(at + 18, Math.max(0, w - wide)) : Math.max(0, at - 18 - wide)
+  // An editor taller than the room under the chart's top rises as much as the window needs, so its foot stays in
+  // sight in the smallest window (H64's policy holds more than a value); it follows its own height as it changes.
+  const editorBox = useRef<HTMLDivElement>(null)
+  const [lift, setLift] = useState(0)
+  useLayoutEffect(() => {
+    const element = editorBox.current
+    if (!edit.open || element === null) return
+    const place = () => {
+      const parent = (element.offsetParent ?? document.body).getBoundingClientRect()
+      const room = window.innerHeight - 12 - parent.top
+      setLift(Math.max(8 - parent.top, Math.min(0, room - element.offsetHeight)))
+    }
+    place()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
+    observer?.observe(element)
+    window.addEventListener('resize', place)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', place)
+    }
+  }, [edit.open])
 
   // The focus follows the change: into the editor's own field when it opens (ThresholdEditor), back to the handle
   // when it closes.
@@ -465,8 +488,8 @@ function Handle({ edit, x, w, xOf, valueOf, onDrag, onKeyed, stepKeys }: {
           </motion.div>
         )}
         {edit.open && (
-          <motion.div key="editor" layout className="editor glass" dir={edit.dir} role="dialog" aria-label={edit.name}
-            style={{ borderRadius: 18, left, width: EDITOR_WIDTH, transformOrigin: right ? 'top left' : 'top right' }}
+          <motion.div key="editor" ref={editorBox} layout className="editor glass" dir={edit.dir} role="dialog" aria-label={edit.name}
+            style={{ borderRadius: 18, left, top: lift, width: wide, transformOrigin: right ? 'top left' : 'top right' }}
             initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.9, y: -6 }} animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={reduced ? { opacity: 0, transition: tween(D.menuOut) } : { opacity: 0, scale: 0.96, transition: tween(D.menuOut) }}
             transition={spring('pop')}>

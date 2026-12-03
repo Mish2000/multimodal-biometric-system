@@ -108,6 +108,18 @@ class Scale:
             return max(reached, 1)  # at least one bar above the threshold
         return max(reached, math.ceil((TOP[self.name] - Decimal(repr(self.threshold))) / STEP[self.name]))
 
+    def index(self, score: float) -> int:
+        """A score's bar, as bar() below finds it in PostgreSQL; H64's preview places recomputed scores with it."""
+        if self.name == "pairs":
+            k = math.ceil(math.log((score + 1) / (self.threshold + 1)) / math.log(2))
+        else:
+            k = math.ceil((score - self.threshold) / float(STEP[self.name]))
+        while score <= self.edge(k - 1):
+            k -= 1
+        while score > self.edge(k):
+            k += 1
+        return max(k, self.first())
+
     def bar(self, score: ColumnElement[float] | InstrumentedAttribute[float]) -> ColumnElement:
         """A score's bar, computed in PostgreSQL: an estimate, then corrected against the edges themselves, so that
         rounding can never move a score across one."""
@@ -333,7 +345,9 @@ def reports(databases: Databases, filters: Filters, zone: str, now: datetime | N
             report["policy"] = {"id": policy.id, "weights": policy.weights, "budget": policy.budget,
                                 "threshold": policy.threshold,
                                 "provisional": [m for m in MODALITY_ORDER
-                                                if policy.calibration.get(m, {}).get("provisional")]}
+                                                if policy.calibration.get(m, {}).get("provisional")],
+                                # H64: where a version comes from and when it was saved.
+                                "origin": stored.origin, "created_at": stored.created_at.isoformat()}
             report["slots"] = _slots(db, rows, period)
             # Tests decided by an earlier version of the policy (H64 may add one) keep their own decision.
             report["earlier"] = [{"policy": row.policy, "threshold": row.threshold, "n": row.n} for row in db.execute(

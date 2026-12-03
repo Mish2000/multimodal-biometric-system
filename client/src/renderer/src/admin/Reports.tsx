@@ -8,11 +8,16 @@
 // leads to the history's same attempts. The page stays still.
 // H63: a method's threshold is changed on its own rail (ReportCharts.tsx, ThresholdEditor.tsx), with the report's
 // filters cleared while it changes, so the rail and the preview count every attempt.
+// H64: the combined test's policy is changed the same way on its 0 to 100 rail (PolicyEditor.tsx): a new version's
+// shares and threshold, while the bars move to where the stored tests would stand under it.
 import { AnimatePresence, motion } from 'motion/react'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import type {
+  CombinedReport,
   MethodReport,
+  PolicyPreview,
+  PolicyState,
   Report,
   ReportBar,
   ReportCode,
@@ -35,6 +40,7 @@ import { Carry, FilterPill, type Choice } from './FilterPill'
 import { METHODS, type HistoryPreset } from './History'
 import { DaysStrip, ScoresChart, counted, type ChartEdit, type LegendItem } from './ReportCharts'
 import { aimTabs } from './tabs'
+import { answering, POLICY_BOUNDS, PolicyEditor, safe, type PolicyEditing } from './PolicyEditor'
 import { BOUNDS, ThresholdEditor, type Editing } from './ThresholdEditor'
 
 const PREVIEW_MS = 150 // the preview follows the new value within this
@@ -107,6 +113,10 @@ export function Reports() {
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null)
   const [refused, setRefused] = useState<Parameters<typeof errorText>[0] | null>(null) // another administrator was first
   const previewed = useRef(0)
+  // H64: a new version of the combined test's policy being made, and its preview over the stored tests.
+  const [policyEditing, setPolicyEditing] = useState<PolicyEditing | null>(null)
+  const [policyPreview, setPolicyPreview] = useState<PolicyPreview | null>(null)
+  const policyAsked = useRef(0)
 
   // Each change of the filters asks again; an older answer that arrives later is dropped. Asked for as the screen is
   // placed, not after its change of screen ends (frame/route.ts).
@@ -136,6 +146,20 @@ export function Reports() {
     return () => clearTimeout(timer)
   }, [call, editingCode, editingValue])
 
+  // A version's preview follows its shares and threshold in the same way; a version the finger's rule refuses has none.
+  const policyWeights = policyEditing?.weights
+  const policyThreshold = policyEditing?.threshold
+  useEffect(() => {
+    if (policyWeights === undefined || policyThreshold === undefined || !safe(policyWeights, policyThreshold)) return
+    const ask = ++policyAsked.current
+    const timer = setTimeout(() => {
+      void call<PolicyPreview>('policyPreview', { weights: policyWeights, threshold: policyThreshold }).then((reply) => {
+        if (ask === policyAsked.current && reply.ok) setPolicyPreview(reply.data)
+      })
+    }, PREVIEW_MS)
+    return () => clearTimeout(timer)
+  }, [call, policyWeights, policyThreshold])
+
   // A toast stays for a few seconds.
   useEffect(() => {
     if (toast === null) return
@@ -153,6 +177,36 @@ export function Reports() {
   function cancel() {
     setEditing(null)
     setPreview(null)
+    setPolicyEditing(null)
+    setPolicyPreview(null)
+  }
+  // H64: a new version starts from the current one, with the report's filters cleared as for a threshold.
+  function beginPolicy(shown: CombinedReport, open: boolean, threshold = shown.policy.threshold): PolicyEditing {
+    setChosen(NONE)
+    setRefused(null)
+    setPolicyPreview(null)
+    const { id, weights, budget } = shown.policy
+    return { from: id, fromWeights: weights, fromThreshold: shown.policy.threshold, budget, weights, threshold, origin: '', choice: null, step: 'edit', open }
+  }
+
+  async function savePolicy(password: string): Promise<string | null> {
+    if (policyEditing === null) return null
+    const reply = await call<{ policy: PolicyState }>('changePolicy', {
+      password,
+      expected: policyEditing.from,
+      weights: policyEditing.weights,
+      threshold: policyEditing.threshold,
+      origin: policyEditing.origin.trim(),
+    })
+    if (reply.ok || reply.status === 409) {
+      // Saved, or another administrator saved a version meanwhile: either way the report shows the version as it is now.
+      if (reply.ok) setToast({ id: Date.now(), text: t.reports.policyEdit.saved(reply.data.policy.id, reply.data.policy.threshold.toLocaleString(t.dateLocale)) })
+      else setRefused(reply)
+      cancel()
+      setReload((n) => n + 1)
+      return null
+    }
+    return reply.error === 'nothing_changed' ? t.reports.policyEdit.same : errorText(reply, t)
   }
 
   async function saveThreshold(password: string): Promise<string | null> {
@@ -200,7 +254,7 @@ export function Reports() {
   return (
     <section className="reports-page" aria-labelledby={report === undefined ? undefined : 'report-name'}>
       <div className="reports-top">
-        <div className="filters" role="group" aria-label={h.filters} inert={editing !== null}>
+        <div className="filters" role="group" aria-label={h.filters} inert={editing !== null || policyEditing !== null}>
           <FilterPill name={r.filter.dates} placeholder={since} value={chosen.dates} shown={chosen.dates && r.dates[chosen.dates]} removeLabel={h.remove}
             choices={choices(['today', 'week', 'month'] as const, (value) => r.dates[value])} onChange={pick('dates')}
             carry={chosen.dates === null ? undefined : 'carry-dates'} />
@@ -242,7 +296,7 @@ export function Reports() {
       ) : (
         <motion.div className="reports" aria-busy={busy} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0, transition: tween(D.enter) }}
           layout="position" transition={spring('layout')}>
-          <ReportList answer={answer} code={code} inert={editing !== null} onChoose={(next) => {
+          <ReportList answer={answer} code={code} inert={editing !== null || policyEditing !== null} onChoose={(next) => {
             setCode(next)
             cancel()
           }} />
@@ -268,6 +322,20 @@ export function Reports() {
                 onChange: (change) => setEditing((before) => (before === null ? null : { ...before, ...change })),
                 onCancel: cancel,
                 onSave: saveThreshold,
+              }}
+              policy={{
+                editing: policyEditing,
+                preview: policyPreview,
+                onMove: (shown, threshold) => setPolicyEditing(policyEditing === null ? beginPolicy(shown, false, threshold) : { ...policyEditing, threshold }),
+                onRelease: () => {
+                  if (policyEditing === null || policyEditing.open) return
+                  if (policyEditing.threshold === policyEditing.fromThreshold) cancel()
+                  else setPolicyEditing({ ...policyEditing, open: true })
+                },
+                onOpen: (shown) => setPolicyEditing(policyEditing === null ? beginPolicy(shown, true) : { ...policyEditing, open: true }),
+                onChange: (change) => setPolicyEditing((before) => (before === null ? null : { ...before, ...change })),
+                onCancel: cancel,
+                onSave: savePolicy,
               }}
             />
           )}
@@ -344,7 +412,19 @@ interface Change {
   onSave(password: string): Promise<string | null>
 }
 
-function ReportView({ report, range, mode, filtered, fingerprintThreshold, onClear, onShow, change }: {
+// H64: what the combined test's report needs to make a new version of its policy.
+interface PolicyChange {
+  editing: PolicyEditing | null
+  preview: PolicyPreview | null
+  onMove(report: CombinedReport, threshold: number): void
+  onRelease(): void
+  onOpen(report: CombinedReport): void
+  onChange(change: Partial<PolicyEditing>): void
+  onCancel(): void
+  onSave(password: string): Promise<string | null>
+}
+
+function ReportView({ report, range, mode, filtered, fingerprintThreshold, onClear, onShow, change, policy }: {
   report: Report
   range: ReportRange
   mode: Mode | null
@@ -353,6 +433,7 @@ function ReportView({ report, range, mode, filtered, fingerprintThreshold, onCle
   onClear(): void
   onShow(report: Report): void
   change: Change
+  policy: PolicyChange
 }) {
   const { t, language } = useSession()
   const r = t.reports
@@ -361,14 +442,19 @@ function ReportView({ report, range, mode, filtered, fingerprintThreshold, onCle
   const combined = report.code === 'combined'
   const method = report.code === 'combined' ? null : report
   const editing = method === null ? null : change.editing
+  const versioning = report.code === 'combined' ? policy.editing : null
+  const changing = editing !== null || versioning !== null
+  // While a new version is made, the bars stand where it would place the stored tests, once its preview has come.
+  const previewed = versioning === null ? null : answering(policy.preview, versioning)
   const scale = report.scale
   const name = nameOf(report, t)
   const valueText = (value: number) => (scale === 'pairs' || scale === 'points' ? n.int(value) : n.plain(value))
 
   // A bar's range in words: pairs are whole numbers, so (28, 57] is "29 to 57"; the first bar holds all below it.
+  const shownBars = previewed?.bars ?? report.bars
   const rangeOf = (bar: ReportBar) => {
     if (scale === 'pairs') return r.bar.pairs(n.int(Math.floor(bar.low) + 1), n.int(Math.floor(bar.high)))
-    return bar.k === report.bars[0]?.k ? r.bar.upTo(n.plain(bar.high)) : r.bar.between(n.plain(bar.low), n.plain(bar.high))
+    return bar.k === shownBars[0]?.k ? r.bar.upTo(n.plain(bar.high)) : r.bar.between(n.plain(bar.low), n.plain(bar.high))
   }
   const readout = (bar: ReportBar) => {
     const parts = [
@@ -407,6 +493,7 @@ function ReportView({ report, range, mode, filtered, fingerprintThreshold, onCle
     const weights = MODALITIES.map((modality) => String(policy.weights[modality]))
     const ratio = 10 ** (((policy.threshold - 50) * policy.budget) / 50)
     about.push([r.at.points(valueText(policy.threshold)), r.policy(policy.id, `${weights.slice(0, -1).join(', ')}${t.history.parts.and}${weights.at(-1)}`, n.factor(ratio))])
+    if (policy.id > 1 && policy.created_at !== undefined) about.push([r.setOn(setOn(policy.created_at, t)), <bdi key="origin">{policy.origin ?? ''}</bdi>])
     if (policy.provisional.length > 0) about.push([r.provisional, r.scalesProvisional(policy.provisional)])
   } else {
     about.push([r.at[report.scale](valueText(report.threshold)),
@@ -417,7 +504,39 @@ function ReportView({ report, range, mode, filtered, fingerprintThreshold, onCle
   about.push([r.counted, combined ? r.combinedNote : r.note])
 
   const bounds = scale === 'points' ? null : BOUNDS[scale]
-  const edit: ChartEdit | null = method === null || bounds === null ? null : {
+  const pe = r.policyEdit
+  const combinedReport = report.code === 'combined' ? report : null
+  const versionEdit: ChartEdit | null = combinedReport === null ? null : {
+    value: versioning?.threshold ?? combinedReport.threshold,
+    editing: versioning !== null,
+    open: versioning?.open ?? false,
+    frozen: versioning?.step === 'confirm',
+    ...POLICY_BOUNDS,
+    name: pe.handle,
+    knob: e.knob,
+    edit: pe.actionLabel,
+    unit: pe.unit,
+    valueText: (value) => r.at.points(n.int(value)),
+    format: (value) => n.int(value),
+    onMove: (value) => policy.onMove(combinedReport, value),
+    onRelease: policy.onRelease,
+    onOpen: () => policy.onOpen(combinedReport),
+    onCancel: policy.onCancel,
+    dir: language === 'he' ? 'rtl' : 'ltr',
+    width: 440,
+    editor: versioning?.open ? (
+      <PolicyEditor
+        editing={versioning}
+        preview={policy.preview}
+        onChange={policy.onChange}
+        onNext={() => policy.onChange({ step: 'confirm' })}
+        onBack={() => policy.onChange({ step: 'edit' })}
+        onCancel={policy.onCancel}
+        onSave={policy.onSave}
+      />
+    ) : null,
+  }
+  const edit: ChartEdit | null = method === null || bounds === null ? versionEdit : {
     value: editing?.value ?? method.threshold,
     editing: editing !== null,
     open: editing?.open ?? false,
@@ -458,7 +577,7 @@ function ReportView({ report, range, mode, filtered, fingerprintThreshold, onCle
   ) : null
 
   return (
-    <article className={editing !== null ? 'report report--editing' : 'report'} aria-labelledby="report-name">
+    <article className={changing ? 'report report--editing' : 'report'} aria-labelledby="report-name">
       <div className="report-head">
         {/* What "Show in the history" hands over: the modality and the method fly to the history's pills (Carry). */}
         <p className="eyebrow"><Carry name={combined ? undefined : 'carry-type'}><TextSwap text={r.kinds[report.modality]} /></Carry></p>
@@ -498,7 +617,7 @@ function ReportView({ report, range, mode, filtered, fingerprintThreshold, onCle
       </div>
       <ScoresChart
         code={report.code}
-        bars={report.bars}
+        bars={shownBars}
         scale={scale}
         threshold={report.threshold}
         wide={combined}
@@ -512,8 +631,8 @@ function ReportView({ report, range, mode, filtered, fingerprintThreshold, onCle
       <AnimatePresence initial={false}>
         {report.n > 0 && (
           // While the threshold changes, the figures step back (their place kept, so the chart keeps its size).
-          <motion.div key="figures" className="report-figures" inert={editing !== null} aria-hidden={editing !== null || undefined}
-            initial={{ opacity: 0 }} animate={{ opacity: editing === null ? 1 : 0, transition: tween(editing === null ? D.enter : D.exit) }}
+          <motion.div key="figures" className="report-figures" inert={changing} aria-hidden={changing || undefined}
+            initial={{ opacity: 0 }} animate={{ opacity: changing ? 0 : 1, transition: tween(changing ? D.exit : D.enter) }}
             exit={{ opacity: 0, transition: tween(D.exit) }}>
             <Figures report={report} mode={mode} fingerprintThreshold={fingerprintThreshold} />
             <div className="report-foot">

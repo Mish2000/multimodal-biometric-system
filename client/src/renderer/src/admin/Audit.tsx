@@ -15,8 +15,13 @@ export interface AuditRow {
   administrator: string
   action: string
   target: string
-  detail?: { from: number; to: number; provisional: boolean; origin: string } | null // H63: a threshold's change
+  detail?: ThresholdDetail | PolicyDetail | null
 }
+// H63: a threshold's change.
+interface ThresholdDetail { from: number; to: number; provisional: boolean; origin: string }
+// H64: a new version of the combined test's policy, from the one before.
+interface PolicyVersion { version: number; weights: { fingerprint: number; face: number; voice: number }; threshold: number }
+interface PolicyDetail { from: PolicyVersion; to: PolicyVersion; origin: string }
 
 const PAIRS = new Set(['opencv-sift', 'pore-sift', 'learned-pore'])
 const time = (iso: string, t: Texts) => new Date(iso).toLocaleTimeString(t.dateLocale, { hour: '2-digit', minute: '2-digit' })
@@ -99,12 +104,25 @@ export function AdminAudit() {
   )
 }
 
-// H63: a threshold's change names its method; what changed, in words, is behind the row's info control.
+// H63: a threshold's change names its method; what changed, in words, is behind the row's info control. H64: a new
+// version of the combined test's policy names the combined test, and the two versions are behind the same control.
 function AuditTarget({ entry }: { entry: AuditRow }) {
   const { t } = useSession()
-  const detail = entry.action === 'change_threshold' ? entry.detail : null
-  if (detail === null || detail === undefined) return <bdi>{entry.target}</bdi>
   const value = (n: number) => n.toLocaleString(t.dateLocale, { maximumFractionDigits: 3 })
+  if (entry.action === 'change_fusion_policy' && entry.detail) {
+    const change = entry.detail as PolicyDetail
+    const version = (v: PolicyVersion) => t.auditVersion(v.version, [v.weights.fingerprint, v.weights.face, v.weights.voice].join(', '), value(v.threshold))
+    return (
+      <span className="audit__target">
+        <span>{t.reports.combined}</span>
+        <InfoTip label={t.auditAbout} align="end" floating>
+          <p className="popover__text audit__detail">{t.auditPolicy(version(change.from), version(change.to), change.origin)}</p>
+        </InfoTip>
+      </span>
+    )
+  }
+  const detail = entry.action === 'change_threshold' ? (entry.detail as ThresholdDetail | null | undefined) : null
+  if (detail === null || detail === undefined) return <bdi>{entry.target}</bdi>
   const name = (METHODS as Record<string, string>)[entry.target] ?? entry.target
   return (
     <span className="audit__target">

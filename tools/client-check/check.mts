@@ -1960,6 +1960,85 @@ app.whenReady().then(async () => {
       .reports.find((report) => report.code === 'sface') : undefined
     check('the installed value is back for the rest of the run', sface?.threshold === 0.363 && sface.origin === sfaceOrigin, sface)
 
+    // 10e. A new version of the combined test's policy (H64): the edit icon on the combined test's rail grows its handle
+    // into the editor; the dividers move two shares at a time by the keys (Shift for five), the finger's rule follows,
+    // a threshold a photo and a recording would reach is held before any preview, a valid one is previewed over the
+    // stored tests while the bars move to where it would place them, and the password saves it: a toast, the report on
+    // the new version, and the audit log's words. The first version's values are saved back after, a third version and
+    // a second entry, so the rest of the run keeps them.
+    const setPolicy = async (toward: 'ArrowRight' | 'ArrowLeft', threshold: string, shots: boolean) => {
+      await click('Reports')
+      await until(() => page(`return document.querySelectorAll('.report-list__item').length === 6`), 'the reports again')
+      await page(`[...document.querySelectorAll('.report-list__item')][5].click()`)
+      await until(() => page(`return document.querySelector('#report-name')?.textContent === 'Combined test'`), 'the combined test’s report')
+      const edit = `window.__t.named('Change the combined test’s policy')`
+      await until(() => page(`return Boolean(${edit})`), 'the policy’s handle')
+      await page(`${edit}.click()`)
+      await until(() => page(`return document.querySelectorAll('.editor .wbar__cut').length === 2`), 'the policy’s editor')
+      const press = (which: number, times: number) => page(`const cut = document.querySelectorAll('.wbar__cut')[${which}]
+        cut.focus()
+        for (let i = 0; i < ${times}; i += 1) cut.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(toward)}, shiftKey: true, bubbles: true }))`)
+      await press(0, 3)
+      await press(1, 1)
+      const shares = await page(`return [...document.querySelectorAll('.wbar__cut')].map((cut) => cut.getAttribute('aria-valuetext'))`)
+      const value = (text: string) => page(`const input = document.querySelector('.pedit .tedit__figure')
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(text)})
+        input.dispatchEvent(new Event('input', { bubbles: true }))`)
+      // Each share's figure rolls to its value, even where a share went down and then up before it arrived.
+      const rolled = await until(() => page(`return [...document.querySelectorAll('.pedit__legend li')].every((item) => {
+        const value = item.querySelector('.roll .visually-hidden')?.textContent ?? ''
+        const shown = [...item.querySelectorAll('.roll__strip')].map((strip) => {
+          const cell = strip.firstElementChild.getBoundingClientRect().height || 1
+          return String(Math.round(-new DOMMatrix(getComputedStyle(strip).transform).m42 / cell) % 10)
+        }).join('')
+        return shown === value
+      })`), 'the shares’ figures', 3000).catch(() => false)
+      if (toward === 'ArrowRight') check('each share’s figure rolls to its value, also after a share went down and then up', rolled)
+      if (toward === 'ArrowRight') {
+        check('the dividers move two shares at a time, and the finger’s rule follows them',
+          JSON.stringify(shares) === JSON.stringify(['Fingerprint 70, Face 15', 'Face 15, Voice 15']) &&
+          await until(() => page(`return document.querySelector('.pedit__rule')?.textContent === 'Without a matching finger, a photo and a recording reach at most 65.'`), 'the rule'), shares)
+        await value('60')
+        check('a threshold a photo and a recording would reach is held in alert, before any preview', await until(() => page(`
+          return Boolean(document.querySelector('.pedit__rule--broken')) && window.__t.button('Continue') === null &&
+            document.querySelector('.tedit__preview p')?.textContent === ''`), 'the rule in alert'))
+      }
+      await value(threshold)
+      await until(() => page(`return document.querySelector('.tedit__preview')?.getAttribute('aria-busy') === 'false' &&
+        /would have been decided otherwise|No stored decision would change/.test(document.querySelector('.tedit__preview p')?.textContent ?? '')`), 'the version’s preview')
+      await click('Measured on this system')
+      if (shots) await shot('13o-policy-edit')
+      await until(() => page(`return Boolean(window.__t.button('Continue'))`), 'Continue')
+      await click('Continue')
+      await until(() => page(`return Boolean(document.querySelector('.tedit--confirm'))`), 'the password step')
+      await fill('Your password, to confirm', 'Admin password 1')
+      await click('Save')
+      await until(() => page(`return /^Version \\d+ saved: accepted above ${threshold} points$/.test(document.querySelector('.toast')?.textContent ?? '')`), 'the version saved')
+      return shares
+    }
+    await setPolicy('ArrowRight', '78', true)
+    const second = await serverClient.call('reports', { zone })
+    const versioned = second.ok ? (second.data as { reports: Array<{ code: string; threshold: number; policy?: { id: number; weights: Record<string, number> } }> })
+      .reports.find((report) => report.code === 'combined') : undefined
+    check('the report reads the new version', versioned?.threshold === 78 && versioned.policy?.id === 2 &&
+      JSON.stringify(versioned.policy.weights) === JSON.stringify({ fingerprint: 70, face: 15, voice: 15 }), versioned)
+    await click('Audit log')
+    await until(() => page(`return [...document.querySelectorAll('tbody tr')].some((r) => r.innerText.includes('Combined test’s policy changed'))`), 'the version in the audit log')
+    await page(`[...document.querySelectorAll('tbody tr')].find((r) => r.innerText.includes('Combined test’s policy changed')).querySelector('.audit__target .icon-btn').click()`)
+    check('the audit log records the version with both sets of values', await until(() => page(`
+      return (document.querySelector('.popover')?.textContent ?? '') === 'From version 1 (55, 25, 20; above 75) to version 2 (70, 15, 15; above 78). Origin: Measured on this system.'`), 'the version’s words'))
+    await shot('13p-audit-policy')
+    await page(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
+    await setPolicy('ArrowLeft', '75', false)
+    await click('Audit log')
+    check('the first values saved back are a third version and a second entry', await until(() => page(`
+      return [...document.querySelectorAll('tbody tr')].filter((r) => r.innerText.includes('Combined test’s policy changed')).length === 2`), 'the second entry'))
+    const third = await serverClient.call('reports', { zone })
+    const back = third.ok ? (third.data as { reports: Array<{ code: string; threshold: number; policy?: { id: number; weights: Record<string, number> } }> })
+      .reports.find((report) => report.code === 'combined') : undefined
+    check('the first version’s values are back for the rest of the run', back?.threshold === 75 && back.policy?.id === 3 &&
+      JSON.stringify(back.policy.weights) === JSON.stringify({ fingerprint: 55, face: 25, voice: 20 }), back)
+
     // 11. The administration area in both themes, then sign-out. A change of screen through the bar is one view
     // transition, forward to the settings and back again, and keeps its frames: the screen before leaves at once
     // (160 ms, eased out), the next arrives from its side (300 ms from 50 ms). In a window too low for them the settings

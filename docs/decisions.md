@@ -3064,3 +3064,79 @@ bar's picture; the check looks for it in the gate both ways and for its absence 
 Then: the client's 258 tests, type checks, lint and build, and offscreen without engines 96 of 96 (the change to the
 settings in 21 frames, at a median of 33.3 ms and at most 33.4 ms), with the face and the voice 146 of 146, and with
 the fingerprint on synthetic prints 150 of 150. The change of screen looks as before, so there was no manual check.
+
+## 2026-12-02: a new version of the combined test's policy
+
+- **H64** Approved on 2026-12-02: a new version of the combined test's policy (H60) is an administrator's setting,
+  made in the combined test's own report as a method's threshold is (H63). A version holds the three weights, whole
+  numbers from 5 to 90 that sum to 100, and the score's threshold, a whole number of points from 55 to 95; the evidence
+  the weights share and each modality's calibration are copied from the version before. A version is never changed:
+  a change is a new version, and going back is a new version with the earlier values. This is the administration of
+  the weights that H60 left to a later decision.
+  - The finger's rule: a version is refused when a photo and a recording could pass without a matching finger. At full
+    points, with the finger saying nothing (half of its weight), they reach 50 + (face + voice) / 2 points, which must
+    stay below the threshold: 55, 25 and 20 reach 72.5, and 50, 30 and 20 above 75 is refused, as H60's first weights
+    of 45, 33 and 22 would have been. The editor shows the line at all times, in alert with Continue held when it is
+    broken, and the server refuses such a version too.
+  - What the threshold means is one line: the combined likelihood ratio 10 ^ ((threshold - 50) x the shared evidence /
+    50), with the six orders of the first version 1,000 above 75, about 2,300 above 78 and about 4,000 above 80.
+  - In Light Table 3 (H22): the threshold's handle on the combined test's rail of 0 to 100 grows into the editor, wider
+    than a method's, which rises as much as the smallest window needs. The weights are one bar in the reading direction,
+    the fingerprint first, in the result's tones, with two dividers moved by the pointer or by the arrow keys (Shift
+    for five), each moving the two shares beside it; the threshold is typed, stepped, or dragged on the rail; where the
+    version comes from is one of two answers or the administrator's own words, required, 1 to 120 characters; then
+    the password, with the version in one line.
+  - The preview recomputes every stored combined test under the new version from the scores its comparisons stored, and
+    counts the decisions that would differ from each test's own, in each mode and each direction. A verification (1:1)
+    is recomputed exactly: each modality compared its three templates. An identification (1:N) stored its leader
+    alone, since the ranking of the others is not stored, so only the leader's decision is recomputed; its finger
+    compared three templates of each of the leader's fingers, which is not stored but follows from the evidence the
+    comparison stored, unless that evidence reached its cap. Then the new score is known only within a range, over one
+    to ten fingers, and the test is counted apart as one that cannot be told when the new threshold falls inside it.
+    While a version is made, the report's bars stand where it would place the stored tests, coloured by its
+    decisions, its threshold an edge. The preview follows within 0.15 s, only for a version that keeps the finger's
+    rule, changes nothing and is not audited.
+  - Saving asks for the administrator's password again. The server refuses a version when another administrator saved
+    one since this one was read (409 `policy_changed`), when it changes nothing (400 `nothing_changed`), or when it is
+    out of bounds or breaks the finger's rule (400 `invalid_policy`); one version is saved at a time, while tests still
+    read the policy, and the audit entry is committed before the version takes effect, so no version is unaudited.
+  - New tests follow the new version; a test already running keeps the version it started with, which the server
+    reads once at each test's start; every stored test keeps its version and its decision, and the report counts the
+    tests of earlier versions by their own decisions and names them (H62). The users' combined test page and the home
+    tile draw their arcs by the new shares, and the rules behind the page's info control name the threshold in use and
+    its ratio, which were written in as 75 and 1,000; the system's mark keeps 55, 25 and 20. The report's details name
+    a later version's day and where it comes from.
+  - The audit log records `change_fusion_policy` with the combined test as its target and both versions (number,
+    weights, threshold) with the origin in `detail`; its section shows them in words ("From version 1 (55, 25, 20;
+    above 75) to version 2 (70, 15, 15; above 78). Origin: ...").
+  - Server: `POST /api/admin/fusion/preview` and `POST /api/admin/fusion/policy`, administrators only
+    (`mbs/policies.py`); the combined report's policy carries its origin and the time it was saved. Client: the editor
+    and its password step (`admin/PolicyEditor.tsx`), the report (`admin/Reports.tsx`), the editor's width and rise
+    on the rail (`admin/ReportCharts.tsx`), the audit log, the combined test's page, both languages and themes. No
+    migration, and nothing was downloaded.
+  - Checks: the server's tests (23 new in `test_policies.py`: who may preview and save; the bounds and the finger's
+    rule; every stored test recomputed exactly under its own version, and the first version's values previewed with
+    the report's own bars; the counts by direction for hand-worked versions, an identification's finger by the twelve
+    templates its evidence tells, and one test that cannot be told; the password, a version saved meanwhile, a version
+    that changes nothing, the origin's bounds; the audit entry, the stored tests unchanged, the report on the new
+    version and a third version back; the next test following a new version while a running one keeps its own), ruff
+    and mypy; the client's 261 tests (3 new: the shares, also by keys sent together, the threshold, the finger's
+    rule, the preview with the bars of the new version, the password and the audit log's words; a version another
+    administrator saved first; the combined test's rules from the version in use), type checks, lint and build. On a
+    local harness with synthetic tests, in both languages at 1280 x 820 and 1024 x 680: no page scrolls and nothing
+    falls outside the editor.
+  The offscreen check has a new step: the edit icon on the combined test's rail opens the editor; the dividers move two
+  shares at a time by keys sent together, and each share's figure rolls to its value; the finger's rule follows, a
+  threshold that a photo and a recording would reach is held in alert before any preview, a valid one is previewed and
+  saved with the password, the report reads the new version and the audit log both sets of values; then the first
+  version's values are saved back, a third version and a second entry. Its first runs found two faults, both fixed.
+  Keys sent together moved a divider once, since each started from the shares last drawn; each move now starts where
+  the one before ended. A share that went down and then up before its figure arrived left a digit on its old value:
+  the shared rolling figure (`motion/parts.tsx`, the entry of 2026-11-28) stopped a digit's roll when the direction
+  changed and never resumed it, which any rolling figure could show; a stopped roll now goes on from where it is.
+  Then: without engines 103 of 103 (124 screenshots in both themes and both window sizes, without layout findings),
+  with the face and the voice 153 of 153 (248 screenshots, without layout findings), and with the fingerprint on
+  synthetic prints 157 of 157. The server's full run passed 449 tests, none skipped (the local checks included).
+The look in the client passed on 2026-12-02 and the manual check on 2026-12-03: the preview over the stored combined
+tests, a new version saved with the password and its audit entry, the combined test's page and rules for a user under
+it with one combined test, and the first values saved back as a further version.
