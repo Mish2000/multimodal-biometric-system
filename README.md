@@ -12,7 +12,7 @@
   <img alt=".NET Framework 4.8" src="https://img.shields.io/badge/.NET_Framework-4.8-512BD4?logo=dotnet&logoColor=white">
 </p>
 <p align="center">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-456%20server%20%C2%B7%20264%20client%20%C2%B7%2015%20scanner%20%C2%B7%2039%20engines-2EA44F">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-462%20server%20%C2%B7%20267%20client%20%C2%B7%2015%20scanner%20%C2%B7%2039%20engines-2EA44F">
   <img alt="Cryptography" src="https://img.shields.io/badge/crypto-AES--256--GCM%20%C2%B7%20Argon2id%20%C2%B7%20HMAC-7C3AED">
   <a href="https://github.com/Mish2000/multimodal-biometric-system/actions/workflows/checks.yml"><img alt="Checks" src="https://github.com/Mish2000/multimodal-biometric-system/actions/workflows/checks.yml/badge.svg?branch=main"></a>
   <img alt="Progress" src="https://img.shields.io/badge/progress-increment%205%20of%206%20complete-F59E0B">
@@ -104,7 +104,7 @@ checked 1000 ppi images.
 <td valign="top">
 
 **📜 Every decision on record**<br>
-Each design choice is numbered (H1 to H65), dated, and cited in the code and the commits.
+Each design choice is numbered (H1 to H66), dated, and cited in the code and the commits.
 
 </td>
 <td valign="top">
@@ -171,7 +171,7 @@ flowchart LR
 | 🟢 | **3 · Fingerprint, complete** | all three methods for verification and identification, with match drawings in 1:1 and for the user's own print in 1:N, checked on HiScan PRO |
 | 🟢 | **4 · Face, complete** | enrolment, 1:1 verification and 1:N identification from the built-in or a USB camera, chosen by the client, and from image files for 1:1 and 1:N; faces of every size from 112 pixels, checked by hand |
 | 🟢 | **5 · Voice, complete** | enrolment, 1:1 verification and 1:N identification from the PC's microphones, chosen by the client, and from WAV, MP3 and OGG files of up to two minutes for 1:1 and 1:N, checked by hand |
-| 🟡 | **6 · Finish** | the combined test of every enrolled modality, and the attempt history, the reports, the methods' threshold settings, the combined test's policy versions and deleting attempts in the administration (built and checked by hand); deleting accounts and the finished experience follow |
+| 🟡 | **6 · Finish** | the combined test of every enrolled modality, and the attempt history, the reports, the methods' threshold settings, the combined test's policy versions, deleting attempts and deleting accounts (built and checked by hand); the finished experience follows |
 
 ## Repository
 

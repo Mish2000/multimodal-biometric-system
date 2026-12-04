@@ -26,7 +26,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import fingerprint as fp
 from . import keys as keyring
-from .db import Databases
+from .db import Databases, account_gone
 from .engines import MAX_DATA, Engine, EngineError, ScannerError, ScannerRun
 from .keys import Keys
 from .models import (
@@ -313,7 +313,7 @@ async def identify(service: fp.FingerprintService, databases: Databases, keys: K
         yield {"type": "failed", "error": "stored_template_unreadable"}
     except Exception as error:
         logger.error("fingerprint identification failed (%s)", type(error).__name__)
-        yield {"type": "failed", "error": "unexpected"}
+        yield {"type": "failed", "error": "account_deleted" if account_gone(error) else "unexpected"}
     finally:
         run.cancel()
         service.scanner_lock.release()

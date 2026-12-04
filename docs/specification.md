@@ -2,7 +2,7 @@
 
 Approved on 2026-10-20 (H11–H20 in `docs/decisions.md`),
 from the draft of 2026-10-19 as revised on 2026-10-20, and amended with his
-approval since (H24 to H65). Every decision is cited by its ID; a change needs
+approval since (H24 to H66). Every decision is cited by its ID; a change needs
 the researcher's approval and a new entry in the decision record.
 
 ## 1. Purpose and scope
@@ -48,8 +48,9 @@ cameras itself (H48), and between the microphones (H54). The server listens on 1
   thresholds, the combined test's policy, deleting attempts) asks for the
   administrator's password again and is written to an audit log (time,
   administrator, action, target, and for a threshold or a policy's version what
-  changed, H63, H64; for attempts deleted how many and which, H65) that the
-  client can read but not change.
+  changed, H63, H64; for attempts deleted how many and which, H65; for an
+  account deleted what went with it, H66) that the client can read but not
+  change.
 
 ## 3. Architecture (H4)
 
@@ -467,7 +468,7 @@ SHA-256.
 | Password recovery (H32) | an SMS to the registered mobile phone or an email to the registered address, with the same answer either way; the link opens the screen of the new password, with the strength meter; a link that no longer works offers a new one |
 | Frame (H22) | after sign-in, a bar at the top of every screen: the system's mark and name, the places (home, or the administration area, and the settings) and the account's menu with its name, its role and the sign-out; a one-time password's replacement shows no places |
 | Home | the greeting and one line; a tile per modality (fingerprint, face, voice) and one for the combined test, each one control with its state: the fingerprint's shows the enrolled fingers on two small hands, which fly into the fingers' screen as it opens (H22, 2026-11-30) |
-| Settings (H24) | the theme: light, dark, or Windows' setting (the default), saved per account and applied at once; sign-in and registration follow Windows' setting. The language, English or Hebrew, saved per account (H31). The password's change (H28), on a screen that opens from the settings; a screen of its own for replacing a one-time password (H12). They fit the smallest window without scrolling (H22, 2026-12-02) |
+| Settings (H24) | the theme: light, dark, or Windows' setting (the default), saved per account and applied at once; sign-in and registration follow Windows' setting. The language, English or Hebrew, saved per account (H31). The password's change (H28), on a screen that opens from the settings; a screen of its own for replacing a one-time password (H12). For a user, deleting the account on a screen of its own, with the password (H66). They fit the smallest window without scrolling (H22, 2026-12-02) |
 | Modality | enrol, verify (1:1), identify (1:N); before enrolment, verify and identify lead to the message of section 5; an enrolled finger can be enrolled again or its enrolment deleted, after a confirmation (H34). The fingerprint's fingers are chosen on two hands, as they lie on the scanner; a finger not enrolled offers its enrolment only (H22, 2026-11-30). The face's and the voice's pages are a column beside their ring, which flies in from the home's tile; verify and identify are offered only when the modality is enrolled, each opening a glass menu of the device or a file (H53), and the model's card is behind an info control (H22, 2026-12-01) |
 | Algorithm choice | one card per algorithm: accuracy, speed, what its template holds and how two templates are compared (H2), in two or three sentences with a small drawing, and whether its threshold is provisional; OpenCV SIFT first, then Pore CNN and Pore SIFT (H18); face and voice have one model each, shown on its card without a choice. The fingerprint's methods are cards beside a column that names the mode and, for verification, the finger, whose name flies there from the fingers' screen; what each card only explains is behind its info control (H22, 2026-11-30) |
 | Fingerprint capture | scanner status, finger and placement guide, "lift the finger" between placements, the captured print and its checks with its NFIQ 2 score (H33), the pair scores of the kept placements. Verification's and identification's scan is a column beside the scanner's glass, whose rim is the sensor's red while it waits for the finger; the capture develops on it, and its checks are behind its info control (H22, 2026-11-30). The enrolment's glass is the chosen fingertip, grown from the fingers' screen; each kept capture flies to its place in a tray under the glass, OpenCV SIFT's pair scores are arcs between the places, and the three that match light together (H22, 2026-11-30) |
@@ -477,7 +478,7 @@ SHA-256.
 | 1:1 result | the new print beside the enrolled one with lines between matched points or pores, the new aligned face beside the closest enrolled one (H49), or the new recording beside the closest enrolled one as waveforms that can be played (H55), a score gauge marked with the threshold, the decision and the time it took. For the face and the voice, the new sample flies from the glass to the first plate, each sample inside the ring of its values (a recording can be played), and between them the products of the two are swept around their own ring while their running sum counts up to the score on a rail with the threshold; the details are behind an info control (H22, 2026-12-01). For the fingerprint the capture flies from the scanner's glass to the result's stage, lands flat beside the stored one, and the stage tilts both into reliefs and draws the pairs; the three comparisons, the time, the threshold's origin and the capture's checks are behind an info control (H22, 2026-11-30) |
 | 1:N result | an animated pass over the enrolled gallery, the ranked candidates with their scores, the top one marked when it passes the threshold; for the face the search takes milliseconds, so the pass plays once, for about 0.6 s, when the answer arrives (skipped when Windows' animation effects are off), and the caller's own closest enrolled face is shown beside the new one when it is among the five candidates (H50); the voice does the same, with its own closest enrolled recording beside the new one, both of which can be played (H56; plates in rings since H22, 2026-12-01). For the fingerprint, small anonymous plates, one per enrolment, light as the search reaches them; the result names the verdict and who leads, lists the five leading candidates and draws the caller's own print on the stage when it is among them (H22, 2026-11-30) |
 | Combined test (H60) | a column beside the test's plate, the home tile's three arcs flown in, each as long as its part's share of the 100 points; Verify a glass menu of the enrolled fingers, Identify, the rules behind an info control. The samples as the capture screens: one glass passing from the camera to the microphone to the scanner over a tray that keeps what was taken, each sample flying to its place. The result: the samples on their plates, the face and the recording in the rings of their values, each part's points poured in turn into one rail of 100 against 75, the verdict after; in 1:N the leading people as short rails, others without a name (H18); the details behind an info control (H22, 2026-12-02) |
-| Administration area (H12) | its sections as tabs under the bar (H61): accounts with role and status, new administrators, disabling and enabling; the attempt history with filters (H61), where one attempt, a combined test whole or every attempt the filters match can be deleted (H65); the reports per method and for the combined test (H62); each method's threshold, changed in its own report (H63); a new version of the combined test's policy, made in its report (H64); the audit log; never national IDs or samples |
+| Administration area (H12) | its sections as tabs under the bar (H61): accounts with role and status, new administrators, disabling and enabling, deleting a user account (H66); the attempt history with filters (H61), where one attempt, a combined test whole or every attempt the filters match can be deleted (H65); the reports per method and for the combined test (H62); each method's threshold, changed in its own report (H63); a new version of the combined test's policy, made in its report (H64); the audit log; never national IDs or samples |
 
 OpenCV SIFT comes first because its threshold is the only one that is not
 provisional on the HiScan PRO, it did best there (28 of 30 same-finger pairs,
@@ -562,7 +563,8 @@ threshold's change also keeps what changed: the earlier and the new value,
 whether it is provisional, and where it comes from (H63); a new version keeps
 both versions' number, weights and threshold, and where it comes from (H64);
 a deletion of attempts keeps how many and which: the one attempt's outcome or
-the filters, never a sample (H65).
+the filters, never a sample (H65); an account deleted keeps how many
+enrolments and attempts went with it (H66).
 
 The attempt history (H61) shows administrators every comparison by every
 user, newest first, 50 rows at a time, read on after the last row by its time
@@ -594,6 +596,16 @@ compared the same capture again (H59) keeps itself. Deleting asks for the
 password again, and the audit log records how many and which, by the
 attempt's outcome or by the filters, never a sample. Until such a deletion an
 attempt stays as H35 and H41 keep it.
+
+An account is deleted by its user or by an administrator (H66); an
+administrator account is only disabled. The account goes with its sessions,
+reset links and identity link, so the person may register again, and the
+biometric database loses every enrolment of its subject with the sealed
+samples and templates, every attempt and combined test of the subject, and
+the subject. Other users' 1:N attempts that it led stay, showing it as no
+longer enrolled. The account is disabled and signed out first, so a deletion
+cut short is completed by deleting it again; a save of the account still
+running meanwhile keeps nothing and says the account was deleted.
 
 The reports (H62) sum the same attempts per method and for the combined test,
 under the history's filters of dates, 1:1 or 1:N, and source: each report
@@ -857,3 +869,8 @@ themes during that work.
   attempt, a combined test whole, or every attempt the filters match while
   they match the number seen, each with its sealed sample and nothing else;
   the password again and an audit entry with how many and which (6, 7).
+- **H66** Deleting an account, by its user or by an administrator (an
+  administrator account only disabled): the account, its sessions and its
+  identity link, and every enrolment, sample, template, attempt and combined
+  test of its subject; other users' searches that it led kept; an
+  administrator's deletion audited with what went (6, 7).

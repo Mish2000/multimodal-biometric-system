@@ -6,7 +6,7 @@ from __future__ import annotations
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, Field
 
-from .. import accounts
+from .. import accounts, deletion
 from ..accounts import SignedIn
 from ..models import ADMIN, USER
 from .common import DatabasesDep, KeysDep, OutboxDep, ThrottleDep
@@ -118,6 +118,17 @@ def me(databases: DatabasesDep, keys: KeysDep, account: SignedInDep) -> dict:
 def change_password(body: PasswordChange, request: Request, databases: DatabasesDep,
                     account: SignedInDep) -> None:
     accounts.change_password(databases, account.id, request.state.token, body.current, body.new)
+
+
+class OwnDeletion(BaseModel):
+    password: str = Field(max_length=1024)  # the account's own, asked again (H66)
+
+
+@router.post("/api/me/delete", status_code=204)
+@allow(USER)
+def delete_own_account(body: OwnDeletion, databases: DatabasesDep, keys: KeysDep, account: SignedInDep) -> None:
+    """H66: a user deletes their own account; its sessions end with it."""
+    deletion.delete_own_account(databases, keys, account.id, body.password)
 
 
 @router.post("/api/me/theme", status_code=204)

@@ -16,6 +16,7 @@ from mbs.routes.policy import policy
 
 ROUTES = [
     ("GET", "/api/admin/accounts", "admin_accounts", None, ("admin",), False, None),
+    ("POST", "/api/admin/accounts/{account_id}/delete", "admin_delete_account", 204, ("admin",), False, "AccountRemoval"),
     ("POST", "/api/admin/accounts/{account_id}/status", "admin_status", 204, ("admin",), False, "StatusChange"),
     ("POST", "/api/admin/administrators", "admin_new_administrator", 201, ("admin",), False, "NewAdministrator"),
     ("POST", "/api/admin/attempts/delete", "admin_delete_attempt", None, ("admin",), False, "AttemptDeletion"),
@@ -49,6 +50,7 @@ ROUTES = [
     ("POST", "/api/login", "login", None, ("public",), False, "Credentials"),
     ("POST", "/api/logout", "logout", 204, ("admin", "user"), True, None),
     ("GET", "/api/me", "me", None, ("admin", "user"), True, None),
+    ("POST", "/api/me/delete", "delete_own_account", 204, ("user",), False, "OwnDeletion"),
     ("POST", "/api/me/language", "change_language", 204, ("admin", "user"), False, "LanguageChange"),
     ("POST", "/api/me/password", "change_password", 204, ("admin", "user"), True, "PasswordChange"),
     ("POST", "/api/me/theme", "change_theme", 204, ("admin", "user"), False, "ThemeChange"),
@@ -65,6 +67,7 @@ ROUTES = [
 ]
 
 SCHEMAS = {
+    "AccountRemoval": "6d79ee758345",
     "AttemptDeletion": "9c5fdaf2d0f2",
     "AttemptSearch": "851fd2975e4a",
     "Credentials": "5609baba1730",
@@ -81,6 +84,7 @@ SCHEMAS = {
     "MatchingDeletion": "aa61d9673415",
     "NewAdministrator": "6b6f6495df9b",
     "NewPassword": "6d756741f900",
+    "OwnDeletion": "56a85aad2ab0",
     "PasswordChange": "16443c0bc790",
     "PolicyChange": "20e6d4dcf3b3",
     "PolicyPreview": "f30bf8a3b35f",

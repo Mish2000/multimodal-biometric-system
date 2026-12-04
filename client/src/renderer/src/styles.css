@@ -4275,9 +4275,9 @@ button.seg__option:active .seg__label { transform: scale(0.97); transition-durat
 .row-delete { display: inline-flex; }
 .row-delete__anchor { display: inline-flex; }
 @media (hover: hover) and (pointer: fine) {
-  .attempt .row-delete__anchor { opacity: 0; transition: opacity calc(150ms * var(--slow)) ease; }
-  .attempt:hover .row-delete__anchor,
-  .attempt:focus-within .row-delete__anchor,
+  :is(.attempt, .account-row) .row-delete__anchor { opacity: 0; transition: opacity calc(150ms * var(--slow)) ease; }
+  :is(.attempt, .account-row):hover .row-delete__anchor,
+  :is(.attempt, .account-row):focus-within .row-delete__anchor,
   .row-delete__anchor:has([aria-expanded='true']) { opacity: 1; }
 }
 /* A popover opened from a list's row floats over the window (useFloating, position fixed). The row's rise into view is
@@ -4291,3 +4291,10 @@ button.seg__option:active .seg__label { transform: scale(0.97); transition-durat
 .foot-delete { display: inline-flex; margin-inline-start: auto; }
 .foot-delete__button { color: var(--ink-2); }
 .foot-delete__button .icon { flex: none; width: 16px; height: 16px; }
+
+/* H66: a user account deleted from its row's end (the same control as an attempt's, H65), and the settings' fourth row
+   for a user's own account. */
+.accounts__table th:nth-child(5), .accounts__table td:nth-child(5) { width: 56px; }
+.admin-table td.account-actions { padding-inline: 4px; text-align: end; }
+.account-actions button.icon-btn { width: 30px; height: 30px; min-height: 30px; margin-block: -4px; }
+button.settings__delete { color: var(--alert); }

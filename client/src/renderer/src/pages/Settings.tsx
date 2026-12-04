@@ -1,10 +1,12 @@
 import { AnimatePresence } from 'motion/react'
-import { useEffect, useState, ViewTransition } from 'react'
+import { useEffect, useState, ViewTransition, type FormEvent } from 'react'
 import { LANGUAGES, type Account, type Language, type Theme } from '../../../shared/bridge'
 import { move } from '../fingerprint/flow'
 import { changeWholeWindow, schemeSettles } from '../frame/wholeWindow'
 import { Arriving, InfoTip, Toast } from '../motion/parts'
 import { D, ms } from '../motion/time'
+import { Problem } from '../admin/PasswordPop'
+import { PasswordField } from '../PasswordField'
 import { PasswordForm } from '../PasswordForm'
 import { useSession } from '../session'
 import { errorText, TEXTS } from '../texts'
@@ -13,13 +15,14 @@ import { Segmented, type Origin } from '../ui/Segmented'
 
 const THEME_CHOICES: Theme[] = ['light', 'dark', 'system']
 
-// The account's settings: the theme (H24), the language (H31) and the password (H28). In Light Table 3 (flow 6,
-// 2026-12-02) they fit the smallest window without scrolling: three rows, a segmented control for each choice, and the
-// password's change on a screen of its own, which moves forward from here and back once done. A new theme spreads in a
-// circle from the option chosen; a new language changes the words in place (frame/wholeWindow.ts).
+// The account's settings: the theme (H24), the language (H31), the password (H28) and, for a user, deleting the account
+// (H66). In Light Table 3 (flow 6, 2026-12-02) they fit the smallest window without scrolling: a row each, a segmented
+// control for each choice, and the password's change and the account's deletion on screens of their own, which move
+// forward from here and back. A new theme spreads in a circle from the option chosen; a new language changes the words
+// in place (frame/wholeWindow.ts).
 export function Settings() {
   const { account, update, t } = useSession()
-  const [view, setView] = useState<'settings' | 'password'>('settings')
+  const [view, setView] = useState<'settings' | 'password' | 'delete'>('settings')
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null)
   useEffect(() => {
     if (toast === null) return
@@ -38,7 +41,15 @@ export function Settings() {
       <ViewTransition key={view} enter="vt-route-in" exit="vt-route-out" default="none">
         <div className="view">
           {view === 'settings' ? (
-            <SettingsRows account={account} onPassword={() => move('forward', () => setView('password'))} />
+            <SettingsRows account={account} onPassword={() => move('forward', () => setView('password'))}
+              onDelete={() => move('forward', () => setView('delete'))} />
+          ) : view === 'delete' ? (
+            <section className="solo">
+              <p className="eyebrow">{t.settings}</p>
+              <h1 className="flow__title">{t.deleteAccountTitle}</h1>
+              <p className="lead flow__line">{t.deleteAccountLead}</p>
+              <DeleteOwnAccount onCancel={() => back()} />
+            </section>
           ) : (
             <section className="solo">
               <p className="eyebrow">{t.settings}</p>
@@ -58,7 +69,7 @@ export function Settings() {
   )
 }
 
-function SettingsRows({ account, onPassword }: { account: Account; onPassword(): void }) {
+function SettingsRows({ account, onPassword, onDelete }: { account: Account; onPassword(): void; onDelete(): void }) {
   const { call, update, t } = useSession()
   const [error, setError] = useState('')
   // The option pressed shows at once; the account follows once the server has saved it.
@@ -124,6 +135,12 @@ function SettingsRows({ account, onPassword }: { account: Account; onPassword():
           <div className="settings__name"><h2 id="setting-password">{t.password}</h2></div>
           <button type="button" className="small" onClick={onPassword}>{t.changePassword}</button>
         </div>
+        {account.role === 'user' && (
+          <div className="settings__row">
+            <div className="settings__name"><h2 id="setting-account">{t.accountRow}</h2></div>
+            <button type="button" className="small quiet settings__delete" onClick={onDelete}>{t.deleteAccount}</button>
+          </div>
+        )}
       </div>
       <AnimatePresence initial={false}>
         {error !== '' && (
@@ -133,5 +150,39 @@ function SettingsRows({ account, onPassword }: { account: Account; onPassword():
         )}
       </AnimatePresence>
     </section>
+  )
+}
+
+// H66: the account's own deletion asks for its password. Once the server has deleted it, with its sessions, the window
+// goes back to sign-in, which says so; a refusal stays under the field.
+function DeleteOwnAccount({ onCancel }: { onCancel(): void }) {
+  const { call, accountDeleted, t } = useSession()
+  const [password, setPassword] = useState('')
+  const [problem, setProblem] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setProblem(null)
+    const result = await call('deleteOwnAccount', { password })
+    if (result.ok) {
+      await accountDeleted()
+      return
+    }
+    setBusy(false)
+    setPassword('')
+    setProblem(errorText(result, t))
+  }
+
+  return (
+    <form className="password-form delete-account" onSubmit={submit} noValidate>
+      <PasswordField label={t.confirmPassword} value={password} onChange={setPassword} autoComplete="current-password" autoFocus />
+      <Problem text={problem} />
+      <div className="flow__actions">
+        <button type="submit" className="danger" disabled={busy || !password}>{busy ? t.deleting : t.deleteAccountConfirm}</button>
+        <button type="button" className="quiet" onClick={onCancel}>{t.cancel}</button>
+      </div>
+    </form>
   )
 }

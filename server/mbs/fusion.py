@@ -38,7 +38,7 @@ from starlette.concurrency import run_in_threadpool
 from . import embeddings, identification, verification
 from . import fingerprint as fp
 from . import keys as keyring
-from .db import Databases
+from .db import Databases, account_gone
 from .embeddings import COMPARISONS, EngineService, Modality, ModalityError
 from .engines import EngineError, ScannerError, ScannerRun
 from .face import FACES
@@ -249,7 +249,7 @@ async def _guarded(fingerprints: fp.FingerprintService, flow) -> AsyncGenerator[
         yield {"type": "failed", "error": "stored_template_unreadable"}
     except Exception as error:
         logger.error("a combined test failed (%s)", type(error).__name__)
-        yield {"type": "failed", "error": "unexpected"}
+        yield {"type": "failed", "error": "account_deleted" if account_gone(error) else "unexpected"}
     finally:
         run.cancel()
         fingerprints.scanner_lock.release()

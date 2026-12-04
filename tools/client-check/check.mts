@@ -2194,6 +2194,71 @@ app.whenReady().then(async () => {
       await shot(`16-sign-in-${theme}`)
     }
     nativeTheme.themeSource = 'system'
+
+    // 14. Deleting accounts (H66). An administrator deletes a user account from its row's end after the password again:
+    // only user rows offer it, its popover stands beside the control, the row leaves with a toast, and the audit log
+    // names the account and what went with it. A user deletes their own account from the settings: a wrong password
+    // stays under the field, then the window goes back to sign-in, which says so, and the same national ID registers
+    // again. The throwaway accounts are registered through the main process's own client.
+    const throwaway = (username: string, nationalId: string, phone: string) => serverClient.call('register', {
+      username, email: `${username}@example.org`, phone, password: 'Throwaway pass 1', national_id: nationalId })
+    const firstGone = await throwaway('gone.one', '000000042', '050-123-4580')
+    check('a throwaway account registers for the deletion', firstGone.ok, firstGone)
+    await serverClient.call('logout')
+    await fill('Username or email', server.administrator)
+    await fill('Password', 'Admin password 1')
+    await click('Sign in')
+    const goneRow = "window.__t.row('gone.one@example.org')"
+    await until(() => page(`return location.hash === '#/admin' && Boolean(${goneRow})`), 'the accounts with the throwaway account')
+    check("only user rows offer deletion, never an administrator's or one's own", await page(`
+      const rows = [...document.querySelectorAll('.account-row')]
+      return rows.length > 2 && rows.every((row) => Boolean(row.querySelector('.account-delete')) === Boolean(row.querySelector('.account-cell__role')))`))
+    await page(`${goneRow}.querySelector('.account-delete .icon-btn').click()`)
+    const removal = "document.querySelector('.pop[role=dialog]')"
+    await until(() => page(`return Boolean(${removal}?.querySelector('input'))`), "the account's delete popover")
+    await pause(300)
+    const removalAt = await beside(removal, `${removal}.parentElement.querySelector('.row-delete__anchor')`)
+    check("an account's delete popover stands beside its control, inside the window", placed(removalAt), removalAt)
+    await fill('Your password, to confirm', 'Admin password 1', removal)
+    await click('Delete account', removal)
+    check('the account leaves the list with a toast', await until(() => page(`
+      return !${goneRow} && (document.querySelector('.toast')?.textContent ?? '') === 'Account gone.one deleted'`), 'the account deleted'))
+    await shot('17-account-deleted')
+    await click('Audit log')
+    await until(() => page(`return [...document.querySelectorAll('tbody tr')].some((r) => r.innerText.includes('Account deleted'))`), 'the deletion in the audit log')
+    await page(`[...document.querySelectorAll('tbody tr')].find((r) => r.innerText.includes('Account deleted')).querySelector('.audit__target .icon-btn').click()`)
+    check('the audit log names the account and what went with it', await until(() => page(`
+      const row = [...document.querySelectorAll('tbody tr')].find((r) => r.innerText.includes('Account deleted'))
+      return row.innerText.includes('gone.one') && (document.querySelector('.popover')?.textContent ?? '') === 'It had no enrolments or attempts.'`), "the deletion's words"))
+    await page(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
+    await signOutWith('Sign out')
+    await waitText(signInPage)
+    const secondGone = await throwaway('gone.two', '000000059', '050-123-4581')
+    check('a second throwaway account registers', secondGone.ok, secondGone)
+    // Registering signs no one in: the main process's client signs the account in, and the window finds it after a reload.
+    const signedInGone = await serverClient.call('login', { login: 'gone.two', password: 'Throwaway pass 1' })
+    check('the second throwaway account signs in', signedInGone.ok, signedInGone)
+    const reopened = loaded()
+    win.webContents.reload()
+    await reopened
+    await page(HELPERS)
+    await until(() => page(`return location.hash === '#/' && Boolean(document.querySelector('.tiles .tile'))`), "the throwaway account's home")
+    await settings()
+    await click('Delete account')
+    await waitText('Delete your account?')
+    const deletionRest = await atSmallest()
+    check('the deletion fits 1024 x 680 with few words', deletionRest.fits && deletionRest.all <= 60, deletionRest)
+    await fill('Your password, to confirm', 'Wrong password 1')
+    await click('Delete my account')
+    await waitText('The password is wrong.')
+    await fill('Your password, to confirm', 'Throwaway pass 1')
+    await click('Delete my account')
+    await waitText('Your account was deleted.')
+    check('the window is back at sign-in, saying so, and signed out',
+      (await page(`return location.hash === '#/sign-in'`)) && !serverClient.signedIn)
+    await shot('18-own-account-deleted')
+    const again = await throwaway('gone.again', '000000059', '050-123-4582')
+    check('the same national ID registers again', again.ok, again)
   } catch (e) {
     await shot('failure').catch(() => {})
     check('the flow ran to its end', false, String((e instanceof Error && e.message) || e))

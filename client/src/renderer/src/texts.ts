@@ -18,6 +18,7 @@ const en = {
   accountMenuName: 'Account',
   signOut: 'Sign out',
   sessionEnded: 'Your sign-in has ended. Please sign in again.',
+  accountDeleted: 'Your account was deleted.', // H66: the sign-in's notice after a user deleted their own account
   // A screen that an error in the client stopped (Light Table 3, flow 6, 2026-12-02)
   screenFailed: {
     title: 'Something went wrong on this screen',
@@ -882,6 +883,13 @@ const en = {
   },
   changePasswordTitle: 'Change your password',
   changePasswordLead: 'Your other sign-ins will be signed out.',
+  // H66: the account's own deletion, a row of the settings and a view of its own
+  accountRow: 'Account',
+  deleteAccount: 'Delete account',
+  deleteAccountTitle: 'Delete your account?',
+  deleteAccountLead: 'Your fingerprints, face and voice, every attempt and the account itself are deleted for good. You can register again later.',
+  deleteAccountConfirm: 'Delete my account',
+  deleting: 'Deleting…',
   // Administration
   accounts: 'Accounts',
   role: 'Role',
@@ -908,6 +916,7 @@ const en = {
     change_threshold: 'Threshold changed',
     change_fusion_policy: 'Combined test’s policy changed',
     delete_attempts: 'Attempts deleted',
+    delete_account: 'Account deleted',
   } as Record<string, string>,
   // H65: attempts deleted: how many, and which, by the attempt or by the filters
   auditAttempts: (n: string, count: number) => (count === 1 ? 'One attempt' : `${n} attempts`),
@@ -915,6 +924,10 @@ const en = {
   auditFilters: (filters: string) => (filters ? `Filters: ${filters}.` : 'No filters: every attempt.'),
   auditSince: (day: string) => `since ${day}`,
   auditUntil: (day: string) => `before ${day}`,
+  // H66: what went with an account an administrator deleted
+  auditAccount: (enrolments: string, attempts: string, e: number, a: number) =>
+    e + a === 0 ? 'It had no enrolments or attempts.'
+      : `With it went ${e === 1 ? '1 enrolment' : `${enrolments} enrolments`} and ${a === 1 ? '1 attempt' : `${attempts} attempts`}.`,
   // H63: a threshold's change in the audit log, in words (no arrow, which Hebrew would turn around)
   auditDetail: (from: string, to: string, unit: string, provisional: boolean, origin: string) =>
     `From ${from} to ${to}${unit}, ${provisional ? 'provisional' : 'not provisional'}. Origin: ${origin}.`,
@@ -955,6 +968,17 @@ const en = {
     close: 'Close',
   },
   auditAbout: 'About this change',
+  // H66: a user account deleted from the accounts' list, with the administrator's password
+  accountDeletion: {
+    open: (name: string) => `Delete ${name}`,
+    title: { before: 'Delete ', after: '?' },
+    text: 'Their enrolments and every attempt are deleted with the account, for good. They can register again later.',
+    confirm: 'Delete account',
+    busy: 'Deleting…',
+    close: 'Close',
+    done: (name: string) => `Account ${name} deleted`,
+    actions: 'Actions',
+  },
   history: {
     title: 'Attempt history',
     line: 'Every comparison, newest first.',
@@ -1341,6 +1365,9 @@ const en = {
     // H65: deleting attempts
     attempts_changed: 'The list changed meanwhile. Check the number and try again.',
     no_such_attempt: 'This attempt was already deleted.',
+    // H66: deleting accounts
+    account_deleted: 'This account was deleted.',
+    administrator_account: 'An administrator account can only be disabled.',
     forbidden: 'This account is not allowed to do that.',
     invalid_request: 'Some fields are missing or too long.',
     invalid_reset_link: 'This link no longer works. A link works once, for 30 minutes.',
@@ -1365,6 +1392,7 @@ const he: Texts = {
   accountMenuName: 'חשבון',
   signOut: 'יציאה',
   sessionEnded: 'הכניסה הסתיימה. צריך להיכנס שוב.',
+  accountDeleted: 'החשבון שלך נמחק.',
   screenFailed: {
     title: 'משהו השתבש במסך הזה',
     text: 'שאר המערכת ממשיכה לעבוד. אם זה קורה שוב, מפעילים מחדש את הלקוח.',
@@ -2189,6 +2217,12 @@ const he: Texts = {
   },
   changePasswordTitle: 'החלפת הסיסמה',
   changePasswordLead: 'הכניסות האחרות לחשבון ינותקו.',
+  accountRow: 'החשבון',
+  deleteAccount: 'מחיקת החשבון',
+  deleteAccountTitle: 'למחוק את החשבון שלך?',
+  deleteAccountLead: 'טביעות האצבע, הפנים והקול, כל הניסיונות והחשבון עצמו נמחקים לתמיד. אפשר להירשם שוב בהמשך.',
+  deleteAccountConfirm: 'מחיקת החשבון שלי',
+  deleting: 'מוחקים…',
   accounts: 'חשבונות',
   role: 'תפקיד',
   status: 'מצב',
@@ -2214,12 +2248,16 @@ const he: Texts = {
     change_threshold: 'סף שונה',
     change_fusion_policy: 'מדיניות הבדיקה המשולבת שונתה',
     delete_attempts: 'ניסיונות נמחקו',
+    delete_account: 'חשבון נמחק',
   },
   auditAttempts: (n: string, count: number) => (count === 1 ? 'ניסיון אחד' : `${n} ניסיונות`),
   auditAttempt: (test: string, user: string, when: string, decision: string) => `${test} של ${user}, ${when}: ${decision}.`,
   auditFilters: (filters: string) => (filters ? `מסננים: ${filters}.` : 'בלי מסננים: כל הניסיונות.'),
   auditSince: (day: string) => `מ־${day}`,
   auditUntil: (day: string) => `לפני ${day}`,
+  auditAccount: (enrolments: string, attempts: string, e: number, a: number) =>
+    e + a === 0 ? 'לא היו לו רישומים או ניסיונות.'
+      : `איתו נמחקו ${e === 1 ? 'רישום אחד' : `${enrolments} רישומים`} ו${a === 1 ? 'ניסיון אחד' : `־${attempts} ניסיונות`}.`,
   auditDetail: (from, to, unit, provisional, origin) =>
     `מ־${from} ל־${to}${unit}, ${provisional ? 'זמני' : 'לא זמני'}. מקור: ${origin}.`,
   auditPairs: ' זוגות',
@@ -2254,6 +2292,16 @@ const he: Texts = {
     close: 'סגירה',
   },
   auditAbout: 'על השינוי',
+  accountDeletion: {
+    open: (name: string) => `מחיקת ${name}`,
+    title: { before: 'למחוק את ', after: '?' },
+    text: 'הרישומים שלו וכל הניסיונות שלו נמחקים יחד עם החשבון, לתמיד. הוא יוכל להירשם שוב בהמשך.',
+    confirm: 'מחיקת החשבון',
+    busy: 'מוחקים…',
+    close: 'סגירה',
+    done: (name: string) => `החשבון ${name} נמחק`,
+    actions: 'פעולות',
+  },
   history: {
     title: 'היסטוריית הניסיונות',
     line: 'כל ההשוואות, מהחדשה לישנה.',
@@ -2634,6 +2682,8 @@ const he: Texts = {
     no_such_account: 'החשבון לא נמצא.',
     attempts_changed: 'הרשימה השתנתה בינתיים. כדאי לבדוק את המספר ולנסות שוב.',
     no_such_attempt: 'הניסיון הזה כבר נמחק.',
+    account_deleted: 'החשבון הזה נמחק.',
+    administrator_account: 'חשבון מנהל אפשר רק להשבית.',
     forbidden: 'אין לחשבון הזה הרשאה לפעולה.',
     invalid_request: 'חלק מהשדות חסרים או ארוכים מדי.',
     invalid_reset_link: 'הקישור כבר לא עובד. קישור עובד פעם אחת, במשך 30 דקות.',

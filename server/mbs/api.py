@@ -7,9 +7,10 @@ from __future__ import annotations
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 
 from .accounts import AccountError, Throttle
-from .db import Databases
+from .db import Databases, account_gone
 from .face import FaceError, FaceService
 from .fingerprint import FingerprintService
 from .guard import Guard
@@ -37,6 +38,13 @@ def create_app(databases: Databases, keys: Keys, outbox: Outbox, fingerprints: F
     def account_error(request: Request, error: AccountError) -> JSONResponse:
         headers = {"Retry-After": str(int(error.retry_after) + 1)} if error.retry_after else None
         return JSONResponse({"error": error.code}, status_code=error.status, headers=headers)
+
+    @app.exception_handler(IntegrityError)
+    def integrity_error(request: Request, error: IntegrityError) -> JSONResponse:
+        # H66: a save that met its account deleted meanwhile kept nothing and says so; any other is unexpected.
+        if account_gone(error):
+            return JSONResponse({"error": "account_deleted"}, status_code=409)
+        raise error
 
     @app.exception_handler(FaceError)
     def face_error(request: Request, error: FaceError) -> JSONResponse:

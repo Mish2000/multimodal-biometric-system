@@ -152,9 +152,9 @@ Insert-only: a trigger refuses updates, deletes and truncation.
 | `id` | `bigint` | primary key, generated |
 | `at` | `timestamptz` | |
 | `administrator_id` | `uuid` | references `account.id` |
-| `action` | `varchar(40)` | `first_administrator`, `create_administrator`, `disable_account`, `enable_account`; `change_threshold`, `change_fusion_policy` and `delete_attempts` from increment 6 |
+| `action` | `varchar(40)` | `first_administrator`, `create_administrator`, `disable_account`, `enable_account`; `change_threshold`, `change_fusion_policy`, `delete_attempts` and `delete_account` from increment 6 |
 | `target` | `varchar(200)` | the account's username, the algorithm's code, `combined` for the combined test's policy, or `attempts` for attempts deleted (H65) |
-| `detail` | `jsonb` | null, except for `change_threshold` (H63): `from` and `to` (the earlier and the new threshold), `provisional` and `origin` as set; and for `change_fusion_policy` (H64): `from` and `to` (each a version's number, weights and threshold) and `origin`; and for `delete_attempts` (H65): `count`, with `attempt` (its kind, time, username, type, mode, method and decision) or `filters` (the history's filters as chosen, the dates in UTC) |
+| `detail` | `jsonb` | null, except for `change_threshold` (H63): `from` and `to` (the earlier and the new threshold), `provisional` and `origin` as set; and for `change_fusion_policy` (H64): `from` and `to` (each a version's number, weights and threshold) and `origin`; and for `delete_attempts` (H65): `count`, with `attempt` (its kind, time, username, type, mode, method and decision) or `filters` (the history's filters as chosen, the dates in UTC); and for `delete_account` (H66): `enrolments` and `attempts`, how many went with the account |
 
 ## Biometric database (`mbs_biometric`)
 
@@ -400,6 +400,14 @@ test, one at a time or every one the history's filters match, each with its
 (`fused_attempt_id` ON DELETE CASCADE), and a later attempt whose
 `capture_attempt_id` named a deleted one keeps itself with the link set to
 null. Nothing else changes: enrolments, samples and templates stay.
+
+An account deleted (H66) takes its `account` row with its `session`,
+`password_reset` and `identity_link` rows (ON DELETE CASCADE), and in the
+biometric database every `fused_attempt` and `attempt` of its subject, the
+`template` and `sample` rows of its enrolments, its `enrolment` rows and its
+`subject`. Another user's attempt whose `top_enrolment_id` named one of its
+enrolments keeps itself with the link set to null. An administrator account
+is never deleted: `audit_log.administrator_id` names it.
 
 Face verification (H49) stores the same row with `modality = face`,
 `algorithm = sface` and `source = device`; its probe is the engine's PNG of

@@ -9,6 +9,7 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config as AlembicConfig
 from sqlalchemy import URL, Engine, create_engine
+from sqlalchemy.exc import IntegrityError
 
 from . import postgres
 from .config import Config
@@ -38,6 +39,16 @@ def open_databases(config: Config, keys: Keys) -> Databases:
         accounts=create_engine(url(config, keys, postgres.ACCOUNTS), pool_pre_ping=True),
         biometric=create_engine(url(config, keys, postgres.BIOMETRIC), pool_pre_ping=True),
     )
+
+
+def account_gone(error: BaseException) -> bool:
+    """H66: a save that met its subject deleted with its account meanwhile. The row naming the subject failed its foreign
+    key (PostgreSQL's foreign_key_violation, the key not present in table "subject"), so nothing of it was kept."""
+    if not isinstance(error, IntegrityError):
+        return False
+    orig = error.orig
+    detail = getattr(getattr(orig, "diag", None), "message_detail", None) or ""
+    return getattr(orig, "sqlstate", None) == "23503" and 'table "subject"' in detail
 
 
 def migrate(databases: Databases) -> None:

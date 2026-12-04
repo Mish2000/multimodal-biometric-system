@@ -34,7 +34,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 
 from . import keys as keyring
-from .db import Databases
+from .db import Databases, account_gone
 from .engines import Engine, EngineError
 from .fingerprint import best_three
 from .identification import SHOWN_CANDIDATES, Owner, active_owners, owners_unchanged
@@ -238,7 +238,9 @@ def save(modality: Modality, databases: Databases, keys: Keys, subject: uuid.UUI
                 db.add(template)
                 samples.append(sample)
                 templates.append(template)
-    except IntegrityError:
+    except IntegrityError as error:
+        if account_gone(error):  # H66: the account was deleted meanwhile, and nothing was kept
+            raise modality.refusal("account_deleted", 409) from None
         raise modality.refusal("enrolment_busy", 409) from None  # another enrolment of this person ended first
     return enrolment, result.rowcount > 0, samples, templates
 

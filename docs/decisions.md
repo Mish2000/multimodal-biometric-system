@@ -3194,3 +3194,54 @@ it with one combined test, and the first values saved back as a further version.
   without layout findings), and with the fingerprint on synthetic prints 164 of 164. The server's full run passed
   456 tests, none skipped (the local checks included).
 The look on a local harness passed on 2026-12-04, and the manual check in the client the same day.
+
+## 2026-12-04: deleting accounts
+
+- **H66** Approved on 2026-12-03, with H65: an account can be deleted by its user or by an administrator, as agreed in
+  principle on 2026-11-13. Administrator accounts are only disabled, as before: the audit log names its administrator
+  by the account's row and takes inserts only, so such an account stays.
+  - What goes: in the accounts database the account with its sessions, reset links and identity link, which holds the
+    national ID's HMAC, so the person may register again; in the biometric database every enrolment of the subject
+    (fingers, face and voice) with its sealed samples and templates, every attempt and combined test of the subject,
+    and the subject. What stays: other users' 1:N attempts that one of its enrolments led, their link to it emptied, so
+    they show it as no longer enrolled (H41); the audit log, whose entries keep the username they name.
+  - Order: the account is locked, disabled and signed out, and an administrator's audit entry is written, all in one
+    transaction committed first; then the subject's biometric data in one transaction, which locks the subject before
+    it deletes; then the account's row. A deletion cut short leaves the account disabled with its identity link, and
+    deleting it again completes it, whatever part had gone.
+  - A save of that account still running when its subject goes (a scan, a photo, a recording or a combined test) waits
+    for the lock and then fails on the subject's foreign key, keeping nothing; the server answers it as
+    `account_deleted` instead of an unexpected error, in a stream and in a plain answer alike.
+  - By the user: a fourth row of the settings, "Account", whose "Delete account" opens a screen of its own: what goes, in
+    one line, and the password. A wrong password stays under the field; after the deletion the window goes back to
+    sign-in, which says "Your account was deleted." Not audited: the log records administrators' changes.
+  - By an administrator: a user row of the accounts' list has its own delete control at its end, shown while the pointer
+    is over the row or the focus is in it, as an attempt's (H65); its popover names what goes and asks for the
+    administrator's password; the row fades out and a toast says so. Administrator rows have none. The audit log
+    records `delete_account` with the username as its target and how many enrolments and attempts went with it in
+    `detail`, shown behind its info control.
+  - Server: `POST /api/me/delete` (users) and `POST /api/admin/accounts/{account_id}/delete` (administrators; 409
+    `administrator_account`), in `mbs/deletion.py`; `mbs/db.py` tells a save that met its account deleted. Client: the
+    settings' row and screen, the accounts' control with the password's popover (H65), the audit log, both languages
+    and themes. No migration, and nothing was downloaded.
+  - Checks: the server's tests (6 new in `test_account_deletion.py`: a user's own deletion with everything biometric,
+    the sessions ended, another user's search kept with its leader gone, the national ID registering again and no
+    audit entry; an administrator's deletion with its audit entry and counts; administrator accounts refused and each
+    route's role; a deletion cut short before and after the biometric data went, completed when repeated; a face
+    enrolment whose subject was deleted meanwhile answered `account_deleted` with nothing kept; only a missing subject
+    counting so), ruff and mypy; the client's 267 tests (3 new: an administrator's deletion with the refusal, the toast
+    and the audit log's words; a user's own deletion with the refusal and the notice at sign-in; none in an
+    administrator's settings), type checks, lint and build. On a local harness, in both languages at 1280 x 820 and
+    1024 x 680: the settings and the deletion's screen fit without scrolling, and the popover stands beside its
+    control.
+  The offscreen check has a new last step: an account registered for it is deleted by the administrator from its row,
+  where only user rows offer the control, its popover beside it inside the window, the row leaving with a toast and the
+  audit log naming the account and what went; a second one, signed in, deletes itself from its settings, a wrong
+  password refused first, the window back at sign-in saying so, the deletion's screen fitting 1024 x 680 with 38 words;
+  then its national ID registers again. Its first runs stopped on the check's own error: a registration signs no one
+  in, so the second account is now signed in before the window is reloaded. Then: without engines 115 of 115, with
+  the face and the voice 170 of 170 (260 screenshots in both themes and both window sizes, without layout findings),
+  and with the fingerprint on synthetic prints 174 of 174. The server's full run passed 462 tests, none skipped (the
+  local checks included).
+The look on a local harness passed on 2026-12-04, and the manual check in the client the same day, on accounts registered
+for it.

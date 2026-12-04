@@ -10,6 +10,7 @@ export const ROUTES = {
   changePassword: ['POST', '/api/me/password'],
   changeTheme: ['POST', '/api/me/theme'],
   changeLanguage: ['POST', '/api/me/language'],
+  deleteOwnAccount: ['POST', '/api/me/delete'], // H66: a user's own account, with its password
   requestReset: ['POST', '/api/password-reset'],
   // The main process adds the token of the link that opened the client to these two (H32).
   checkResetLink: ['POST', '/api/password-reset/check'],
@@ -17,6 +18,7 @@ export const ROUTES = {
   accounts: ['GET', '/api/admin/accounts'],
   newAdministrator: ['POST', '/api/admin/administrators'],
   setStatus: ['POST', '/api/admin/accounts/{id}/status'],
+  deleteAccount: ['POST', '/api/admin/accounts/{id}/delete'], // H66: a user account, with the administrator's password
   audit: ['GET', '/api/admin/audit'],
   attempts: ['POST', '/api/admin/attempts/search'], // H61: the filters travel in the body
   // H65: deleting from the history, with the administrator's password: one row, or every row its filters match.

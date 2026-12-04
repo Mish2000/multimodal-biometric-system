@@ -17,7 +17,7 @@ export interface AuditRow {
   administrator: string
   action: string
   target: string
-  detail?: ThresholdDetail | PolicyDetail | AttemptsDetail | null
+  detail?: ThresholdDetail | PolicyDetail | AttemptsDetail | AccountDetail | null
 }
 // H63: a threshold's change.
 interface ThresholdDetail { from: number; to: number; provisional: boolean; origin: string }
@@ -28,6 +28,8 @@ interface PolicyDetail { from: PolicyVersion; to: PolicyVersion; origin: string 
 interface DeletedAttempt { kind: string; at: string; user: string | null; type: HistoryType; mode: 'verify' | 'identify'; method: string | null; accepted: boolean }
 interface AttemptsDetail { count: number; attempt?: DeletedAttempt; filters?: Partial<Record<keyof HistoryFilters, string>> }
 type HistoryType = 'fingerprint' | 'face' | 'voice' | 'combined'
+// H66: what went with a user account an administrator deleted.
+interface AccountDetail { enrolments: number; attempts: number }
 
 const PAIRS = new Set(['opencv-sift', 'pore-sift', 'learned-pore'])
 const time = (iso: string, t: Texts) => new Date(iso).toLocaleTimeString(t.dateLocale, { hour: '2-digit', minute: '2-digit' })
@@ -115,6 +117,18 @@ export function AdminAudit() {
 function AuditTarget({ entry }: { entry: AuditRow }) {
   const { t } = useSession()
   const value = (n: number) => n.toLocaleString(t.dateLocale, { maximumFractionDigits: 3 })
+  if (entry.action === 'delete_account' && entry.detail) {
+    const went = entry.detail as AccountDetail
+    const n = (count: number) => count.toLocaleString(t.dateLocale)
+    return (
+      <span className="audit__target">
+        <bdi>{entry.target}</bdi>
+        <InfoTip label={t.auditAbout} align="end" floating>
+          <p className="popover__text audit__detail">{t.auditAccount(n(went.enrolments), n(went.attempts), went.enrolments, went.attempts)}</p>
+        </InfoTip>
+      </span>
+    )
+  }
   if (entry.action === 'delete_attempts' && entry.detail) {
     const gone = entry.detail as AttemptsDetail
     return (

@@ -495,6 +495,19 @@ class FakeServer implements MbsBridge {
       case 'reports': // H62
         this.reportsAsked.push(body as unknown as ReportFilters)
         return ok(this.reports(body as unknown as ReportFilters))
+      case 'deleteAccount': { // H66: a user account, never an administrator's
+        if (body.password !== me.password) return no(403, 'wrong_password')
+        const target = this.accounts.find((a) => a.id === id)
+        if (target === undefined) return no(404, 'no_such_account')
+        if (target.role === 'admin') return no(409, 'administrator_account')
+        this.accounts = this.accounts.filter((a) => a !== target)
+        return ok()
+      }
+      case 'deleteOwnAccount': // H66: the account and its sessions go
+        if (body.password !== me.password) return no(403, 'wrong_password')
+        this.accounts = this.accounts.filter((a) => a !== me)
+        this.current = null
+        return ok()
       case 'setStatus': {
         if (body.password !== me.password) return no(403, 'wrong_password')
         const target = this.accounts.find((a) => a.id === id)
@@ -1310,6 +1323,60 @@ describe('the administration area', () => {
     expect(await screen.findByText('No results match these filters.')).toBeTruthy()
     fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]!)
     expect(await screen.findByRole('button', { name: 'Delete the only attempt' })).toBeTruthy()
+  })
+
+  // H66: deleting an account, a user's own or by an administrator; an administrator account is only disabled.
+  it('deletes a user account from its row after the password, never an administrator’s, and audits it', async () => {
+    server.current = server.add('admin', 'admin')
+    server.add('rotem', 'admin')
+    server.add('dana', 'user')
+    open('/admin')
+    const row = await screen.findByRole('row', { name: /dana/ })
+    expect(screen.getByRole('row', { name: /rotem/ }).querySelector('.account-delete')).toBeNull()
+    expect(screen.getByRole('row', { name: /admin@example\.com/ }).querySelector('.account-delete')).toBeNull()
+    fireEvent.click(within(row).getByRole('button', { name: 'Delete dana' }))
+    const ask = await screen.findByRole('dialog', { name: 'Delete dana?' })
+    expect(ask.textContent).toContain('Their enrolments and every attempt are deleted with the account, for good.')
+    type('Your password, to confirm', 'not the password', ask)
+    fireEvent.click(within(ask).getByRole('button', { name: 'Delete account' }))
+    expect(await within(ask).findByText('The password is wrong.')).toBeTruthy()
+    type('Your password, to confirm', 'admin password 1', ask)
+    fireEvent.click(within(ask).getByRole('button', { name: 'Delete account' }))
+    await waitFor(() => expect(screen.queryByRole('row', { name: /dana/ })).toBeNull())
+    expect(await screen.findByText('Account dana deleted')).toBeTruthy()
+    expect(server.accounts.map((a) => a.username)).toEqual(['admin', 'rotem'])
+    // The audit log names the account, and what went with it behind its info control.
+    server.auditEntries = [{ at: '2026-12-04T10:00:00+00:00', administrator: 'admin', action: 'delete_account', target: 'dana',
+      detail: { enrolments: 3, attempts: 41 } }, ...server.auditEntries]
+    fireEvent.click(screen.getByRole('link', { name: 'Audit log' }))
+    const entry = await screen.findByRole('row', { name: /Account deleted/ })
+    expect(within(entry).getByText('dana')).toBeTruthy()
+    fireEvent.click(within(entry).getByRole('button', { name: 'About this change' }))
+    expect((await screen.findByRole('dialog', { name: 'About this change' })).textContent).toBe('With it went 3 enrolments and 41 attempts.')
+  })
+
+  it('deletes a user’s own account from the settings, and says so at sign-in', async () => {
+    server.current = server.add('dana', 'user')
+    open('/settings')
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete account' }))
+    expect(await screen.findByRole('heading', { name: 'Delete your account?', level: 1 })).toBeTruthy()
+    expect(screen.getByText(/every attempt and the account itself are deleted for good/)).toBeTruthy()
+    type('Your password, to confirm', 'not the password')
+    fireEvent.click(screen.getByRole('button', { name: 'Delete my account' }))
+    expect(await screen.findByText('The password is wrong.')).toBeTruthy()
+    expect(server.accounts).toHaveLength(1)
+    type('Your password, to confirm', 'dana password 1')
+    fireEvent.click(screen.getByRole('button', { name: 'Delete my account' }))
+    expect(await screen.findByText('Your account was deleted.')).toBeTruthy()
+    expect(server.accounts).toEqual([])
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy()
+  })
+
+  it('offers no deletion in an administrator’s settings', async () => {
+    server.current = server.add('admin', 'admin')
+    open('/settings')
+    expect(await screen.findByRole('button', { name: 'Change the password' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Delete account' })).toBeNull()
   })
 
   it('names the attempts deleted in the audit log, by the attempt or by the filters', async () => {

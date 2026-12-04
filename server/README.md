@@ -8,8 +8,8 @@ and 1:1 verification with OpenCV SIFT, Pore SIFT and Pore CNN
 1:1 verification (H49) and 1:N identification (H50), also from image files (H51), and voice enrolment
 (H54), 1:1 verification (H55) and 1:N identification (H56), also from recording files (H57), the
 combined test of every enrolled modality (H60) and the administration's attempt history (H61), reports
-(H62), the methods' thresholds (H63), the combined test's policy versions (H64) and deleting attempts from the
-history (H65). It runs
+(H62), the methods' thresholds (H63), the combined test's policy versions (H64), deleting attempts from the
+history (H65) and deleting accounts (H66). It runs
 with the `multimodal-server` environment and
 starts PostgreSQL from the `multimodal-postgres` environment (`environments/`); the face engine runs in
 `multimodal-face` and the voice engine in `multimodal-voice`.
@@ -25,7 +25,7 @@ $python = '<conda envs>\multimodal-server\python.exe'
 & $python -m mbs create-admin --username <name> --email <address>   # prints a one-time password
 & $python -m mbs serve        # the API on 127.0.0.1; starts and stops PostgreSQL with it
 & $python -m mbs db status    # or start / stop
-& $python -m pytest           # 456 tests against a throwaway cluster (four need MBS_LIVE_CAPTURES)
+& $python -m pytest           # 462 tests against a throwaway cluster (four need MBS_LIVE_CAPTURES)
 & $python -m mypy             # type checks of mbs/ and tests/ (pyproject.toml)
 & '<conda envs>\multimodal-server\Library\bin\ruff.exe' check ..   # lint of all the system's Python (../ruff.toml)
 ```
@@ -117,6 +117,7 @@ checked on every request by `mbs/routes/policy.py`, the application's own depend
 | `POST /api/login`, `POST /api/logout` | anyone, signed in | a session (`Authorization: Bearer <token>`) |
 | `GET /api/me`, `POST /api/me/password` | signed in | the account and its enrolments; a new password |
 | `POST /api/me/theme`, `POST /api/me/language` | signed in | the account's theme (H24) and language (H31) |
+| `POST /api/me/delete` | user | deletes the user's own account with its biometric data (`{"password"}`; H66) |
 | `POST /api/password-reset` | anyone | a recovery link by SMS or email (H32), answered 202 either way |
 | `POST /api/password-reset/check`, `POST /api/password-reset/complete` | anyone with a link | whether the link works; the new password |
 | `POST /api/fingerprint/enrolments` | user | enrol a finger (`{"finger": 1-10}`); the answer is a stream of JSON lines, one event each (`started`, `place`, `kept`, `rejected`, `lift`, `another_placement`, then `saved` or `failed`); closing it cancels the enrolment (H33) |
@@ -138,6 +139,7 @@ checked on every request by `mbs/routes/policy.py`, the application's own depend
 | `POST /api/voice/identifications` | user | identify the voice with one recording from the microphone or a file (H56, H57): `rejected` with its checks and no attempt, or `identified` with the five leading enrolments (the caller's own marked, others anonymous), the tie count, the gallery's size and, when the caller's enrolment is among the five, its closest enrolled recording (a WAV), sent after the attempt is saved; 409 `not_enrolled` before an enrolment, 409 `gallery_changed` when the gallery changed during the search |
 | `DELETE /api/voice/enrolment` | user | delete the voice's current and replaced enrolments with their recordings, embeddings and verification attempts; identification attempts stay, without the link; 404 when it is not enrolled |
 | `GET /api/admin/accounts`, `POST /api/admin/accounts/{id}/status` | administrator | accounts; disable or enable |
+| `POST /api/admin/accounts/{id}/delete` | administrator | deletes a user account with its biometric data (`{"password"}`; 409 `administrator_account`; audited, H66) |
 | `POST /api/admin/administrators`, `GET /api/admin/audit` | administrator | a new administrator; the audit log |
 | `POST /api/admin/attempts/search` | administrator | the attempt history: filters in the body, 50 rows a page after the last one read (H61) |
 | `POST /api/admin/attempts/delete` | administrator | deletes one row of the history, an attempt of its own or a combined test with its comparisons, each with its sealed sample (`{"password", "kind", "id"}`; 404 `no_such_attempt`; audited, H65) |

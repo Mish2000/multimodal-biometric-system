@@ -5,8 +5,8 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Field } from '../Field'
-import { Arriving, IconButton, NumberRoll, TextSwap, useDismiss, useFloating, Waiting } from '../motion/parts'
-import { D, spring, tween, useReduced } from '../motion/time'
+import { Arriving, IconButton, NumberRoll, TextSwap, Toast, useDismiss, useFloating, Waiting } from '../motion/parts'
+import { D, ms, spring, tween, useReduced } from '../motion/time'
 import { PasswordField } from '../PasswordField'
 import { useSession } from '../session'
 import { errorText, type Texts } from '../texts'
@@ -33,6 +33,12 @@ export function AdminAccounts() {
   const [accounts, setAccounts] = useState<AccountRow[] | null>(null)
   const [error, setError] = useState<Parameters<typeof errorText>[0] | null>(null)
   const [fresh, setFresh] = useState<string | null>(null) // the administrator just made, marked once in the list
+  const [toast, setToast] = useState<{ id: number; text: string } | null>(null) // H66: an account deleted
+  useEffect(() => {
+    if (toast === null) return
+    const timer = window.setTimeout(() => setToast(null), ms(D.toastStay))
+    return () => window.clearTimeout(timer)
+  }, [toast])
 
   // The list, when the section opens and after every change.
   const load = useCallback(
@@ -81,16 +87,24 @@ export function AdminAccounts() {
                 <th scope="col">{t.role}</th>
                 <th scope="col">{t.status}</th>
                 <th scope="col">{t.created}</th>
+                <th scope="col"><span className="visually-hidden">{t.accountDeletion.actions}</span></th>
               </tr>
             </thead>
             <tbody>
-              {accounts.map((row) => (
-                <AccountLine key={row.id} row={row} self={row.id === account?.id} fresh={row.username === fresh} changed={load} />
-              ))}
+              <AnimatePresence initial={false}>
+                {accounts.map((row) => (
+                  <AccountLine key={row.id} row={row} self={row.id === account?.id} fresh={row.username === fresh} changed={load}
+                    deleted={(username) => {
+                      setToast({ id: Date.now(), text: t.accountDeletion.done(username) })
+                      return load()
+                    }} />
+                ))}
+              </AnimatePresence>
             </tbody>
           </table>
         </div>
       )}
+      <AnimatePresence>{toast !== null && <Toast key={toast.id} text={toast.text} />}</AnimatePresence>
     </section>
   )
 }
@@ -121,13 +135,20 @@ function AccountCounts({ accounts }: { accounts: AccountRow[] }) {
   )
 }
 
-function AccountLine({ row, self, fresh, changed }: { row: AccountRow; self: boolean; fresh: boolean; changed(): Promise<void> }) {
+function AccountLine({ row, self, fresh, changed, deleted }: {
+  row: AccountRow
+  self: boolean
+  fresh: boolean
+  changed(): Promise<void>
+  deleted(username: string): Promise<void>
+}) {
   const { t } = useSession()
   const reduced = useReduced()
   return (
     // A new administrator's row arrives in its place, and the rows under it make room.
     <motion.tr layout="position" transition={spring('layout')} className={fresh ? 'account-row is-fresh' : 'account-row'} data-status={row.status}
-      initial={fresh ? (reduced ? { opacity: 0 } : { opacity: 0, y: -6 }) : false} animate={{ opacity: 1, y: 0, transition: tween(D.enter, undefined, 120) }}>
+      initial={fresh ? (reduced ? { opacity: 0 } : { opacity: 0, y: -6 }) : false} animate={{ opacity: 1, y: 0, transition: tween(D.enter, undefined, 120) }}
+      exit={{ opacity: 0, transition: tween(reduced ? 120 : D.exit) }}>
       <td>
         <span className="account-cell">
           <span className="account-cell__name">
@@ -140,6 +161,7 @@ function AccountLine({ row, self, fresh, changed }: { row: AccountRow; self: boo
       <td>{row.role === 'admin' ? <Tag tone="ink">{t.roles.admin}</Tag> : <span className="account-cell__role">{t.roles.user}</span>}</td>
       <td>{self ? <span className="status-text">{t.statuses[row.status]}</span> : <StatusControl row={row} changed={changed} />}</td>
       <td className="admin-table__quiet">{day(row.created_at, t)}</td>
+      <td className="account-actions">{row.role === 'user' && !self && <AccountDelete row={row} deleted={deleted} />}</td>
     </motion.tr>
   )
 }
@@ -186,6 +208,47 @@ function StatusControl({ row, changed }: { row: AccountRow; changed(): Promise<v
             text={withRatios(next === 'disabled' ? s.disableText : s.enableText)}
             confirm={next === 'disabled' ? t.disable : t.enable} busyText={next === 'disabled' ? t.disable : t.enable}
             tone={next === 'disabled' ? 'danger' : 'primary'} closeLabel={s.close} onConfirm={apply} onClose={() => close()} />
+        )}
+      </AnimatePresence>
+    </span>
+  )
+}
+
+// H66: a user account deleted from its row's end, after the administrator's password, with its enrolments and attempts;
+// the row fades out and a toast says so. Administrator accounts are only disabled, so their rows hold no such control.
+function AccountDelete({ row, deleted }: { row: AccountRow; deleted(username: string): Promise<void> }) {
+  const { call, t } = useSession()
+  const d = t.accountDeletion
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLSpanElement>(null)
+  const anchor = useRef<HTMLSpanElement>(null)
+  const id = useId()
+  useDismiss(open, () => close(false), box)
+
+  function close(focus = true) {
+    setOpen(false)
+    if (focus) anchor.current?.querySelector('button')?.focus()
+  }
+
+  async function confirm(password: string): Promise<string | null> {
+    const result = await call('deleteAccount', { password }, row.id)
+    if (!result.ok) return errorText(result, t)
+    setOpen(false)
+    await deleted(row.username)
+    return null
+  }
+
+  return (
+    <span className="row-delete account-delete" ref={box}>
+      <span ref={anchor} className="row-delete__anchor">
+        <IconButton icon="trash" label={d.open(row.username)} active={open} aria-haspopup="dialog" aria-expanded={open}
+          aria-controls={open ? id : undefined} onClick={() => (open ? close() : setOpen(true))} />
+      </span>
+      <AnimatePresence>
+        {open && (
+          <PasswordPop key="pop" id={id} anchor={anchor} side="end" label={`${d.title.before}${row.username}${d.title.after}`}
+            title={<>{d.title.before}<bdi>{row.username}</bdi>{d.title.after}</>} text={d.text} confirm={d.confirm}
+            busyText={d.busy} closeLabel={d.close} onConfirm={confirm} onClose={() => close()} />
         )}
       </AnimatePresence>
     </span>

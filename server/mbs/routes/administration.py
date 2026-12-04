@@ -1,7 +1,7 @@
-"""The administration's routes (H12): the accounts, a new administrator, disabling and enabling an account, the
-audit log, the attempt history (H61) and deleting attempts from it (H65), the reports (H62), the methods' thresholds
-(H63) and the combined test's policy versions (H64). A change asks for the acting administrator's password again and
-is written to the audit log; reading, and a preview, is not a change."""
+"""The administration's routes (H12): the accounts, a new administrator, disabling and enabling an account, deleting a
+user account (H66), the audit log, the attempt history (H61) and deleting attempts from it (H65), the reports (H62), the
+methods' thresholds (H63) and the combined test's policy versions (H64). A change asks for the acting administrator's
+password again and is written to the audit log; reading, and a preview, is not a change."""
 
 from __future__ import annotations
 
@@ -29,6 +29,10 @@ class NewAdministrator(BaseModel):
 class StatusChange(BaseModel):
     password: str = Field(max_length=1024)
     status: str = Field(max_length=16)
+
+
+class AccountRemoval(BaseModel):
+    password: str = Field(max_length=1024)  # the acting administrator's, asked again (H12, H66)
 
 
 class HistoryRow(BaseModel):
@@ -132,6 +136,14 @@ def admin_new_administrator(body: NewAdministrator, databases: DatabasesDep,
 def admin_status(account_id: uuid.UUID, body: StatusChange, databases: DatabasesDep,
                  account: SignedInDep) -> None:
     accounts.set_status(databases, account.id, body.password, account_id, body.status)
+
+
+@router.post("/api/admin/accounts/{account_id}/delete", status_code=204)
+@allow(ADMIN)
+def admin_delete_account(account_id: uuid.UUID, body: AccountRemoval, databases: DatabasesDep, keys: KeysDep,
+                         account: SignedInDep) -> None:
+    """H66: a user account deleted with its biometric data; an administrator account is only disabled."""
+    deletion.delete_account(databases, keys, account.id, body.password, account_id)
 
 
 @router.get("/api/admin/audit")

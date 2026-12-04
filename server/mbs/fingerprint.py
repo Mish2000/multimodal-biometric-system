@@ -38,7 +38,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import keys as keyring
 from .config import REPOSITORY, Config, learned_python, pore_python, research_python
-from .db import Databases
+from .db import Databases, account_gone
 from .engines import Engine, EngineError, Scanner, ScannerError, ScannerRun, conda_environment
 from .keys import Keys
 from .models import Algorithm, Attempt, Enrolment, Sample, Template, sealed_data, threshold_changed
@@ -291,9 +291,9 @@ async def enrol(service: FingerprintService, databases: Databases, keys: Keys, s
     try:
         async for event in _enrol(service, databases, keys, subject, finger, run):
             yield event
-    except Exception:
+    except Exception as error:
         logger.exception("fingerprint enrolment failed")
-        yield {"type": "failed", "error": "unexpected"}
+        yield {"type": "failed", "error": "account_deleted" if account_gone(error) else "unexpected"}
     finally:
         run.cancel()  # the client went away or the enrolment ended: no scanner run outlives it
         service.scanner_lock.release()

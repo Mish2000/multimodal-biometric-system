@@ -16,6 +16,8 @@ interface SessionValue {
   signedIn(account: Account): void
   update(account: Account): void
   signOut(): Promise<void>
+  // H66: the account was deleted on the server, its sessions with it: back to sign-in, saying so.
+  accountDeleted(): Promise<void>
   // The language switch of the screens before sign-in; `chosenLanguage` is what the sign-in sends. A link's
   // language only shows the screens in it (`picked` false), so the account keeps its own at sign-in.
   chooseLanguage(language: Language, picked?: boolean): void
@@ -28,7 +30,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const [account, setAccount] = useState<Account | null>(null)
   const [ready, setReady] = useState(false)
-  const [notice, setNotice] = useState<'' | 'ended'>('')
+  const [notice, setNotice] = useState<'' | 'ended' | 'deleted'>('')
   // English until someone chooses otherwise (H31); after sign-out the screens stay in the last language.
   const [screenLanguage, setScreenLanguage] = useState<Language>('en')
   const picked = useRef(false)
@@ -86,7 +88,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     () => ({
       account,
       ready,
-      notice: notice === 'ended' ? t.sessionEnded : '',
+      notice: notice === 'ended' ? t.sessionEnded : notice === 'deleted' ? t.accountDeleted : '',
       language,
       t,
       call,
@@ -110,6 +112,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         startTransition(() => {
           addTransitionType('gate')
           setNotice('')
+          setAccount(null)
+          navigate('/sign-in', { replace: true })
+        })
+      },
+      accountDeleted: async () => {
+        await window.mbs.call('logout') // the main process forgets the token; the server's session is gone already
+        startTransition(() => {
+          addTransitionType('gate')
+          setNotice('deleted')
           setAccount(null)
           navigate('/sign-in', { replace: true })
         })
