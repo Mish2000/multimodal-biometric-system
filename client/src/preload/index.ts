@@ -1,10 +1,20 @@
-// The page's narrow window to the main process (H26): named server routes, the theme and the links that
-// opened the client (H32), nothing else.
+// The page's narrow window to the main process (H26): named server routes, the theme, the links that
+// opened the client (H32) and the state of the local server it starts (H67), nothing else.
 import { contextBridge, ipcRenderer } from 'electron'
 import type { MbsBridge } from '../shared/bridge'
 
 const bridge: MbsBridge = {
   call: (route, body, id) => ipcRenderer.invoke('mbs:call', route, body, id),
+  // H67: the local server the client starts.
+  server: () => ipcRenderer.invoke('mbs:server'),
+  onServer: (listener) => {
+    const pass = (_event: unknown, state: Parameters<typeof listener>[0]) => listener(state)
+    ipcRenderer.on('mbs:server', pass)
+    return () => {
+      ipcRenderer.removeListener('mbs:server', pass)
+    }
+  },
+  startServer: () => ipcRenderer.send('mbs:server-start'),
   setTheme: (theme) => ipcRenderer.send('mbs:theme', theme),
   takeLink: () => ipcRenderer.invoke('mbs:take-link'),
   displays: () => ipcRenderer.invoke('mbs:displays'),

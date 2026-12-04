@@ -4068,6 +4068,27 @@ button.seg__option:active .seg__label { transform: scale(0.97); transition-durat
 .gate-screen > .arriving,
 .solo > .notice { justify-self: stretch; margin-block: var(--space-16) 0; }
 .gate-screen__more { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-12); }
+
+/* H67: the column while the client starts the local server, and when that failed. The mark turns about its middle
+   (frame/Mark.tsx); a failure's details hold the server's last lines and the file with its whole output. */
+.mark-box--stage .mark { transform-origin: 50% 50%; }
+.server-details .popover { width: min(440px, 80vw); }
+.server-details .popover p { margin: 0; color: var(--ink-2); }
+.server-details .popover * + p { margin-top: 10px; }
+.server-details .popover .server-details__name { color: var(--ink); font-weight: 600; }
+.server-details__lines {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-6);
+  background: var(--wash);
+  font-family: Consolas, 'Cascadia Mono', monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.server-details__log code { overflow-wrap: anywhere; }
 .gate-choice { margin-bottom: var(--space-4); }
 .gate-done {
   display: inline-grid;

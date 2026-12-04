@@ -2,9 +2,16 @@
 // H26, H32). Requests come only from the window's own top frame, name a route from the fixed list, and are
 // made here.
 import { ipcMain, nativeTheme, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
-import { THEMES, type ApiResult, type Theme } from '../shared/bridge'
+import { THEMES, type ApiResult, type ServerState, type Theme } from '../shared/bridge'
 import { displayState } from './displays'
 import { ServerClient } from './server'
+
+// H67: the part of the launcher (launcher.ts) the page reaches: the server's state, and a new start after a failure.
+export interface ServerLauncher {
+  readonly state: ServerState
+  start(): Promise<void>
+}
+const UNMANAGED: ServerLauncher = { state: { phase: 'ready', managed: false }, start: async () => undefined }
 
 function fromTopFrame(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
   const frame = event.senderFrame
@@ -32,11 +39,17 @@ function stream(
   })
 }
 
-export function registerBridge(serverUrl: string): ServerClient {
+export function registerBridge(serverUrl: string, launcher: ServerLauncher = UNMANAGED): ServerClient {
   const server = new ServerClient(serverUrl)
   ipcMain.handle('mbs:call', (event, route: unknown, body: unknown, id: unknown) =>
     fromTopFrame(event) ? server.call(route, body, id) : { ok: false, status: 0, error: 'unknown_route' },
   )
+  // H67: the server's state when the page asks; its changes reach the page as 'mbs:server'. The screen that says the
+  // start failed asks for a new one; a start already running, or a server that answers, makes it do nothing.
+  ipcMain.handle('mbs:server', (event) => (fromTopFrame(event) ? launcher.state : null))
+  ipcMain.on('mbs:server-start', (event) => {
+    if (fromTopFrame(event)) void launcher.start()
+  })
   // Before anyone signs in the window follows Windows' setting; after it, the account's choice.
   ipcMain.on('mbs:theme', (event, theme: unknown) => {
     if (fromTopFrame(event) && THEMES.includes(theme as Theme)) nativeTheme.themeSource = theme as Theme

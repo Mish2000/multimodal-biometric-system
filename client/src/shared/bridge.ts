@@ -753,8 +753,25 @@ export type FusionEvent =
   | ({ type: 'verified' | 'identified' } & FusionResult)
   | { type: 'failed'; error: string }
 
+// H67: the local server as the client starts it. `managed` is false while MBS_SERVER_URL names a server the client never
+// starts (during development and in the offscreen check): the screens then ask the server themselves, as before.
+export const SERVER_FAILURES = ['not_set_up', 'port_taken', 'exited', 'timeout', 'stopped'] as const
+export type ServerFailure = (typeof SERVER_FAILURES)[number]
+export interface ServerState {
+  phase: 'starting' | 'ready' | 'failed'
+  managed: boolean
+  failure?: ServerFailure
+  port?: number // where the server answers, or would
+  lines?: string[] // the server's last lines when it ended or did not answer, for the failure's details
+  log?: string // the file with its whole output
+}
+
 export interface MbsBridge {
   call<T = unknown>(route: RouteName, body?: unknown, id?: string): Promise<ApiResult<T>>
+  // H67: the local server's state now and whenever it changes, and a new start after a failure.
+  server(): Promise<ServerState>
+  onServer(listener: (state: ServerState) => void): () => void
+  startServer(): void
   // H48: the built-in screen's state now, and whenever it changes (the lid opened or closed).
   displays(): Promise<DisplayState>
   onDisplays(listener: (state: DisplayState) => void): () => void

@@ -47,6 +47,9 @@ class Bridge implements MbsBridge {
     return { ok: false, status: 401, error: 'not_signed_in' }
   }
 
+  server = async () => ({ phase: 'ready' as const, managed: false })
+  onServer = () => () => undefined
+  startServer = () => undefined
   displays = async () => ({ internalDisplay: false })
   onDisplays = () => () => undefined
   setTheme = () => undefined

@@ -9,7 +9,7 @@ and 1:1 verification with OpenCV SIFT, Pore SIFT and Pore CNN
 (H54), 1:1 verification (H55) and 1:N identification (H56), also from recording files (H57), the
 combined test of every enrolled modality (H60) and the administration's attempt history (H61), reports
 (H62), the methods' thresholds (H63), the combined test's policy versions (H64), deleting attempts from the
-history (H65) and deleting accounts (H66). It runs
+history (H65) and deleting accounts (H66). The client starts and stops it (H67). It runs
 with the `multimodal-server` environment and
 starts PostgreSQL from the `multimodal-postgres` environment (`environments/`); the face engine runs in
 `multimodal-face` and the voice engine in `multimodal-voice`.
@@ -24,8 +24,9 @@ $python = '<conda envs>\multimodal-server\python.exe'
 & $python -m mbs setup        # key file, local/server.toml, cluster, both databases (safe to rerun)
 & $python -m mbs create-admin --username <name> --email <address>   # prints a one-time password
 & $python -m mbs serve        # the API on 127.0.0.1; starts and stops PostgreSQL with it
+                              # the client starts it itself: serve --stop-when-stdin-closes (H67)
 & $python -m mbs db status    # or start / stop
-& $python -m pytest           # 462 tests against a throwaway cluster (four need MBS_LIVE_CAPTURES)
+& $python -m pytest           # 466 tests against a throwaway cluster (four need MBS_LIVE_CAPTURES)
 & $python -m mypy             # type checks of mbs/ and tests/ (pyproject.toml)
 & '<conda envs>\multimodal-server\Library\bin\ruff.exe' check ..   # lint of all the system's Python (../ruff.toml)
 ```
@@ -41,6 +42,7 @@ $python = '<conda envs>\multimodal-server\python.exe'
 | `database_port` | 55432, on localhost only |
 | `key_file` | `%LOCALAPPDATA%\multimodal-biometric-system\keys.json` |
 | `server_port` | 55433, on 127.0.0.1 only |
+| `server_python` | the `python.exe` that ran `setup`: the client starts the server with it (H67); `setup` adds it to a file written before |
 | `scanner_driver_dir` | none: the supplied `fx_hs_windows_10_driver_v3.3` folder (H8), for fingerprint enrolment |
 | `scanner_exe` | `scanner/ScannerCapture/bin/Release/net48/ScannerCapture.exe`, built from `scanner/` |
 | `nfiq2_bin` | `local/nfiq2/2.3.0-fix/bin` when it holds `Nfiq2Api.dll`: the NFIQ 2 build of `engines/README.md` |

@@ -16,8 +16,9 @@ python tools/client-check/run.py NAME --captures DIR --identify       # the fing
 python tools/client-check/run.py NAME --face --voice                   # the face and voice engines
 ```
 
-Without options it checks registration with the mobile phone and the password meter, sign-in, sign-out, password
-recovery through the outbox, the theme and the language in both directions, the administrator's one-time password,
+Without options it checks the screens before sign-in while the client starts its server and after a start that failed
+(H67: a stand-in tells the page what the client's launcher would, since the throwaway server runs already),
+registration with the mobile phone and the password meter, sign-in, sign-out, password recovery through the outbox, the theme and the language in both directions, the administrator's one-time password,
 disabling an account and a new administrator. The options add the engines, each found as the server finds it
 (`local/server.toml`): `--captures DIR` with `--identify`, `--pore`, `--learned`, `--match-view` and
 `--identify-methods` for the fingerprint methods, and `--face` and `--voice` for the other modalities; `--page URL`

@@ -11,6 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, nativeTheme, session } from 'electron'
+import type { ServerState } from '../../client/src/shared/bridge.ts'
 
 function fail(what: string, e: unknown): never {
   console.log('FAIL', what, (e instanceof Error && e.stack) || String(e))
@@ -134,7 +135,16 @@ app.whenReady().then(async () => {
   }
   app.on('web-contents-created', (_event, contents) => security.confine(contents))
   security.permitMedia(session.defaultSession, security.appPageMatcher(pageUrl)) // H48, H54, as the app's main process
-  const serverClient = bridge.registerBridge(server.url)
+  // H67: the client's main process starts the local server. Here the throwaway server runs already, so a stand-in tells
+  // the page what the launcher would (step 0) and counts the new starts the page asks for.
+  const launcher = {
+    state: { phase: 'starting', managed: true } as ServerState,
+    starts: 0,
+    async start() {
+      launcher.starts += 1
+    },
+  }
+  const serverClient = bridge.registerBridge(server.url, launcher)
   const identifyRuns: IdentifyRun[] = []
   if (process.env.MBS_CHECK_IDENTIFY_METHODS) {
     const identify = serverClient.identify.bind(serverClient)
@@ -457,6 +467,38 @@ app.whenReady().then(async () => {
     await reduce(false)
     await page(HELPERS)
 
+    // 0. H67: while the client starts its server, the gate says so and the mark moves on its plate (it turns, or breathes
+    // where the window opened with reduced motion); a start that failed says why, keeps the server's last lines behind
+    // its details and asks the main process for a new start; once the server answers, the sign-in follows.
+    const tellServer = (state: ServerState) => {
+      launcher.state = state
+      win.webContents.send('mbs:server', state)
+    }
+    await headline('Starting the system')
+    const moving = await page(`const mark = document.querySelector('.gate-plate .mark'); const before = [mark.style.rotate, mark.style.opacity]
+      await new Promise((resolve) => setTimeout(resolve, 400)); return { before, after: [mark.style.rotate, mark.style.opacity] }`)
+    check('while the client starts the server the gate says so, and the mark moves on its plate (H67)',
+      !(await has(signInPage)) && JSON.stringify(moving.before) !== JSON.stringify(moving.after), moving)
+    await shot('00-server-starting')
+    tellServer({ phase: 'failed', managed: true, failure: 'exited', port: 55433, log: 'C:/system/local/logs/server-20261204-170512.log',
+      lines: ['not started: another server runs on this PC, or is still stopping', 'The server ended with exit code 1.'] })
+    await headline('The system didn’t start')
+    await click('Details')
+    const serverDetails = await until(() => page(`return document.querySelector('[role=dialog][aria-label="Details"]')?.textContent ?? ''`),
+      'the details')
+    check('a start that failed says why, with the server’s last lines and its log behind the details (H67)',
+      (await has('It stopped while starting.')) && serverDetails.includes('The server ended with exit code 1.') &&
+      serverDetails.includes('server-20261204-170512.log'), serverDetails)
+    await shot('00-server-failed')
+    await page(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
+    await click('Try again')
+    await until(() => launcher.starts === 1, 'the new start')
+    tellServer({ phase: 'starting', managed: true })
+    await headline('Starting the system')
+    tellServer({ phase: 'ready', managed: true })
+    check('"Try again" asks the main process for a new start, and the sign-in follows once the server answers (H67)',
+      launcher.starts === 1 && Boolean(await waitText(signInPage)))
+
     // 1. Before anyone signs in: the sign-in screen, in English (H31) and Windows' setting.
     await waitText(signInPage, 20_000)
     check('the window opens at sign-in, in English, left to right', (await direction()) === 'ltr')
@@ -488,8 +530,8 @@ app.whenReady().then(async () => {
       return { require: typeof require, process: typeof process, bridge: Object.keys(window.mbs).sort(),
                opened: opened === null ? 'denied' : 'opened', direct, unknown: unknown.error, camera, microphone, both, displays }`)
     check('the page has no Node.js', probe.require === 'undefined' && probe.process === 'undefined', probe)
-    check('the bridge offers only its eighteen named functions (H41, H48, H60)', JSON.stringify(probe.bridge) ===
-      '["call","cancelEnrolment","cancelFusion","cancelIdentification","cancelVerification","displays","enrolFingerprint","fuse","identifyFingerprint","onDisplays","onEnrolment","onFusion","onIdentification","onLink","onVerification","setTheme","takeLink","verifyFingerprint"]', probe.bridge)
+    check('the bridge offers only its twenty-one named functions (H41, H48, H60, H67)', JSON.stringify(probe.bridge) ===
+      '["call","cancelEnrolment","cancelFusion","cancelIdentification","cancelVerification","displays","enrolFingerprint","fuse","identifyFingerprint","onDisplays","onEnrolment","onFusion","onIdentification","onLink","onServer","onVerification","server","setTheme","startServer","takeLink","verifyFingerprint"]', probe.bridge)
     check('the page cannot reach the server directly (CSP)', probe.direct === 'blocked', probe.direct)
     check('the bridge refuses a route outside its list', probe.unknown === 'unknown_route', probe.unknown)
     check('the page cannot open windows', probe.opened === 'denied' && BrowserWindow.getAllWindows().length === 1)

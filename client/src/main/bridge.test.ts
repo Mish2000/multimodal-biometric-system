@@ -123,3 +123,22 @@ describe.each(STREAMS)('a fingerprint $name (H33, H35, H41)', (stream) => {
     expect(signals[0]?.aborted).toBe(true)
   })
 })
+
+describe('the local server the client starts (H67)', () => {
+  it('gives its state and starts it again only for the window’s top frame', async () => {
+    const launcher = { state: { phase: 'failed' as const, managed: true, failure: 'exited' as const }, start: vi.fn(async () => undefined) }
+    registerBridge(BASE, launcher)
+    const page = new Page()
+    expect(await registered(ipc.handlers, 'mbs:server')(top(page))).toEqual(launcher.state)
+    expect(await registered(ipc.handlers, 'mbs:server')(inner(page))).toBeNull()
+    registered(ipc.listeners, 'mbs:server-start')(inner(page))
+    expect(launcher.start).not.toHaveBeenCalled()
+    registered(ipc.listeners, 'mbs:server-start')(top(page))
+    expect(launcher.start).toHaveBeenCalledOnce()
+  })
+
+  it('says that a server named by MBS_SERVER_URL is not the client’s to start', async () => {
+    registerBridge(BASE)
+    expect(await registered(ipc.handlers, 'mbs:server')(top(new Page()))).toEqual({ phase: 'ready', managed: false })
+  })
+})

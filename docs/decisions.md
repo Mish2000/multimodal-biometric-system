@@ -3245,3 +3245,58 @@ The look on a local harness passed on 2026-12-04, and the manual check in the cl
   local checks included).
 The look on a local harness passed on 2026-12-04, and the manual check in the client the same day, on accounts registered
 for it.
+
+## 2026-12-04: the client starts and stops the server
+
+- **H67** Approved on 2026-12-04, completing what H26 left for a later step and section 3 of the specification
+  describes: the client starts the local server when it opens and stops it when it closes, so the server is no longer
+  started on its own.
+  - What the user sees: while the server starts, the screens before sign-in say "Starting the system" and the system's
+    mark turns on its plate, one turn in two seconds (with reduced motion it breathes instead). Once the server answers,
+    the screen asked for follows as a change of screen does, and the mark keeps its pace to the last part of its turn,
+    then slows to rest where it began. A start that failed says so in one line, with "Try again" and the details behind
+    an info control: the command that sets the system up when it is not set up, the port when another program holds
+    it, and otherwise the server's last lines and the file with its whole output. Closing the window closes the client
+    at once; its server stops in the background.
+  - How: `python -m mbs setup` writes the server environment's python.exe into `local/server.toml` (`server_python`,
+    added to a file written earlier without touching its other lines). The main process reads it and the port there and
+    asks `/api/health`: a server that already answers, started by hand, is used and left running; another program on
+    the port is a failure; otherwise it starts `python -m mbs serve --stop-when-stdin-closes` from `server/`, hidden,
+    with the environment's folders first on PATH as `conda activate` puts them and its output in `local/logs/` (the ten
+    newest kept), and waits up to 60 s for `/api/health`. It holds the server's standard input open, and the server
+    stops as Ctrl+C stops it when that input closes, so it stops with the client however the client ends: Windows
+    offers no gentler signal to another process, and Node's kill() ends a process at once, before the engines, the
+    databases or PostgreSQL are closed. On quitting, the client closes that input and waits up to 20 s; a server that
+    has not stopped by then is ended with its children, and `python -m mbs db stop` stops PostgreSQL. A client opened
+    while the last one is still stopping its server opens once the server has stopped.
+  - One server at a time: a server holds a lock (`local/server.lock`) for as long as it runs, and a new one waits up to
+    30 s for it. Without it, a server started while another was still stopping found PostgreSQL running, took it as
+    someone else's, and lost it when the other stopped it. The system releases the lock however the process ends.
+    Started by the client, the server waits at most 10 s for requests still open when it stops.
+  - `MBS_SERVER_URL` still names a server the client never starts, as during development, in the offscreen check and in
+    CI; the screens before sign-in then ask the server themselves, as before. `python -m mbs serve` by hand works as
+    before.
+  - The bridge offers three more functions (the server's state, its changes and a new start), each from the window's
+    top frame only (H26). Nothing was downloaded, and no table changed.
+  - Measured on this PC on 2026-12-04 with the real cluster: the server answered 2.2 s after it was started with
+    PostgreSQL stopped, and stopped 0.9 s after its input closed, PostgreSQL included; a second one, started while the
+    first was still stopping, waited for it, answered after 2.0 s and stopped cleanly.
+  - Checks: the server's tests (4 new in `test_lifetime.py`: the stop when the input closes and not before, one server
+    at a time with its wait, `setup` adding the python to an older settings file once, and a new file naming this
+    python), ruff and mypy; the client's 286 tests (19 new: the launcher's start, its use of a server already running,
+    its refusals, a failure with the server's lines, the time limit, the stop and the forced stop, the settings it
+    reads, the environment's PATH, the health question and the logs it keeps; the bridge's two; the screens before
+    sign-in while the server starts, after a failure with its details and a new start, and when the system is not set
+    up or the port is taken), type checks, lint and build. On a local harness, in both languages and themes at 1280 x
+    820 and 1024 x 680: every state, the details and the mark's motion, sampled frame by frame.
+  The offscreen check has a new first step: while the client starts its server the gate says so and the mark moves on
+  its plate; a start that failed says why, with the server's last lines and its log behind the details; "Try again"
+  asks the main process for a new start, and the sign-in follows once the server answers. A stand-in tells the page
+  what the launcher would, since the throwaway server runs already, and the bridge's list holds the three new
+  functions. Then: without engines 118 of 118, with the face and the voice 173 of 173 (268 screenshots in both themes
+  and both window sizes, without layout findings), and with the fingerprint on synthetic prints 177 of 177. The
+  server's full run passed 466 tests, none skipped (the local checks included). The client's launcher itself, run in
+  plain Node against this PC's server from a scratch folder, started it (an answer after 1.6 s) and stopped it in 3.0 s,
+  its engines still starting, with PostgreSQL stopped after it.
+The look on a local harness passed on 2026-12-04, and the manual check in the client the same day, with the server
+started by the client and by hand.

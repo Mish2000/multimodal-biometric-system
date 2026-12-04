@@ -4,7 +4,7 @@ import { StrictMode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { MotionGlobalConfig } from 'motion/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Account, ApiResult, DisplayState, FaceIdentificationResult, FaceSaved, FaceVerificationResult, EnrolmentEvent, HistoryCombined, HistoryCursor, HistoryFilters, HistoryPage, HistoryRow, Language, MbsBridge, OpenedLink, MethodReport, CombinedReport, Report, ReportBar, ReportFilters, ReportMode, ReportsAnswer, RouteName, Theme, VerificationEvent, FingerprintAlgorithm, FusionEvent, FusionSamples, IdentificationEvent, VoiceEnrolmentAnswer, VoiceIdentificationResult, VoiceMethod, VoiceSaved, VoiceVerificationResult } from '../../shared/bridge'
+import type { Account, ApiResult, DisplayState, ServerState, FaceIdentificationResult, FaceSaved, FaceVerificationResult, EnrolmentEvent, HistoryCombined, HistoryCursor, HistoryFilters, HistoryPage, HistoryRow, Language, MbsBridge, OpenedLink, MethodReport, CombinedReport, Report, ReportBar, ReportFilters, ReportMode, ReportsAnswer, RouteName, Theme, VerificationEvent, FingerprintAlgorithm, FusionEvent, FusionSamples, IdentificationEvent, VoiceEnrolmentAnswer, VoiceIdentificationResult, VoiceMethod, VoiceSaved, VoiceVerificationResult } from '../../shared/bridge'
 import { App } from './App'
 import { TEXTS } from './texts'
 import { FaceIdentifyResult, FaceVerifyResult } from './face/FaceResults'
@@ -159,6 +159,22 @@ class FakeServer implements MbsBridge {
   onFusion = (runId: string, listener: (event: FusionEvent) => void): (() => void) => {
     this.fusionListeners.set(runId, listener)
     return () => { this.fusionListeners.delete(runId) }
+  }
+
+  // H67: the local server as the main process gives it. The tests' server is not the client's to start unless a
+  // test says so, as with MBS_SERVER_URL.
+  serverState: ServerState = { phase: 'ready', managed: false }
+  serverStarts = 0
+  private serverListeners = new Set<(state: ServerState) => void>()
+  server = async (): Promise<ServerState> => this.serverState
+  onServer = (listener: (state: ServerState) => void): (() => void) => {
+    this.serverListeners.add(listener)
+    return () => { this.serverListeners.delete(listener) }
+  }
+  startServer = (): void => { this.serverStarts += 1 }
+  emitServer(state: ServerState): void {
+    this.serverState = state
+    for (const listener of this.serverListeners) listener(state)
   }
 
   displays = async (): Promise<DisplayState> => ({ internalDisplay: false })
@@ -3450,5 +3466,52 @@ describe('the combined test (H60), flow 5', () => {
     expect(await screen.findByRole('heading', { name: 'מוכנה' })).toBeTruthy()
     expect(screen.getByText('טביעת אצבע וקול בבדיקה אחת, עם ציון אחד מתוך 100.')).toBeTruthy()
     expect(screen.getByRole('button', { name: /^אימות/ })).toBeTruthy()
+  })
+})
+
+describe('the local server the client starts (H67)', () => {
+  it('says that the system is starting, and shows the sign-in once it answers', async () => {
+    server.serverState = { phase: 'starting', managed: true }
+    open('/sign-in')
+    expect(await screen.findByRole('heading', { name: 'Starting the system' })).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('It takes a few seconds.')
+    expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull()
+    act(() => server.emitServer({ phase: 'ready', managed: true }))
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Starting the system' })).toBeNull()
+  })
+
+  it('says why a start failed, keeps the server’s lines behind the details, and starts again', async () => {
+    server.serverState = {
+      phase: 'failed', managed: true, failure: 'exited', port: 55433,
+      lines: ['not started: another server runs on this PC, or is still stopping', 'The server ended with exit code 1.'],
+      log: 'C:/system/local/logs/server-20261204-170512.log',
+    }
+    open('/register')
+    expect(await screen.findByRole('heading', { name: 'The system didn’t start' })).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toBe('It stopped while starting.')
+    expect(screen.queryByText('another server runs', { exact: false })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+    const details = await screen.findByRole('dialog', { name: 'Details' })
+    expect(details.textContent).toContain('The server ended with exit code 1.')
+    expect(details.textContent).toContain('server-20261204-170512.log')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(server.serverStarts).toBe(1)
+    act(() => server.emitServer({ phase: 'starting', managed: true }))
+    expect(await screen.findByRole('heading', { name: 'Starting the system' })).toBeTruthy()
+    act(() => server.emitServer({ phase: 'ready', managed: true }))
+    expect(await screen.findByRole('heading', { name: 'Create an account' })).toBeTruthy()
+  })
+
+  it('names the setup command when the system is not set up, and the port another program holds', async () => {
+    server.serverState = { phase: 'failed', managed: true, failure: 'not_set_up', port: 55433 }
+    open('/sign-in')
+    expect(await screen.findByText('It isn’t set up on this computer yet.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+    expect((await screen.findByRole('dialog', { name: 'Details' })).textContent).toContain('python -m mbs setup')
+    act(() => server.emitServer({ phase: 'failed', managed: true, failure: 'port_taken', port: 55433 }))
+    expect(await screen.findByText('Another program is using port 55433, which the system needs.')).toBeTruthy()
+    act(() => server.emitServer({ phase: 'ready', managed: true }))
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy()
   })
 })

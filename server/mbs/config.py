@@ -51,6 +51,7 @@ class Config:
     database_port: int
     key_file: Path  # outside the repository (H14)
     server_port: int
+    server_python: Path | None = None  # the server environment's python.exe, with which the client starts it (H67)
     scanner_driver_dir: Path | None = None  # the supplied OEM 3.3 driver folder (H8)
     scanner_exe: Path = SCANNER_EXE  # ScannerCapture, built from scanner/ (H33)
     nfiq2_bin: Path | None = None  # NFIQ 2.3.0 built with NIST's fix (engines/README.md, H33)
@@ -75,6 +76,7 @@ def defaults() -> Config:
         database_port=55432,
         key_file=appdata / "multimodal-biometric-system" / "keys.json",
         server_port=55433,
+        server_python=Path(sys.executable),
         nfiq2_bin=NFIQ2_BIN if (NFIQ2_BIN / "Nfiq2Api.dll").exists() else None,
         face_python=face_python_default(),
         face_models=face_models_default(),
@@ -97,6 +99,7 @@ def load(path: Path = LOCAL) -> Config:
         database_port=int(values["database_port"]),
         key_file=Path(values["key_file"]),
         server_port=int(values["server_port"]),
+        server_python=_path(values.get("server_python")),
         scanner_driver_dir=_path(values.get("scanner_driver_dir")),
         scanner_exe=_path(values.get("scanner_exe")) or SCANNER_EXE,
         nfiq2_bin=_path(values.get("nfiq2_bin")),
@@ -116,6 +119,9 @@ def write(config: Config, path: Path = LOCAL) -> None:
         f"database_port = {config.database_port}",
         f'key_file = "{config.key_file.as_posix()}"',
         f"server_port = {config.server_port}",
+        SERVER_PYTHON_NOTE,
+        f'server_python = "{config.server_python.as_posix()}"' if config.server_python
+        else '# server_python = "<the multimodal-server environment>/python.exe"',
         "# Fingerprint enrolment (H33): the scanner's driver folder and the NFIQ 2 build.",
         f'scanner_driver_dir = "{config.scanner_driver_dir.as_posix()}"' if config.scanner_driver_dir
         else '# scanner_driver_dir = "<the supplied fx_hs_windows_10_driver_v3.3 folder>"',
@@ -133,6 +139,27 @@ def write(config: Config, path: Path = LOCAL) -> None:
         else '# voice_models = "<the folder with the five files of speechbrain/spkrec-ecapa-voxceleb>"',
     ]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+SERVER_PYTHON_NOTE = "# The client (H67): the server environment's python.exe, with which the client starts the server."
+
+
+def record_server_python(path: Path = LOCAL, python: Path | None = None) -> bool:
+    """H67: add the server environment's python.exe to a settings file written before the client started the server,
+    leaving its other lines as they are. Returns whether it was added; a file that names one already is left alone.
+    The file has no tables, so a key added at its end is a top-level one."""
+    with open(path, "rb") as f:
+        values = tomllib.load(f)
+    if "server_python" in values:
+        return False
+    if any(isinstance(value, dict) for value in values.values()):
+        raise ValueError(f"{path} has tables: add server_python before the first one by hand")
+    executable = (python or Path(sys.executable)).as_posix()
+    text = path.read_text(encoding="utf-8")
+    start = "" if text == "" or text.endswith("\n") else "\n"
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(f'{start}{SERVER_PYTHON_NOTE}\nserver_python = "{executable}"\n')
+    return True
 
 
 def research_python() -> Path | None:

@@ -2,7 +2,7 @@
 
 Approved on 2026-10-20 (H11–H20 in `docs/decisions.md`),
 from the draft of 2026-10-19 as revised on 2026-10-20, and amended with his
-approval since (H24 to H66). Every decision is cited by its ID; a change needs
+approval since (H24 to H67). Every decision is cited by its ID; a change needs
 the researcher's approval and a new entry in the decision record.
 
 ## 1. Purpose and scope
@@ -70,9 +70,12 @@ FastAPI server: Python 3.12, its own environment
               voice: SpeechBrain ECAPA-TDNN (H54, its own environment)
 ```
 
-- The client is to start the local server when it opens and stop it when it
-  closes; until that step of increment 6 the server is started on its own
-  with `python -m mbs serve` (H26). The server starts PostgreSQL under the
+- The client starts the local server when it opens and stops it when it
+  closes (H67): it runs `python -m mbs serve` with the server environment's
+  python, which `python -m mbs setup` records in local/server.toml, holds the
+  server's standard input open, and the server stops when that input closes,
+  however the client ends. A server already running is used and left
+  running; one server runs at a time. The server starts PostgreSQL under the
   user's own account when it is not running, so it needs no Windows service
   and no administrator rights (H19).
 - The client's main process is its only network client and keeps the
@@ -464,7 +467,7 @@ SHA-256.
 | Screen | Content |
 | --- | --- |
 | Registration | username, email, mobile phone (H29), password with its strength meter (H30), national ID, with the promise that the ID is never stored; an ID already registered is refused; the language switch (H31). In three steps, each a sub-screen: the details, the password, the national ID; a field the server refuses brings its step back with the reason (H22, 2026-12-02) |
-| Login | email or username, password; a user account opens the home screen, an administrator account the administration area; the language switch (H31); under the button, the way to password recovery (H32). The screens before sign-in are a column beside a stage with the system's mark, under a top line with the system's name and the language; signing in takes the mark into the bar (H22, 2026-12-02) |
+| Login | email or username, password; a user account opens the home screen, an administrator account the administration area; the language switch (H31); under the button, the way to password recovery (H32). The screens before sign-in are a column beside a stage with the system's mark, under a top line with the system's name and the language; signing in takes the mark into the bar (H22, 2026-12-02). While the client starts the server, these screens say so as the mark turns; a start that failed says why, with a new start (H67) |
 | Password recovery (H32) | an SMS to the registered mobile phone or an email to the registered address, with the same answer either way; the link opens the screen of the new password, with the strength meter; a link that no longer works offers a new one |
 | Frame (H22) | after sign-in, a bar at the top of every screen: the system's mark and name, the places (home, or the administration area, and the settings) and the account's menu with its name, its role and the sign-out; a one-time password's replacement shows no places |
 | Home | the greeting and one line; a tile per modality (fingerprint, face, voice) and one for the combined test, each one control with its state: the fingerprint's shows the enrolled fingers on two small hands, which fly into the fingers' screen as it opens (H22, 2026-11-30) |
@@ -874,3 +877,6 @@ themes during that work.
   identity link, and every enrolment, sample, template, attempt and combined
   test of its subject; other users' searches that it led kept; an
   administrator's deletion audited with what went (6, 7).
+- **H67** The client starts the local server when it opens and stops it when
+  it closes, through the server's standard input; a server already running
+  is used and left running, and one server runs at a time (3, 6).
