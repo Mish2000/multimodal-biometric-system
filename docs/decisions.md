@@ -3300,3 +3300,22 @@ for it.
   its engines still starting, with PostgreSQL stopped after it.
 The look on a local harness passed on 2026-12-04, and the manual check in the client the same day, with the server
 started by the client and by hand.
+
+## 2026-12-04: the README's screenshots of the client, and the end of increment 6
+
+- **H68** Approved on 2026-12-04, the six images after he had seen them: the README shows six screenshots of the
+  client in place of October's four design prototypes, which H35 kept until the final design was built, and
+  increment 6 is recorded as complete.
+  - The screens: fingerprint 1:1 verification with its match drawing, the stored template, 1:N identification, the
+    choice of method, a method's report with its threshold, and the home in Hebrew; light and dark alternate.
+  - How they were made: the client's own screens on the local harness, which answers for the server with synthetic
+    data, in Chromium at 1280 x 820 and twice its resolution, as JPEG of 109 to 304 KB. The prints are synthetic, and
+    the fingerprint figures (614 points against a threshold of 57, 1,665 pores, 7,437 points) are the system's own
+    engines' on them; the administration's accounts and attempts are made up. No print, face or voice of a person
+    appears.
+  - The combined test's result needs a camera and a microphone, which the harness's browser does not offer, so the
+    choice of method took its place; the combined test appears on the home's tile.
+  - With them: the README's note, its roadmap (the foundation and the finish complete) and its progress badge
+    (increment 6 of 6 complete), and the multimodal row of the research repository's overview, a change in its docs
+    only, which keeps the pinned link valid (H21). No code changed, so no manual check (2026-11-15); nothing was
+    downloaded.

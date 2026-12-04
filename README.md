@@ -15,7 +15,7 @@
   <img alt="Tests" src="https://img.shields.io/badge/tests-466%20server%20%C2%B7%20286%20client%20%C2%B7%2015%20scanner%20%C2%B7%2039%20engines-2EA44F">
   <img alt="Cryptography" src="https://img.shields.io/badge/crypto-AES--256--GCM%20%C2%B7%20Argon2id%20%C2%B7%20HMAC-7C3AED">
   <a href="https://github.com/Mish2000/multimodal-biometric-system/actions/workflows/checks.yml"><img alt="Checks" src="https://github.com/Mish2000/multimodal-biometric-system/actions/workflows/checks.yml/badge.svg?branch=main"></a>
-  <img alt="Progress" src="https://img.shields.io/badge/progress-increment%205%20of%206%20complete-F59E0B">
+  <img alt="Progress" src="https://img.shields.io/badge/progress-increment%206%20of%206%20complete-2EA44F">
 </p>
 
 A desktop system that recognises a person by **fingerprint, face and voice**: enrolment once, then
@@ -25,44 +25,53 @@ an academic research project on level-3 fingerprint features such as sweat pores
 matching methods run inside the system, on native 1000 ppi captures.
 
 > [!NOTE]
-> Built in six approved increments. Accounts and roles are implemented. Fingerprint enrolment,
-> 1:1 verification and 1:N identification with all three methods passed manual checks on the
-> HiScan PRO, as did the match drawings of 1:1 and of the user's own print in 1:N, which
-> complete increment 3. Face enrolment, 1:1 verification and 1:N identification from the
-> PC's cameras, and from image files for 1:1 and 1:N, passed manual checks and complete
-> increment 4. Voice enrolment, 1:1 verification and 1:N identification from the PC's
-> microphones, and from recording files for 1:1 and 1:N, passed manual checks and complete
-> increment 5.
-> The final visual direction follows the functional build.
+> Built in six approved increments, all complete. Fingerprint enrolment, 1:1 verification and 1:N identification
+> with all three methods passed manual checks on the HiScan PRO, with their match drawings; the face and the voice
+> did so from the PC's cameras and microphones and from files. Increment 6 added the combined test of every enrolled
+> modality, the administration's attempt history, reports, thresholds and policy versions, the deletion of attempts
+> and accounts, a client that starts and stops its own server, and the final design of every screen, each checked by
+> hand. The face's and the voice's thresholds stay provisional until they are calibrated with more people.
 
 ## Screenshots
 
-Interactive design prototypes of the client, from the directions under review with the supervisor.
-Every print, face, account and score in them is synthetic.
+Screens of the client. Everything in them is synthetic: the prints were generated, the fingerprint figures are the
+system's own engines' on them, and the administration's accounts and attempts are made up.
 
 <table>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/assets/screenshots/fingerprint-bench.jpg" alt="Fingerprint verification: numbered lines join the sweat pores matched between the stored template and a new capture, next to the comparison methods with their accuracy and time">
+<img src="docs/assets/screenshots/fingerprint-verification.jpg" alt="Fingerprint verification in the light theme: lines join the points matched between a new capture and a stored placement, 614 matching points against a threshold of 57">
 <p><b>Fingerprint · 1:1 verification</b><br>
-<sub>Matched sweat pores, numbered, between the stored template and the new capture, beside each method's accuracy on SD302 and its time.</sub></p>
+<sub>Each line joins a point of the new capture to the same point of the stored placement: 614 match, against a threshold of 57.</sub></p>
 </td>
 <td width="50%" valign="top">
-<img src="docs/assets/screenshots/fingerprint-control-room.jpg" alt="Fingerprint control room in the dark theme: the new capture aligned on the stored template with its matched pores, every method's score against its threshold, and the steps of the process">
-<p><b>Fingerprint · control room</b><br>
-<sub>The new capture aligned on the template with its matched pores, and every method's score against its threshold.</sub></p>
+<img src="docs/assets/screenshots/fingerprint-template.jpg" alt="The stored fingerprint template in the dark theme: layers of the 1000 ppi capture, its sweat pores and points, and the sealed template, beside their figures">
+<p><b>Fingerprint · the stored template</b><br>
+<sub>Shown once after an enrolment, before it is sealed: the 1000 ppi capture, the sweat pores and points the methods found, and the template sealed with AES-256-GCM.</sub></p>
 </td>
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/assets/screenshots/admin-control-room.jpg" alt="Administration dashboard in the dark theme: attempts per day, a method's score distribution with a threshold being dragged, the methods, the accounts and the latest attempts">
-<p><b>Administration</b><br>
-<sub>Attempts per day and a method's score distribution; dragging a threshold shows which recent decisions it would change, before it is saved.</sub></p>
+<img src="docs/assets/screenshots/fingerprint-identification.jpg" alt="Fingerprint identification in the dark theme: the match drawing beside the ranked candidates, where other users appear without a name">
+<p><b>Fingerprint · 1:N identification</b><br>
+<sub>A search across every enrolled finger, ranked by matching points; other users appear without a name.</sub></p>
 </td>
 <td valign="top">
-<img src="docs/assets/screenshots/face-identification.jpg" alt="Face identification: a search across everyone enrolled, where other users appear without a name or a picture, and the candidates ranked by similarity against the threshold">
-<p><b>Face · 1:N identification</b><br>
-<sub>A search across everyone enrolled, ranked by similarity against the threshold; other users appear without a name or a picture.</sub></p>
+<img src="docs/assets/screenshots/fingerprint-methods.jpg" alt="Choosing the comparison method in the light theme: OpenCV SIFT, Pore SIFT and Pore CNN, each with its true-accept rate and its processing time">
+<p><b>Fingerprint · choosing the method</b><br>
+<sub>The research's three methods, each with its true-accept rate on SD302 and its processing time; how each works is behind its info control.</sub></p>
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="docs/assets/screenshots/admin-report.jpg" alt="An administration report in the dark theme: a method's scores against its threshold, which can be dragged, with its attempts per day">
+<p><b>Administration · reports</b><br>
+<sub>A method's scores against its threshold; dragging the threshold shows which decisions it would change, before it is saved.</sub></p>
+</td>
+<td valign="top">
+<img src="docs/assets/screenshots/home-hebrew.jpg" alt="The home screen in Hebrew, right to left, with tiles for the fingerprint, the face, the voice and the combined test">
+<p><b>Hebrew · the home screen</b><br>
+<sub>Every screen in English or Hebrew, right to left, in a light and a dark theme.</sub></p>
 </td>
 </tr>
 </table>
@@ -104,7 +113,7 @@ checked 1000 ppi images.
 <td valign="top">
 
 **📜 Every decision on record**<br>
-Each design choice is numbered (H1 to H67), dated, and cited in the code and the commits.
+Each design choice is numbered (H1 to H68), dated, and cited in the code and the commits.
 
 </td>
 <td valign="top">
@@ -166,12 +175,12 @@ flowchart LR
 
 | | Increment | |
 | --- | --- | --- |
-| 🟡 | **1 · Foundation** | environments, local PostgreSQL + pgvector, accounts, roles, administration and the client's skeleton (built); final visual design follows the functional build |
+| 🟢 | **1 · Foundation** | environments, local PostgreSQL + pgvector, accounts, roles, administration and the client, in its final design since increment 6 |
 | 🟢 | **2 · Fingerprint, 1:1** | enrolment, NFIQ 2 quality checks, sealed captures and templates, the stored-template screen and OpenCV SIFT verification with saved attempts. Verification passed a manual check on the scanner |
 | 🟢 | **3 · Fingerprint, complete** | all three methods for verification and identification, with match drawings in 1:1 and for the user's own print in 1:N, checked on HiScan PRO |
 | 🟢 | **4 · Face, complete** | enrolment, 1:1 verification and 1:N identification from the built-in or a USB camera, chosen by the client, and from image files for 1:1 and 1:N; faces of every size from 112 pixels, checked by hand |
 | 🟢 | **5 · Voice, complete** | enrolment, 1:1 verification and 1:N identification from the PC's microphones, chosen by the client, and from WAV, MP3 and OGG files of up to two minutes for 1:1 and 1:N, checked by hand |
-| 🟡 | **6 · Finish** | the combined test of every enrolled modality, and the attempt history, the reports, the methods' threshold settings, the combined test's policy versions, deleting attempts, deleting accounts and the client starting and stopping its server (built and checked by hand); the finished experience follows |
+| 🟢 | **6 · Finish** | the combined test of every enrolled modality, the attempt history, the reports, the methods' threshold settings, the combined test's policy versions, deleting attempts and accounts, the client starting and stopping its server, and the final design of every screen, checked by hand |
 
 ## Repository
 

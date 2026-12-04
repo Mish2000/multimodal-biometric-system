@@ -2,7 +2,7 @@
 
 Approved on 2026-10-20 (H11–H20 in `docs/decisions.md`),
 from the draft of 2026-10-19 as revised on 2026-10-20, and amended with his
-approval since (H24 to H67). Every decision is cited by its ID; a change needs
+approval since (H24 to H68). Every decision is cited by its ID; a change needs
 the researcher's approval and a new entry in the decision record.
 
 ## 1. Purpose and scope
@@ -880,3 +880,5 @@ themes during that work.
 - **H67** The client starts the local server when it opens and stops it when
   it closes, through the server's standard input; a server already running
   is used and left running, and one server runs at a time (3, 6).
+- **H68** The README's screenshots of the client from synthetic data, and the
+  end of increment 6 (9).
