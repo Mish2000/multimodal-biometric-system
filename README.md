@@ -15,7 +15,6 @@
   <img alt="Tests" src="https://img.shields.io/badge/tests-466%20server%20%C2%B7%20286%20client%20%C2%B7%2015%20scanner%20%C2%B7%2039%20engines-2EA44F">
   <img alt="Cryptography" src="https://img.shields.io/badge/crypto-AES--256--GCM%20%C2%B7%20Argon2id%20%C2%B7%20HMAC-7C3AED">
   <a href="https://github.com/Mish2000/multimodal-biometric-system/actions/workflows/checks.yml"><img alt="Checks" src="https://github.com/Mish2000/multimodal-biometric-system/actions/workflows/checks.yml/badge.svg?branch=main"></a>
-  <img alt="Progress" src="https://img.shields.io/badge/progress-increment%206%20of%206%20complete-2EA44F">
 </p>
 
 A desktop system that recognises a person by **fingerprint, face and voice**: enrolment once, then

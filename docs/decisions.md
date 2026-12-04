@@ -3319,3 +3319,8 @@ started by the client and by hand.
     (increment 6 of 6 complete), and the multimodal row of the research repository's overview, a change in its docs
     only, which keeps the pinned link valid (H21). No code changed, so no manual check (2026-11-15); nothing was
     downloaded.
+
+## 2026-12-04: the progress badge removed
+
+Approved on 2026-12-04: with all six increments complete, the README's progress badge (H68) no longer tells a
+visitor anything the roadmap and its note do not, so it is removed. No decision changed (H68).
