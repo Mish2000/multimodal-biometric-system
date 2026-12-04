@@ -33,6 +33,10 @@ matching methods run inside the system, on native 1000 ppi captures.
 
 ## Screenshots
 
+https://github.com/user-attachments/assets/5a0d5aaa-cdce-4a86-9500-9519bdb5b987
+
+<sub>The client in motion: starting, signing in, a fingerprint match, the combined test and a report. Synthetic data only.</sub>
+
 Screens of the client. Everything in them is synthetic: the prints were generated, the fingerprint figures are the
 system's own engines' on them, and the administration's accounts and attempts are made up.
 
@@ -112,7 +116,7 @@ checked 1000 ppi images.
 <td valign="top">
 
 **📜 Every decision on record**<br>
-Each design choice is numbered (H1 to H68), dated, and cited in the code and the commits.
+Each design choice is numbered (H1 to H69), dated, and cited in the code and the commits.
 
 </td>
 <td valign="top">

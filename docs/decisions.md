@@ -3324,3 +3324,20 @@ started by the client and by hand.
 
 Approved on 2026-12-04: with all six increments complete, the README's progress badge (H68) no longer tells a
 visitor anything the roadmap and its note do not, so it is removed. No decision changed (H68).
+
+## 2026-12-04: a short video of the client in the README
+
+- **H69** Approved on 2026-12-04, after a look at the video: a video of the client, 19 seconds long, stands at the top
+  of the README's screenshots, so the motion of its design shows; the six screenshots stay (H68). One video was chosen
+  over a video for each screenshot: a page of players needs a click each and plays nothing by itself.
+  - What it shows, without sound and in the dark theme: the system starting and the sign-in (H67), a fingerprint 1:1
+    verification to its match, the combined test's voice step and its result, and a report's threshold dragged. The
+    combined test's face step is left out: the harness's camera is Chromium's test pattern, and no face of a person is
+    used.
+  - How it was made: the client's own screens on the local harness, with synthetic data, recorded frame by frame
+    through Chromium's screencast at 1280 x 820 and twice its resolution, then cut and joined with 0.3 s fades by the
+    ffmpeg 9.0.2 of the research environment (libx264): 1920 x 1230, 30 frames a second, 1.9 MB. The microphone played
+    the offscreen check's synthetic recording. Nothing was downloaded.
+  - Where it is kept: a video plays in a README only when it is uploaded through GitHub's editor, so it is kept there,
+    outside git, and the README names it by its link. The scripts that recorded and joined it stay local.
+  - No code changed, so no manual check (2026-11-15).
