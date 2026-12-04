@@ -1,7 +1,7 @@
 """The administration's routes (H12): the accounts, a new administrator, disabling and enabling an account, the
-audit log, the attempt history (H61), the reports (H62), the methods' thresholds (H63) and the combined test's policy
-versions (H64). A change asks for the acting administrator's password again and is written to the audit log; reading,
-and a preview, is not a change."""
+audit log, the attempt history (H61) and deleting attempts from it (H65), the reports (H62), the methods' thresholds
+(H63) and the combined test's policy versions (H64). A change asks for the acting administrator's password again and
+is written to the audit log; reading, and a preview, is not a change."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import Literal
 from fastapi import APIRouter
 from pydantic import AwareDatetime, BaseModel, Field
 
-from .. import accounts, history, policies, reports, thresholds
+from .. import accounts, deletion, history, policies, reports, thresholds
 from ..models import ADMIN
 from .account import account_json
 from .common import DatabasesDep, KeysDep
@@ -37,9 +37,8 @@ class HistoryRow(BaseModel):
     id: uuid.UUID
 
 
-class AttemptSearch(BaseModel):
-    """The history's filters, each optional, in the body: the client's routes carry no query string, and a username
-    in an address would be written to the server's access log (H61)."""
+class HistoryFilters(BaseModel):
+    """The history's filters (H61), each optional."""
     since: AwareDatetime | None = None
     until: AwareDatetime | None = None
     user: str | None = Field(default=None, max_length=32)
@@ -48,8 +47,30 @@ class AttemptSearch(BaseModel):
     method: Literal["opencv-sift", "pore-sift", "learned-pore", "sface", "ecapa-voxceleb"] | None = None
     result: Literal["accepted", "rejected"] | None = None
     source: Literal["device", "file"] | None = None
+
+    def filters(self) -> history.Filters:
+        return history.Filters(since=self.since, until=self.until, user=self.user, type=self.type, mode=self.mode,
+                               method=self.method, result=self.result, source=self.source)
+
+
+class AttemptSearch(HistoryFilters):
+    """The history's filters, each optional, in the body: the client's routes carry no query string, and a username
+    in an address would be written to the server's access log (H61)."""
     after: HistoryRow | None = None
     limit: int = Field(default=history.PAGE, ge=1, le=history.PAGE)
+
+
+class AttemptDeletion(BaseModel):
+    """H65: one row of the history, an attempt of its own or a combined test with its comparisons."""
+    password: str = Field(max_length=1024)  # the acting administrator's, asked again (H12)
+    kind: Literal["attempt", "combined"]
+    id: uuid.UUID
+
+
+class MatchingDeletion(HistoryFilters):
+    """H65: every row the filters match, as many as the administrator saw."""
+    password: str = Field(max_length=1024)  # the acting administrator's, asked again (H12)
+    expected: int = Field(ge=1)
 
 
 class ReportFilters(BaseModel):
@@ -122,10 +143,22 @@ def admin_audit(databases: DatabasesDep) -> dict:
 @router.post("/api/admin/attempts/search")
 @allow(ADMIN)
 def admin_attempts(body: AttemptSearch, databases: DatabasesDep, keys: KeysDep) -> dict:
-    filters = history.Filters(since=body.since, until=body.until, user=body.user, type=body.type, mode=body.mode,
-                              method=body.method, result=body.result, source=body.source)
     after = (body.after.at, body.after.id) if body.after is not None else None
-    return history.search(databases, keys, filters, after, body.limit)
+    return history.search(databases, keys, body.filters(), after, body.limit)
+
+
+@router.post("/api/admin/attempts/delete")
+@allow(ADMIN)
+def admin_delete_attempt(body: AttemptDeletion, databases: DatabasesDep, keys: KeysDep, account: SignedInDep) -> dict:
+    return {"deleted": deletion.delete_attempt(databases, keys, account.id, body.password, body.kind, body.id)}
+
+
+@router.post("/api/admin/attempts/delete-matching")
+@allow(ADMIN)
+def admin_delete_matching(body: MatchingDeletion, databases: DatabasesDep, keys: KeysDep,
+                          account: SignedInDep) -> dict:
+    return {"deleted": deletion.delete_matching(databases, keys, account.id, body.password, body.filters(),
+                                                body.expected)}
 
 
 @router.post("/api/admin/reports")

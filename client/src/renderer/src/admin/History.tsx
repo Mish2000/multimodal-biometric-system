@@ -5,11 +5,13 @@
 // its info control; only another registered user found in a search stays in words on the line. An opened combined
 // test reads as the test's own result: its points on the rail of 100, and each modality's part. Rows that arrive fade
 // in, the foot's numbers roll, and a history opened from a report receives the report's method and filters (Carry).
+// H65: an administrator deletes one row (its own control at the row's end) or every row the filters match (from the
+// foot), each after the password again; a deleted row fades out and the rows under it close the gap.
 import { AnimatePresence, motion } from 'motion/react'
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import type { HistoryCombined, HistoryFilters, HistoryPage, HistoryRow } from '../../../shared/bridge'
-import { Arriving, InfoRows, InfoTip, NumberRoll, TextSwap, Waiting } from '../motion/parts'
+import { Arriving, IconButton, InfoRows, InfoTip, NumberRoll, TextSwap, Toast, useDismiss, Waiting } from '../motion/parts'
 import { D, EASE, ms, spring, tween, useReduced } from '../motion/time'
 import { useSession } from '../session'
 import { errorText, type Texts } from '../texts'
@@ -19,6 +21,7 @@ import { withRatios } from '../ui/ratios'
 import { Tag } from '../ui/Tag'
 import { AdminHead } from './AdminHead'
 import { FilterPill, type Choice } from './FilterPill'
+import { PasswordPop } from './PasswordPop'
 
 export const METHODS = {
   'opencv-sift': 'OpenCV SIFT',
@@ -133,6 +136,8 @@ export function AttemptHistory() {
   const [more, setMore] = useState(false)
   const [error, setError] = useState<Parameters<typeof errorText>[0] | null>(null)
   const [open, setOpen] = useState<string | null>(null)
+  const [version, setVersion] = useState(0) // read again after a deletion (H65)
+  const [toast, setToast] = useState<{ id: number; text: string } | null>(null)
   const asked = useRef(0)
   const filters = useMemo(() => filtersOf(chosen, userQuery), [chosen, userQuery])
   // Opened from a report, the pills share their names with the report's own for as long as the change of section takes,
@@ -165,9 +170,22 @@ export function AttemptHistory() {
         setOpen(null)
       } else setError(answer)
     })
-  }, [call, filters])
+  }, [call, filters, version])
   // Rows that answer other filters than the ones shown are marked busy until the new answer comes.
   const busy = answered !== filters
+
+  // A toast stays for a few seconds.
+  useEffect(() => {
+    if (toast === null) return
+    const timer = window.setTimeout(() => setToast(null), ms(D.toastStay))
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
+  // After a deletion the list is read again under the same filters, and a toast says what went.
+  function deleted(count: number, note?: string) {
+    setVersion((n) => n + 1)
+    setToast({ id: Date.now(), text: note ?? h.deletion.done(count.toLocaleString(t.dateLocale), count) })
+  }
 
   function showMore() {
     if (page?.next == null) return
@@ -285,9 +303,11 @@ export function AttemptHistory() {
                 <tr className="day">
                   <th colSpan={10} scope="rowgroup">{group.label}</th>
                 </tr>
-                {group.rows.map((row) => (
-                  <Row key={row.id} row={row} opened={open === row.id} onToggle={() => setOpen(open === row.id ? null : row.id)} />
-                ))}
+                <AnimatePresence initial={false}>
+                  {group.rows.map((row) => (
+                    <Row key={row.id} row={row} opened={open === row.id} onToggle={() => setOpen(open === row.id ? null : row.id)} deleted={deleted} />
+                  ))}
+                </AnimatePresence>
               </tbody>
             ))}
           </table>
@@ -304,9 +324,110 @@ export function AttemptHistory() {
               </motion.button>
             )}
           </AnimatePresence>
+          <DeleteMatching filters={answered ?? filters} total={page.total} ready={!busy && !more} deleted={deleted}
+            reload={() => setVersion((n) => n + 1)} />
         </div>
       )}
+      <AnimatePresence>{toast !== null && <Toast key={toast.id} text={toast.text} />}</AnimatePresence>
     </div>
+  )
+}
+
+// H65: every row the filters match, from the list's foot. The number is the one the list shows; the server deletes
+// only while the same filters still match it, and otherwise the list is read again and the popover says so.
+function DeleteMatching({ filters, total, ready, deleted, reload }: {
+  filters: HistoryFilters
+  total: number
+  ready: boolean
+  deleted(count: number): void
+  reload(): void
+}) {
+  const { call, t } = useSession()
+  const d = t.history.deletion
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLSpanElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const id = useId()
+  const n = total.toLocaleString(t.dateLocale)
+  const filtered = Object.keys(filters).length > 0
+  useDismiss(open, () => close(false), box)
+
+  function close(focus = true) {
+    setOpen(false)
+    if (focus) button.current?.focus()
+  }
+
+  async function confirm(password: string): Promise<string | null> {
+    const result = await call<{ deleted: number }>('deleteAttempts', { ...filters, password, expected: total })
+    if (result.ok) {
+      setOpen(false)
+      deleted(result.data.deleted)
+      return null
+    }
+    if (result.error === 'attempts_changed') reload()
+    return errorText(result, t)
+  }
+
+  return (
+    <span className="foot-delete" ref={box}>
+      <button ref={button} type="button" className="quiet small foot-delete__button" disabled={!ready && !open} aria-haspopup="dialog"
+        aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => (open ? close() : setOpen(true))}>
+        <Icon name="trash" />
+        <span>{filtered ? d.these(n, total) : d.all(n, total)}</span>
+      </button>
+      <AnimatePresence>
+        {open && (
+          <PasswordPop key="pop" id={id} anchor={button} side="end" label={d.manyTitle(n, total)} title={d.manyTitle(n, total)}
+            text={d.manyText} confirm={d.confirm} busyText={d.busy} closeLabel={d.close} onConfirm={confirm} onClose={() => close()} />
+        )}
+      </AnimatePresence>
+    </span>
+  )
+}
+
+// H65: a row's own delete control, at the row's end after its details: shown while the pointer is over the row or the
+// focus is in it. Its popover names what goes with the row, the scan, the image or the recording it holds.
+function RowDelete({ row, deleted }: { row: HistoryRow; deleted(count: number, note?: string): void }) {
+  const { call, t } = useSession()
+  const d = t.history.deletion
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLSpanElement>(null)
+  const anchor = useRef<HTMLSpanElement>(null)
+  const id = useId()
+  const combined = row.kind === 'combined'
+  const title = combined ? d.oneCombinedTitle : d.oneTitle
+  useDismiss(open, () => close(false), box)
+
+  function close(focus = true) {
+    setOpen(false)
+    if (focus) anchor.current?.querySelector('button')?.focus()
+  }
+
+  async function confirm(password: string): Promise<string | null> {
+    const result = await call<{ deleted: number }>('deleteAttempt', { password, kind: row.kind, id: row.id })
+    if (result.ok || result.error === 'no_such_attempt') {
+      setOpen(false)
+      if (result.ok) deleted(result.data.deleted)
+      else deleted(0, errorText(result, t))
+      return null
+    }
+    return errorText(result, t)
+  }
+
+  return (
+    <span className="row-delete" ref={box}>
+      <span ref={anchor} className="row-delete__anchor">
+        <IconButton icon="trash" label={combined ? d.oneCombined : d.one} active={open} aria-haspopup="dialog" aria-expanded={open}
+          aria-controls={open ? id : undefined} onClick={() => (open ? close() : setOpen(true))} />
+      </span>
+      <AnimatePresence>
+        {open && (
+          <PasswordPop key="pop" id={id} anchor={anchor} side="end" label={title} title={title}
+            text={combined ? d.combinedText(row.parts.map((part) => d.sampleOf[part.modality])) : d.oneText(d.sampleOf[row.modality])}
+            confirm={d.confirm} busyText={d.busy} closeLabel={d.close} onConfirm={confirm} onClose={() => close()} />
+        )}
+      </AnimatePresence>
+    </span>
   )
 }
 
@@ -326,7 +447,7 @@ function Count({ shown, total }: { shown: number; total: number }) {
   )
 }
 
-function Row({ row, opened, onToggle }: { row: HistoryRow; opened: boolean; onToggle(): void }) {
+function Row({ row, opened, onToggle, deleted }: { row: HistoryRow; opened: boolean; onToggle(): void; deleted(count: number, note?: string): void }) {
   const { t } = useSession()
   const h = t.history
   const reduced = useReduced()
@@ -343,9 +464,11 @@ function Row({ row, opened, onToggle }: { row: HistoryRow; opened: boolean; onTo
   }
   return (
     <Fragment>
-      {/* A row that arrives with an answer fades in; the list itself never moves. */}
+      {/* A row that arrives with an answer fades in; a deleted one fades out, and the rows under it close the gap. */}
       <motion.tr className={`attempt${combined ? ' attempt--combined' : ''}${opened ? ' attempt--open' : ''}`}
-        initial={{ opacity: 0 }} animate={{ opacity: 1, transition: tween(reduced ? 160 : 200, EASE.colour) }}>
+        layout={reduced ? false : 'position'} transition={spring('layout')}
+        initial={{ opacity: 0 }} animate={{ opacity: 1, transition: tween(reduced ? 160 : 200, EASE.colour) }}
+        exit={{ opacity: 0, transition: tween(reduced ? 120 : D.exit, EASE.colour) }}>
         <td className="history__when">{time(row.at, t)}</td>
         <td className="history__user">
           {row.user === null ? (
@@ -377,16 +500,19 @@ function Row({ row, opened, onToggle }: { row: HistoryRow; opened: boolean; onTo
         <td>{originOf(row, t)}</td>
         <td className="number">{fixed(row.duration_ms / 1000, 2, t)}</td>
         <td className="history__open">
-          {combined ? (
-            <button type="button" className="disclose" aria-expanded={opened} aria-controls={opened ? `parts-${row.id}` : undefined}
-              aria-label={opened ? h.close : h.open} onClick={onToggle}>
-              <Icon name="chevron" />
-            </button>
-          ) : details.length > 0 ? (
-            <InfoTip label={h.about} align="end" floating>
-              <InfoRows rows={details} />
-            </InfoTip>
-          ) : null}
+          <span className="history__actions">
+            {combined ? (
+              <button type="button" className="disclose" aria-expanded={opened} aria-controls={opened ? `parts-${row.id}` : undefined}
+                aria-label={opened ? h.close : h.open} onClick={onToggle}>
+                <Icon name="chevron" />
+              </button>
+            ) : details.length > 0 ? (
+              <InfoTip label={h.about} align="end" floating>
+                <InfoRows rows={details} />
+              </InfoTip>
+            ) : null}
+            <RowDelete row={row} deleted={deleted} />
+          </span>
         </td>
       </motion.tr>
       {combined && (

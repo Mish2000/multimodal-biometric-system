@@ -197,6 +197,20 @@ app.whenReady().then(async () => {
     await click(label)
     await until(() => page(`return location.hash === '#/' && Boolean(document.querySelector('.tiles .tile'))`), 'the home screen')
   }
+  // A popover that floats over the window (useFloating) stands beside its control and inside the window: H65 found a
+  // list row's rise carrying such popovers down by the row's own distance from the top, and the list's faded edge
+  // hiding what reached past it.
+  type Placement = { top: number; bottom: number; above: number; below: number; height: number; shown: boolean }
+  const beside = (pop: string, anchor: string): Promise<Placement | null> => page(`
+    const pop = ${pop}, anchor = ${anchor}
+    if (!pop || !anchor) return null
+    const p = pop.getBoundingClientRect(), a = anchor.getBoundingClientRect()
+    const list = pop.closest('.admin-list')
+    const masked = list !== null && getComputedStyle(list).maskImage !== 'none'
+    return { top: Math.round(p.top), bottom: Math.round(p.bottom), above: Math.round(a.top - p.bottom),
+      below: Math.round(p.top - a.bottom), height: innerHeight, shown: !masked }`)
+  const placed = (at: Placement | null) => at !== null && at.shown && at.top >= 0 && at.bottom <= at.height &&
+    (Math.abs(at.below) <= 16 || Math.abs(at.above) <= 16)
   // A modality's tile on the home screen (Light Table 3, 2026-11-30), and the fingers' screen that the fingerprint's opens.
   const openTile = (modality: string) => page(`document.querySelector('a.tile[data-tile="${modality}"]').click()`)
   const openFingers = async () => {
@@ -1736,6 +1750,9 @@ app.whenReady().then(async () => {
     const ask = "document.querySelector('.pop[role=dialog]')"
     await page(`${row}.querySelector('.status__pill').click()`)
     await until(() => page(`return Boolean(${ask}?.querySelector('input'))`), 'the status popover')
+    await pause(300)
+    const statusAt = await beside(ask, `${row}.querySelector('.status__pill')`)
+    check('the status popover stands beside its pill, inside the window', placed(statusAt), statusAt)
     await fill('Your password, to confirm', 'not the password', ask)
     await click('Disable', ask)
     await waitText('The password is wrong.')
@@ -1787,11 +1804,14 @@ app.whenReady().then(async () => {
       await page(`return [...document.querySelectorAll('.history__table tr.attempt')].every((row) => !row.querySelector('.sub'))`), historyWords)
     await shot('13h-history')
     // An attempt's details are behind its info control, in a popover that floats over the list (Light Table 3).
-    if (await page(`return Boolean(document.querySelector('.history__open .icon-btn'))`)) {
-      await page(`document.querySelector('.history__open .icon-btn').click()`)
+    if (await page(`return Boolean(document.querySelector('.history__open .info .icon-btn'))`)) {
+      await page(`document.querySelector('.history__open .info .icon-btn').click()`)
       check("an attempt's details open in a popover over the list", await until(() => page(`
         const pop = document.querySelector('.popover--floating')
         return pop !== null && getComputedStyle(pop).position === 'fixed' && (pop.textContent ?? '').length > 0`), 'the details'))
+      await pause(300)
+      const detailsAt = await beside(`document.querySelector('.popover--floating')`, `document.querySelector('.history__open .info .icon-btn')`)
+      check("an attempt's details stand beside their control, inside the window", placed(detailsAt), detailsAt)
       await page(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
       await until(() => page(`return !document.querySelector('.popover--floating')`), 'the details closed')
     }
@@ -2038,6 +2058,48 @@ app.whenReady().then(async () => {
       .reports.find((report) => report.code === 'combined') : undefined
     check('the first version’s values are back for the rest of the run', back?.threshold === 75 && back.policy?.id === 3 &&
       JSON.stringify(back.policy.weights) === JSON.stringify({ fingerprint: 55, face: 25, voice: 20 }), back)
+
+    // 10f. Deleting attempts (H65). With attempts, the lowest row in view deletes itself from its own control after the
+    // password again: its popover stands beside the control and inside the window, the list is read again one row
+    // shorter, a toast says so, the server lists one fewer, and the audit log names the attempt in words. Without
+    // attempts (the run without engines) the history has no foot and no delete control.
+    await click('Attempt history')
+    await waitText('Every comparison, newest first')
+    const listedBefore = await until(() => page(`
+      const foot = document.querySelector('.history__foot')
+      if (foot) return Number(foot.dataset.total)
+      return document.body.innerText.includes('No attempts yet.') ? -1 : 0`), 'the history again')
+    if (listedBefore > 0) {
+      const lowest = `(() => {
+        const list = document.querySelector('.history__list').getBoundingClientRect()
+        return [...document.querySelectorAll('.history__table tr.attempt')].filter((r) => r.getBoundingClientRect().bottom <= list.bottom).at(-1)
+      })()`
+      await page(`${lowest}.querySelector('.row-delete .icon-btn').click()`)
+      const ask = "document.querySelector('.pop[role=dialog]')"
+      await until(() => page(`return Boolean(${ask}?.querySelector('input'))`), 'the delete popover')
+      await pause(300)
+      const deleteAt = await beside(ask, `${ask}.parentElement.querySelector('.row-delete__anchor')`)
+      check("a row's delete popover stands beside its control, inside the window", placed(deleteAt), deleteAt)
+      check('it names what goes with the row, and what stays', await page(`
+        return /deleted with it\\. Enrolments and accounts stay\\.$/.test(${ask}.querySelector('.pop__text')?.textContent ?? '')`))
+      await shot('13q-delete-attempt')
+      await fill('Your password, to confirm', 'Admin password 1', ask)
+      await click('Delete', ask)
+      await until(() => page(`return !document.querySelector('.pop[role=dialog]')`), 'the attempt deleted')
+      check('the list is read again one row shorter, and a toast says so', await until(() => page(`
+        const shown = Number(document.querySelector('.history__foot')?.dataset.total ?? (document.body.innerText.includes('No attempts yet.') ? 0 : -1))
+        return shown === ${listedBefore - 1} && (document.querySelector('.toast')?.textContent ?? '') === 'Attempt deleted'`), 'the shorter list'))
+      const left = await serverClient.call('attempts', {})
+      check('the server lists one attempt fewer', left.ok && (left.data as { total: number }).total === listedBefore - 1, left)
+      await click('Audit log')
+      await until(() => page(`return [...document.querySelectorAll('tbody tr')].some((r) => r.innerText.includes('Attempts deleted'))`), 'the deletion in the audit log')
+      await page(`[...document.querySelectorAll('tbody tr')].find((r) => r.innerText.includes('Attempts deleted')).querySelector('.audit__target .icon-btn').click()`)
+      check('the audit log names the attempt deleted in words', await until(() => page(`
+        return / by .+, .+: (Accepted|Rejected|Found|Not found)\\.$/.test(document.querySelector('.popover')?.textContent ?? '')`), 'the deletion’s words'))
+      await page(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
+    } else {
+      check('without attempts the history has no delete control', await page(`return !document.querySelector('.foot-delete, .row-delete')`))
+    }
 
     // 11. The administration area in both themes, then sign-out. A change of screen through the bar is one view
     // transition, forward to the settings and back again, and keeps its frames: the screen before leaves at once

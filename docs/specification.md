@@ -2,7 +2,7 @@
 
 Approved on 2026-10-20 (H11–H20 in `docs/decisions.md`),
 from the draft of 2026-10-19 as revised on 2026-10-20, and amended with his
-approval since (H24 to H64). Every decision is cited by its ID; a change needs
+approval since (H24 to H65). Every decision is cited by its ID; a change needs
 the researcher's approval and a new entry in the decision record.
 
 ## 1. Purpose and scope
@@ -45,9 +45,10 @@ cameras itself (H48), and between the microphones (H54). The server listens on 1
   its own screens. The separation therefore holds even when someone calls the
   server directly.
 - **Re-authentication and audit:** every administrative change (accounts,
-  thresholds, the combined test's policy) asks for the administrator's password
-  again and is written to an audit log (time, administrator, action, target,
-  and for a threshold or a policy's version what changed, H63, H64) that the
+  thresholds, the combined test's policy, deleting attempts) asks for the
+  administrator's password again and is written to an audit log (time,
+  administrator, action, target, and for a threshold or a policy's version what
+  changed, H63, H64; for attempts deleted how many and which, H65) that the
   client can read but not change.
 
 ## 3. Architecture (H4)
@@ -476,7 +477,7 @@ SHA-256.
 | 1:1 result | the new print beside the enrolled one with lines between matched points or pores, the new aligned face beside the closest enrolled one (H49), or the new recording beside the closest enrolled one as waveforms that can be played (H55), a score gauge marked with the threshold, the decision and the time it took. For the face and the voice, the new sample flies from the glass to the first plate, each sample inside the ring of its values (a recording can be played), and between them the products of the two are swept around their own ring while their running sum counts up to the score on a rail with the threshold; the details are behind an info control (H22, 2026-12-01). For the fingerprint the capture flies from the scanner's glass to the result's stage, lands flat beside the stored one, and the stage tilts both into reliefs and draws the pairs; the three comparisons, the time, the threshold's origin and the capture's checks are behind an info control (H22, 2026-11-30) |
 | 1:N result | an animated pass over the enrolled gallery, the ranked candidates with their scores, the top one marked when it passes the threshold; for the face the search takes milliseconds, so the pass plays once, for about 0.6 s, when the answer arrives (skipped when Windows' animation effects are off), and the caller's own closest enrolled face is shown beside the new one when it is among the five candidates (H50); the voice does the same, with its own closest enrolled recording beside the new one, both of which can be played (H56; plates in rings since H22, 2026-12-01). For the fingerprint, small anonymous plates, one per enrolment, light as the search reaches them; the result names the verdict and who leads, lists the five leading candidates and draws the caller's own print on the stage when it is among them (H22, 2026-11-30) |
 | Combined test (H60) | a column beside the test's plate, the home tile's three arcs flown in, each as long as its part's share of the 100 points; Verify a glass menu of the enrolled fingers, Identify, the rules behind an info control. The samples as the capture screens: one glass passing from the camera to the microphone to the scanner over a tray that keeps what was taken, each sample flying to its place. The result: the samples on their plates, the face and the recording in the rings of their values, each part's points poured in turn into one rail of 100 against 75, the verdict after; in 1:N the leading people as short rails, others without a name (H18); the details behind an info control (H22, 2026-12-02) |
-| Administration area (H12) | its sections as tabs under the bar (H61): accounts with role and status, new administrators, disabling and enabling; the attempt history with filters (H61); the reports per method and for the combined test (H62); each method's threshold, changed in its own report (H63); a new version of the combined test's policy, made in its report (H64); the audit log; never national IDs or samples |
+| Administration area (H12) | its sections as tabs under the bar (H61): accounts with role and status, new administrators, disabling and enabling; the attempt history with filters (H61), where one attempt, a combined test whole or every attempt the filters match can be deleted (H65); the reports per method and for the combined test (H62); each method's threshold, changed in its own report (H63); a new version of the combined test's policy, made in its report (H64); the audit log; never national IDs or samples |
 
 OpenCV SIFT comes first because its threshold is the only one that is not
 provisional on the HiScan PRO, it did best there (28 of 30 same-finger pairs,
@@ -555,10 +556,13 @@ makes no attempt.
 
 Administrative changes are stored in the audit log of the accounts database:
 time, administrator, action and target (an account, the algorithm whose
-threshold changed, or the combined test whose policy has a new version); a
+threshold changed, the combined test whose policy has a new version, or the
+attempts deleted); a
 threshold's change also keeps what changed: the earlier and the new value,
 whether it is provisional, and where it comes from (H63); a new version keeps
-both versions' number, weights and threshold, and where it comes from (H64).
+both versions' number, weights and threshold, and where it comes from (H64);
+a deletion of attempts keeps how many and which: the one attempt's outcome or
+the filters, never a sample (H65).
 
 The attempt history (H61) shows administrators every comparison by every
 user, newest first, 50 rows at a time, read on after the last row by its time
@@ -580,6 +584,16 @@ evidence and its points. The history reads outcomes only: no sample, probe,
 template or embedding is loaded, and the one sealed value opened is each user
 account's identity link, which turns subject identifiers into usernames.
 Reading it is not a change, so it is not audited.
+
+An administrator may delete attempts from the history (H65): one attempt of
+its own, a combined test whole with its comparisons (never one comparison
+alone), or every attempt the filters match while they still match the number
+the administrator saw. An attempt goes with its sealed sample and nothing
+else: enrolments, templates and accounts stay, and a later attempt that
+compared the same capture again (H59) keeps itself. Deleting asks for the
+password again, and the audit log records how many and which, by the
+attempt's outcome or by the filters, never a sample. Until such a deletion an
+attempt stays as H35 and H41 keep it.
 
 The reports (H62) sum the same attempts per method and for the combined test,
 under the history's filters of dates, 1:1 or 1:N, and source: each report
@@ -839,3 +853,7 @@ themes during that work.
   of the stored decisions it would change, the password again and an audit
   entry with both versions; stored tests keep their version and decision
   (5.4, 6, 7).
+- **H65** Deleting attempts from the history by an administrator: one
+  attempt, a combined test whole, or every attempt the filters match while
+  they match the number seen, each with its sealed sample and nothing else;
+  the password again and an audit entry with how many and which (6, 7).

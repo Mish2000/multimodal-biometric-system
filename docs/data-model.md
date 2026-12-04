@@ -152,9 +152,9 @@ Insert-only: a trigger refuses updates, deletes and truncation.
 | `id` | `bigint` | primary key, generated |
 | `at` | `timestamptz` | |
 | `administrator_id` | `uuid` | references `account.id` |
-| `action` | `varchar(40)` | `first_administrator`, `create_administrator`, `disable_account`, `enable_account`; `change_threshold` and `change_fusion_policy` from increment 6 |
-| `target` | `varchar(200)` | the account's username, the algorithm's code, or `combined` for the combined test's policy |
-| `detail` | `jsonb` | null, except for `change_threshold` (H63): `from` and `to` (the earlier and the new threshold), `provisional` and `origin` as set; and for `change_fusion_policy` (H64): `from` and `to` (each a version's number, weights and threshold) and `origin` |
+| `action` | `varchar(40)` | `first_administrator`, `create_administrator`, `disable_account`, `enable_account`; `change_threshold`, `change_fusion_policy` and `delete_attempts` from increment 6 |
+| `target` | `varchar(200)` | the account's username, the algorithm's code, `combined` for the combined test's policy, or `attempts` for attempts deleted (H65) |
+| `detail` | `jsonb` | null, except for `change_threshold` (H63): `from` and `to` (the earlier and the new threshold), `provisional` and `origin` as set; and for `change_fusion_policy` (H64): `from` and `to` (each a version's number, weights and threshold) and `origin`; and for `delete_attempts` (H65): `count`, with `attempt` (its kind, time, username, type, mode, method and decision) or `filters` (the history's filters as chosen, the dates in UTC) |
 
 ## Biometric database (`mbs_biometric`)
 
@@ -393,6 +393,13 @@ identification fields are null. A check enforces that `accepted`
 equals `score > threshold`, and another keeps a fingerprint source to `device`.
 Deleting a finger erases the attempts and probes of its current and replaced
 enrolments. Re-enrolment retains the old enrolment and its attempts.
+
+An administrator may delete attempts (H65): a row of its own or a combined
+test, one at a time or every one the history's filters match, each with its
+`probe`. Deleting a `fused_attempt` row erases its comparisons
+(`fused_attempt_id` ON DELETE CASCADE), and a later attempt whose
+`capture_attempt_id` named a deleted one keeps itself with the link set to
+null. Nothing else changes: enrolments, samples and templates stay.
 
 Face verification (H49) stores the same row with `modality = face`,
 `algorithm = sface` and `source = device`; its probe is the engine's PNG of

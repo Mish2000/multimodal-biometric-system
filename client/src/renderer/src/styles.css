@@ -1830,14 +1830,14 @@ progress::-webkit-progress-value { background: var(--ink); }
 .history__table { table-layout: fixed; font-size: 14px; }
 .history__table col.col-when { width: 6%; }
 .history__table col.col-user { width: 11%; }
-.history__table col.col-test { width: 15%; }
+.history__table col.col-test { width: 14%; }
 .history__table col.col-method { width: 14%; }
 .history__table col.col-score { width: 7%; }
 .history__table col.col-threshold { width: 8%; }
 .history__table col.col-result { width: 14%; }
-.history__table col.col-source { width: 12%; }
+.history__table col.col-source { width: 10%; }
 .history__table col.col-time { width: 8%; }
-.history__table col.col-open { width: 5%; }
+.history__table col.col-open { width: 8%; }
 .history__when { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .history__table .mode { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .history__score b { font-weight: 600; }
@@ -4266,3 +4266,28 @@ button.seg__option:active .seg__label { transform: scale(0.97); transition-durat
 @media (prefers-reduced-motion: reduce) {
   .wbar__cut { transition: none; }
 }
+
+/* H65: deleting attempts. A row's own delete control sits after its details at the row's end and shows while the
+   pointer is over the row or the focus is in it; the foot deletes every attempt the filters match. Both ask for the
+   password in the popover of the accounts' status (admin/PasswordPop.tsx). */
+.history__table td.history__open { padding-inline: 4px; }
+.history__actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; vertical-align: middle; }
+.row-delete { display: inline-flex; }
+.row-delete__anchor { display: inline-flex; }
+@media (hover: hover) and (pointer: fine) {
+  .attempt .row-delete__anchor { opacity: 0; transition: opacity calc(150ms * var(--slow)) ease; }
+  .attempt:hover .row-delete__anchor,
+  .attempt:focus-within .row-delete__anchor,
+  .row-delete__anchor:has([aria-expanded='true']) { opacity: 1; }
+}
+/* A popover opened from a list's row floats over the window (useFloating, position fixed). The row's rise into view is
+   an animated translate, which makes the row the popover's containing block and carries the popover down by the row's
+   own distance from the window's top; a row with a popover open drops its rise, which has ended for a row in view
+   (found 2026-12-03, in the history's, the accounts' and the audit log's popovers). */
+.admin-list tbody tr:has(.pop--floating, .popover--floating) { animation: none; }
+/* The list's faded lower edge is a mask, which also hides whatever part of such a popover reaches past the list: the
+   list keeps its edge sharp while one is open. */
+.admin-list:has(.pop--floating, .popover--floating) { -webkit-mask-image: none; mask-image: none; }
+.foot-delete { display: inline-flex; margin-inline-start: auto; }
+.foot-delete__button { color: var(--ink-2); }
+.foot-delete__button .icon { flex: none; width: 16px; height: 16px; }

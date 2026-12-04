@@ -182,17 +182,31 @@ def _tests(db: Session, ids: list[uuid.UUID], found: dict[uuid.UUID, Person]) ->
     return shown
 
 
+def matching_subjects(found: dict[uuid.UUID, Person], filters: Filters) -> list[uuid.UUID] | None:
+    """The subjects whose usernames hold the user filter, in any case; None when the filters name no user."""
+    if not filters.user:
+        return None
+    needle = filters.user.casefold()
+    return [subject for subject, person in found.items() if needle in person.username.casefold()]
+
+
+def matching(db: Session, found: dict[uuid.UUID, Person], filters: Filters) -> list[tuple[str, uuid.UUID]]:
+    """Every row the filters match, as (kind, id): the very rows the history lists for them (H65 deletes these)."""
+    subjects = matching_subjects(found, filters)
+    if subjects == []:
+        return []
+    listed = _rows(filters, subjects).subquery()
+    return [(row.kind, row.id) for row in db.execute(select(listed.c.kind, listed.c.id))]
+
+
 def search(databases: Databases, keys: Keys, filters: Filters, after: tuple[datetime, uuid.UUID] | None = None,
            limit: int = PAGE) -> dict[str, Any]:
     """One page of the history, newest first, after the given row when paging on (keyset paging by time and id,
     so rows saved meanwhile never shift a page), with the number of rows the filters match."""
     found = people(databases, keys)
-    subjects = None
-    if filters.user:
-        needle = filters.user.casefold()
-        subjects = [subject for subject, person in found.items() if needle in person.username.casefold()]
-        if not subjects:
-            return {"rows": [], "total": 0, "next": None}
+    subjects = matching_subjects(found, filters)
+    if subjects == []:
+        return {"rows": [], "total": 0, "next": None}
     listed = _rows(filters, subjects).subquery()
     with Session(databases.biometric) as db:
         total = db.scalar(select(func.count()).select_from(listed)) or 0

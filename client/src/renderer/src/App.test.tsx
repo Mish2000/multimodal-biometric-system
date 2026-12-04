@@ -81,6 +81,10 @@ class FakeServer implements MbsBridge {
   policyPreviews: Array<{ weights: Record<string, number>; threshold: number }> = []
   policyChanges: Array<Record<string, unknown>> = []
   policyTaken = false // H64: another administrator saved a version first
+  // H65: the deletions asked, refusals to answer first, and what a deletion does to the history.
+  deletions: Array<Record<string, unknown>> = []
+  deletionRefusals: string[] = []
+  onDelete: (asked: Record<string, unknown>) => void = () => {}
   fusionMethod: typeof FUSION_METHOD = FUSION_METHOD
   auditEntries: Array<Record<string, unknown>> = [
     { at: '2026-10-22T09:00:00+00:00', administrator: 'admin', action: 'first_administrator', target: 'admin' }]
@@ -478,6 +482,16 @@ class FakeServer implements MbsBridge {
       case 'attempts': // H61
         this.historyAsked.push(body as unknown as HistoryAsk)
         return ok(this.history(body as unknown as HistoryAsk))
+      case 'deleteAttempt': // H65
+      case 'deleteAttempts': {
+        if (body.password !== me.password) return no(403, 'wrong_password')
+        const refused = this.deletionRefusals.shift()
+        if (refused) return no(refused === 'no_such_attempt' ? 404 : 409, refused)
+        const asked = { route, ...body }
+        this.deletions.push(asked)
+        this.onDelete(asked)
+        return ok({ deleted: route === 'deleteAttempt' ? 1 : Number((body as unknown as { expected: number }).expected) })
+      }
       case 'reports': // H62
         this.reportsAsked.push(body as unknown as ReportFilters)
         return ok(this.reports(body as unknown as ReportFilters))
@@ -1230,6 +1244,95 @@ describe('the administration area', () => {
     fireEvent.click(screen.getByRole('link', { name: 'יומן הביקורת' }))
     expect(await screen.findByRole('heading', { name: 'יומן הביקורת', level: 1 })).toBeTruthy()
     expect(await screen.findByText('נוצר המנהל הראשון')).toBeTruthy()
+  })
+
+  // H65: deleting attempts. A row's own control asks for the password again, and the list is read again after it.
+  it('deletes one attempt after the password, and offers a combined test whole', async () => {
+    server.current = server.add('admin', 'admin')
+    let rows: HistoryRow[] = [REFUSED, OTHER_FOUND, AGAIN]
+    server.history = () => ({ rows, total: rows.length, next: null })
+    server.onDelete = (asked) => {
+      rows = rows.filter((row) => row.id !== asked.id)
+    }
+    open('/admin/history')
+    const found = await screen.findByRole('row', { name: /amir_s/ })
+    fireEvent.click(within(found).getByRole('button', { name: 'Delete this attempt' }))
+    const ask = await screen.findByRole('dialog', { name: 'Delete this attempt?' })
+    expect(ask.textContent).toContain('Its image is deleted with it. Enrolments and accounts stay.')
+    type('Your password, to confirm', 'not the password', ask)
+    fireEvent.click(within(ask).getByRole('button', { name: 'Delete' }))
+    expect(await within(ask).findByText('The password is wrong.')).toBeTruthy()
+    expect(server.deletions).toEqual([])
+    type('Your password, to confirm', 'admin password 1', ask)
+    fireEvent.click(within(ask).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByRole('row', { name: /amir_s/ })).toBeNull())
+    expect(server.deletions).toEqual([{ route: 'deleteAttempt', password: 'admin password 1', kind: 'attempt', id: OTHER_FOUND.id }])
+    expect(await screen.findByText('Attempt deleted')).toBeTruthy()
+    await waitFor(() => expect(document.querySelector<HTMLElement>('.history__foot')?.dataset).toMatchObject({ total: '2' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete this attempt?' })).toBeNull())
+    // A combined test goes whole, and its popover names what it holds; Cancel leaves it.
+    const combined = screen.getByRole('row', { name: /noa\.b/ })
+    fireEvent.click(within(combined).getByRole('button', { name: 'Delete this combined test' }))
+    const whole = await screen.findByRole('dialog', { name: 'Delete this combined test?' })
+    expect(whole.textContent).toContain('The scan, the image and the recording it holds are deleted with it.')
+    fireEvent.click(within(whole).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete this combined test?' })).toBeNull())
+    expect(server.deletions).toHaveLength(1)
+  })
+
+  it('deletes every attempt the filters match, and reads the list again when it changed meanwhile', async () => {
+    server.current = server.add('admin', 'admin')
+    let rows: HistoryRow[] = [OTHER_FOUND, AGAIN]
+    const shown = (ask: HistoryAsk) => rows.filter((row) => !ask.type || (row.kind === 'attempt' && row.modality === ask.type))
+    server.history = (ask) => ({ rows: shown(ask), total: shown(ask).length, next: null })
+    server.onDelete = (asked) => {
+      rows = rows.filter((row) => !(row.kind === 'attempt' && row.modality === asked.type))
+    }
+    server.deletionRefusals = ['attempts_changed']
+    open('/admin/history')
+    expect(await screen.findByRole('button', { name: 'Delete all 2 attempts' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Type' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Face' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete the matching attempt' }))
+    const ask = await screen.findByRole('dialog', { name: 'Delete one attempt?' })
+    expect(ask.textContent).toContain('They are deleted with the scans, images and recordings they hold.')
+    const asked = server.historyAsked.length
+    type('Your password, to confirm', 'admin password 1', ask)
+    fireEvent.click(within(ask).getByRole('button', { name: 'Delete' }))
+    expect(await within(ask).findByText('The list changed meanwhile. Check the number and try again.')).toBeTruthy()
+    await waitFor(() => expect(server.historyAsked.length).toBeGreaterThan(asked))
+    expect(server.historyAsked.at(-1)).toEqual({ type: 'face' })
+    type('Your password, to confirm', 'admin password 1', ask)
+    fireEvent.click(within(ask).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete one attempt?' })).toBeNull())
+    expect(server.deletions).toEqual([{ route: 'deleteAttempts', password: 'admin password 1', type: 'face', expected: 1 }])
+    expect(await screen.findByText('Attempt deleted')).toBeTruthy()
+    expect(await screen.findByText('No results match these filters.')).toBeTruthy()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]!)
+    expect(await screen.findByRole('button', { name: 'Delete the only attempt' })).toBeTruthy()
+  })
+
+  it('names the attempts deleted in the audit log, by the attempt or by the filters', async () => {
+    server.current = server.add('admin', 'admin')
+    server.auditEntries = [
+      { at: '2026-12-03T09:10:00+00:00', administrator: 'admin', action: 'delete_attempts', target: 'attempts',
+        detail: { count: 20, filters: { user: 'noa', type: 'fingerprint', mode: 'identify' } } },
+      { at: '2026-12-03T09:00:00+00:00', administrator: 'admin', action: 'delete_attempts', target: 'attempts',
+        detail: { count: 1, attempt: { kind: 'attempt', at: '2026-12-01T12:00:00+00:00', user: 'dana', type: 'face', mode: 'verify',
+          method: 'sface', accepted: false } } },
+      ...server.auditEntries]
+    open('/admin/audit')
+    const many = await screen.findByRole('row', { name: /20 attempts/ })
+    expect(within(many).getByText('Attempts deleted')).toBeTruthy()
+    fireEvent.click(within(many).getByRole('button', { name: 'About this change' }))
+    expect((await screen.findByRole('dialog', { name: 'About this change' })).textContent).toBe(
+      'Filters: User: noa, Type: Fingerprint, Identify (1:N).')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'About this change' })).toBeNull())
+    const one = screen.getByRole('row', { name: /One attempt/ })
+    fireEvent.click(within(one).getByRole('button', { name: 'About this change' }))
+    expect((await screen.findByRole('dialog', { name: 'About this change' })).textContent).toMatch(
+      /^Face 1:1, SFace by dana, 1 December 2026 \d\d:\d\d: Rejected\.$/)
   })
 
   // H62: the reports, as the server answers them (synthetic sums near the key screens' figures), in Light Table 3:

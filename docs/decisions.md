@@ -3140,3 +3140,57 @@ the fingerprint on synthetic prints 150 of 150. The change of screen looks as be
 The look in the client passed on 2026-12-02 and the manual check on 2026-12-03: the preview over the stored combined
 tests, a new version saved with the password and its audit entry, the combined test's page and rules for a user under
 it with one combined test, and the first values saved back as a further version.
+
+## 2026-12-03: deleting attempts from the history
+
+- **H65** Approved on 2026-12-03: an administrator deletes attempts from the attempt history (H61). This amends the
+  retention of H35 and H41, under which an attempt stayed until the enrolment it compared was deleted, and puts into
+  effect what was agreed in principle on 2026-11-13: the administrator may delete attempts with their sealed samples.
+  - What can be deleted: one attempt of its own; a combined test (H60) whole, with every comparison it holds, never one
+    of its comparisons alone, which would leave the test partial; or every attempt the history's filters match, as
+    many as the administrator saw. The server counts again under the same filters and refuses when the number changed
+    meanwhile (409 `attempts_changed`), and the client then reads the list again.
+  - What goes: the attempt's row with its sealed probe (the scan, the image or the recording). What stays: enrolments,
+    templates and accounts; a later attempt that compared the same capture again (H59) keeps itself and its own sealed
+    copy, its link to the deleted attempt emptied. The history and the reports then count fewer, and so do the
+    previews of a threshold (H63) and of a policy's version (H64).
+  - Deleting asks for the administrator's password again (H12). The audit log records `delete_attempts` with
+    `attempts` as its target and, in `detail`, how many and which: the one attempt's outcome (when, whose, its type,
+    mode and method, its decision) or the filters as chosen, never a sample. The entry is committed before the
+    deletion, so no deletion is unaudited; its section shows "One attempt" or "20 attempts", with the attempt or the
+    filters in words behind its info control.
+  - In Light Table 3 (H22): each row has its own delete control at its end, after its details, shown while the
+    pointer is over the row or the focus is in it, so the list stays calm; its popover of glass names what goes with
+    the row (its scan, image or recording; a combined test's scan, image and recording) and asks for the password. The
+    foot holds "Delete these 37 attempts", or "Delete all 412 attempts" without filters, with the same popover. A
+    deleted row fades out and the rows under it close the gap, and a toast says what went. The description had put a
+    row's control inside its details popover, which only some rows have.
+  - Found while building and fixed: a popover of glass opened from a row of the administration's lists (an attempt's
+    details, an account's status, an audit entry's change) stood lower than its control by the row's own distance from
+    the window's top, off the window for the lower rows, and whatever reached past the list's lower edge was hidden.
+    The rows' rise into view (the entry of 2026-11-29) is an animated translate, which made each row the popover's
+    containing block, and the list's faded edge is a mask over everything in it. A row with a popover open now drops
+    its rise, which has ended for a row in view, and the list keeps its edge sharp while one is open.
+  - Server: `POST /api/admin/attempts/delete` (one row, by its kind and identifier; 404 `no_such_attempt`) and
+    `POST /api/admin/attempts/delete-matching` (the history's filters and the number seen), administrators only
+    (`mbs/deletion.py`). Client: the password's popover, shared with the accounts' status (`admin/PasswordPop.tsx`),
+    the history, the audit log, both languages and themes. No migration: the database already erases a combined
+    test's comparisons with it and empties a reused capture's link. Nothing was downloaded.
+  - Checks: the server's tests (7 new in `test_deletion.py`: who may delete; one attempt with its probe and nothing
+    else, the password, one already deleted; a combined test whole and never a comparison alone; a capture compared
+    again keeping the later attempt; every attempt the filters match only while they match the number seen, and
+    everything without filters; each filter selecting the rows the history lists; requests out of bounds), ruff and
+    mypy; the client's 264 tests (3 new: a row deleted after the password, with its toast and the list read again, and
+    a combined test's popover; a deletion by the filters refused once as changed, the list read again, then done; the
+    audit log's words for an attempt and for filters), type checks, lint and build. On a local harness with synthetic
+    attempts, in both languages at 1280 x 820 and 1024 x 680: the popovers stand beside their controls inside the
+    window, and no page scrolls.
+  The offscreen check has a new step: with attempts, the lowest row in view deletes itself from its own control after
+  the password; its popover stands beside the control and inside the window, the list is read again one row shorter
+  with its toast, the server lists one attempt fewer, and the audit log names the attempt in words; without attempts
+  the history has no delete control. The check also asks that the accounts' status popover and an attempt's details
+  stand beside their controls, inside the window and outside any mask, which guards the fault above. Then: without
+  engines 105 of 105, with the face and the voice 160 of 160 (252 screenshots in both themes and both window sizes,
+  without layout findings), and with the fingerprint on synthetic prints 164 of 164. The server's full run passed
+  456 tests, none skipped (the local checks included).
+The look on a local harness passed on 2026-12-04, and the manual check in the client the same day.

@@ -18,6 +18,9 @@ ROUTES = [
     ("GET", "/api/admin/accounts", "admin_accounts", None, ("admin",), False, None),
     ("POST", "/api/admin/accounts/{account_id}/status", "admin_status", 204, ("admin",), False, "StatusChange"),
     ("POST", "/api/admin/administrators", "admin_new_administrator", 201, ("admin",), False, "NewAdministrator"),
+    ("POST", "/api/admin/attempts/delete", "admin_delete_attempt", None, ("admin",), False, "AttemptDeletion"),
+    ("POST", "/api/admin/attempts/delete-matching", "admin_delete_matching", None, ("admin",), False,
+     "MatchingDeletion"),
     ("POST", "/api/admin/attempts/search", "admin_attempts", None, ("admin",), False, "AttemptSearch"),
     ("GET", "/api/admin/audit", "admin_audit", None, ("admin",), False, None),
     ("POST", "/api/admin/fusion/policy", "admin_policy", None, ("admin",), False, "PolicyChange"),
@@ -62,6 +65,7 @@ ROUTES = [
 ]
 
 SCHEMAS = {
+    "AttemptDeletion": "9c5fdaf2d0f2",
     "AttemptSearch": "851fd2975e4a",
     "Credentials": "5609baba1730",
     "FaceEnrolment": "ddb89bde9c7f",
@@ -74,6 +78,7 @@ SCHEMAS = {
     "FusionIdentification": "1d0897c68a77",
     "FusionVerification": "45a72b5ac180",
     "LanguageChange": "ea2be26793a9",
+    "MatchingDeletion": "aa61d9673415",
     "NewAdministrator": "6b6f6495df9b",
     "NewPassword": "6d756741f900",
     "PasswordChange": "16443c0bc790",

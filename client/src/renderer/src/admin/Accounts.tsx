@@ -15,6 +15,7 @@ import { Notice } from '../ui/Notice'
 import { withRatios } from '../ui/ratios'
 import { Tag } from '../ui/Tag'
 import { AdminHead } from './AdminHead'
+import { PasswordPop, Problem } from './PasswordPop'
 
 export interface AccountRow {
   id: string
@@ -149,40 +150,24 @@ function StatusControl({ row, changed }: { row: AccountRow; changed(): Promise<v
   const { call, t } = useSession()
   const s = t.statusChange
   const [open, setOpen] = useState(false)
-  const [password, setPassword] = useState('')
-  const [problem, setProblem] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
   const pill = useRef<HTMLButtonElement>(null)
-  const pop = useFloating<HTMLFormElement>(open, pill, 'start')
   const id = useId()
   const next = row.status === 'active' ? 'disabled' : 'active'
   const title = next === 'disabled' ? s.disable : s.enable
   useDismiss(open, () => close(false), box)
 
-  // The password's field holds the focus while the popover is open, and again after a refusal.
-  useEffect(() => {
-    if (open) pop.current?.querySelector('input')?.focus({ preventScroll: true })
-  }, [open, problem, pop])
-
   function close(focus = true) {
     setOpen(false)
-    setPassword('')
-    setProblem(null)
     if (focus) pill.current?.focus()
   }
 
-  async function apply(event: FormEvent) {
-    event.preventDefault()
-    setBusy(true)
-    setProblem(null)
+  async function apply(password: string): Promise<string | null> {
     const result = await call('setStatus', { password, status: next }, row.id)
-    setBusy(false)
-    setPassword('')
-    if (result.ok) {
-      close()
-      await changed()
-    } else setProblem(errorText(result, t))
+    if (!result.ok) return errorText(result, t)
+    close()
+    await changed()
+    return null
   }
 
   return (
@@ -196,50 +181,14 @@ function StatusControl({ row, changed }: { row: AccountRow; changed(): Promise<v
       </button>
       <AnimatePresence>
         {open && (
-          <motion.form
-            ref={pop}
-            id={id}
-            role="dialog"
-            aria-label={`${title.before}${row.username}${title.after}`}
-            className="pop pop--floating glass"
-            onSubmit={apply}
-            noValidate
-            initial={{ opacity: 0, scale: 0.96, y: -4 }}
-            animate={{ opacity: 1, scale: 1, y: 0, transition: tween(D.menuIn) }}
-            exit={{ opacity: 0, scale: 0.98, transition: tween(D.menuOut) }}
-          >
-            <div className="pop__top">
-              <p className="pop__title"><span>{title.before}<bdi>{row.username}</bdi>{title.after}</span></p>
-              <IconButton icon="close" label={s.close} onClick={() => close()} tip={false} />
-            </div>
-            <p className="pop__text">{withRatios(next === 'disabled' ? s.disableText : s.enableText)}</p>
-            <PasswordField label={t.confirmPassword} value={password} onChange={setPassword} autoComplete="current-password" />
-            <Problem text={problem} />
-            <div className="pop__actions">
-              <button type="button" className="quiet small" onClick={() => close()}>{t.cancel}</button>
-              <button type="submit" className={next === 'disabled' ? 'danger small' : 'primary small'} disabled={!password || busy}>
-                {next === 'disabled' ? t.disable : t.enable}
-              </button>
-            </div>
-          </motion.form>
+          <PasswordPop key="pop" id={id} anchor={pill} side="start" label={`${title.before}${row.username}${title.after}`}
+            title={<>{title.before}<bdi>{row.username}</bdi>{title.after}</>}
+            text={withRatios(next === 'disabled' ? s.disableText : s.enableText)}
+            confirm={next === 'disabled' ? t.disable : t.enable} busyText={next === 'disabled' ? t.disable : t.enable}
+            tone={next === 'disabled' ? 'danger' : 'primary'} closeLabel={s.close} onConfirm={apply} onClose={() => close()} />
         )}
       </AnimatePresence>
     </span>
-  )
-}
-
-// A refusal inside a popover: it arrives under the field it is about, and the actions make room for it.
-function Problem({ text }: { text: string | null }) {
-  return (
-    <AnimatePresence initial={false}>
-      {text !== null && (
-        <motion.p key={text} className="inline-problem" role="alert" initial={{ opacity: 0, y: -4 }}
-          animate={{ opacity: 1, y: 0, transition: tween(D.enter) }} exit={{ opacity: 0, transition: tween(D.exit) }}>
-          <Icon name="alert" />
-          {text}
-        </motion.p>
-      )}
-    </AnimatePresence>
   )
 }
 

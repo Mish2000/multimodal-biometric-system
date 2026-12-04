@@ -1,6 +1,7 @@
 // H12 in Light Table 3 (H22, 2026-11-29): the audit log, every change made in the area, newest first, by day as the
 // attempt history is; it can be read and never changed. A threshold's change (H63) names its method, and what changed
-// is behind the row's info control. The list scrolls under its header and the page stays still.
+// is behind the row's info control. Attempts deleted (H65) are counted, and which ones, by the attempt or by the
+// filters, is behind the same control. The list scrolls under its header and the page stays still.
 import { AnimatePresence } from 'motion/react'
 import { useLayoutEffect, useState } from 'react'
 import { Arriving, InfoTip, Waiting } from '../motion/parts'
@@ -8,6 +9,7 @@ import { useSession } from '../session'
 import { errorText, type Texts } from '../texts'
 import { Notice } from '../ui/Notice'
 import { AdminHead } from './AdminHead'
+import type { HistoryFilters } from '../../../shared/bridge'
 import { dayOf, METHODS } from './History'
 
 export interface AuditRow {
@@ -15,13 +17,17 @@ export interface AuditRow {
   administrator: string
   action: string
   target: string
-  detail?: ThresholdDetail | PolicyDetail | null
+  detail?: ThresholdDetail | PolicyDetail | AttemptsDetail | null
 }
 // H63: a threshold's change.
 interface ThresholdDetail { from: number; to: number; provisional: boolean; origin: string }
 // H64: a new version of the combined test's policy, from the one before.
 interface PolicyVersion { version: number; weights: { fingerprint: number; face: number; voice: number }; threshold: number }
 interface PolicyDetail { from: PolicyVersion; to: PolicyVersion; origin: string }
+// H65: attempts deleted: one, described by its outcome, or every attempt the filters matched.
+interface DeletedAttempt { kind: string; at: string; user: string | null; type: HistoryType; mode: 'verify' | 'identify'; method: string | null; accepted: boolean }
+interface AttemptsDetail { count: number; attempt?: DeletedAttempt; filters?: Partial<Record<keyof HistoryFilters, string>> }
+type HistoryType = 'fingerprint' | 'face' | 'voice' | 'combined'
 
 const PAIRS = new Set(['opencv-sift', 'pore-sift', 'learned-pore'])
 const time = (iso: string, t: Texts) => new Date(iso).toLocaleTimeString(t.dateLocale, { hour: '2-digit', minute: '2-digit' })
@@ -109,6 +115,17 @@ export function AdminAudit() {
 function AuditTarget({ entry }: { entry: AuditRow }) {
   const { t } = useSession()
   const value = (n: number) => n.toLocaleString(t.dateLocale, { maximumFractionDigits: 3 })
+  if (entry.action === 'delete_attempts' && entry.detail) {
+    const gone = entry.detail as AttemptsDetail
+    return (
+      <span className="audit__target">
+        <span>{t.auditAttempts(gone.count.toLocaleString(t.dateLocale), gone.count)}</span>
+        <InfoTip label={t.auditAbout} align="end" floating>
+          <p className="popover__text audit__detail">{gone.attempt ? attemptWords(gone.attempt, t) : filterWords(gone.filters ?? {}, t)}</p>
+        </InfoTip>
+      </span>
+    )
+  }
   if (entry.action === 'change_fusion_policy' && entry.detail) {
     const change = entry.detail as PolicyDetail
     const version = (v: PolicyVersion) => t.auditVersion(v.version, [v.weights.fingerprint, v.weights.face, v.weights.voice].join(', '), value(v.threshold))
@@ -134,4 +151,28 @@ function AuditTarget({ entry }: { entry: AuditRow }) {
       </InfoTip>
     </span>
   )
+}
+
+const day = (iso: string, t: Texts) => new Date(iso).toLocaleDateString(t.dateLocale, { day: 'numeric', month: 'long', year: 'numeric' })
+
+// H65: the one attempt deleted, in words: its test, whose it was, when, and its decision.
+function attemptWords(attempt: DeletedAttempt, t: Texts): string {
+  const h = t.history
+  const test = `${h.types[attempt.type]} ${attempt.mode === 'verify' ? '1:1' : '1:N'}${attempt.method ? `, ${(METHODS as Record<string, string>)[attempt.method] ?? attempt.method}` : ''}`
+  return t.auditAttempt(test, attempt.user ?? h.unknownUser, `${day(attempt.at, t)} ${time(attempt.at, t)}`, h.decision[attempt.mode][attempt.accepted ? 1 : 0])
+}
+
+// H65: the filters a deletion matched, in the words of the history's own pills.
+function filterWords(filters: AttemptsDetail['filters'] & object, t: Texts): string {
+  const h = t.history
+  const words: string[] = []
+  if (filters.since) words.push(t.auditSince(day(filters.since, t)))
+  if (filters.until) words.push(t.auditUntil(day(filters.until, t)))
+  if (filters.user) words.push(h.set(h.user, filters.user))
+  if (filters.type) words.push(h.set(h.filter.type, h.types[filters.type as HistoryType] ?? filters.type))
+  if (filters.mode) words.push(h.modes[filters.mode as 'verify' | 'identify'] ?? filters.mode)
+  if (filters.method) words.push(h.set(h.filter.method, (METHODS as Record<string, string>)[filters.method] ?? filters.method))
+  if (filters.result) words.push(h.set(h.filter.result, h.resultsShort[filters.result as 'accepted' | 'rejected'] ?? filters.result))
+  if (filters.source) words.push(h.set(h.filter.source, h.sources[filters.source as 'device' | 'file'] ?? filters.source))
+  return t.auditFilters(words.join(', '))
 }

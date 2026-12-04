@@ -19,6 +19,9 @@ export const ROUTES = {
   setStatus: ['POST', '/api/admin/accounts/{id}/status'],
   audit: ['GET', '/api/admin/audit'],
   attempts: ['POST', '/api/admin/attempts/search'], // H61: the filters travel in the body
+  // H65: deleting from the history, with the administrator's password: one row, or every row its filters match.
+  deleteAttempt: ['POST', '/api/admin/attempts/delete'],
+  deleteAttempts: ['POST', '/api/admin/attempts/delete-matching'],
   reports: ['POST', '/api/admin/reports'], // H62: the filters and the PC's time zone in the body
   // H63: a method's threshold, one of THRESHOLD_METHODS in place of {method}: its preview, then the change.
   thresholdPreview: ['POST', '/api/admin/thresholds/{method}/preview'],
