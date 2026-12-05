@@ -3357,3 +3357,39 @@ The client's tests: 287 (1 new: a server started by hand is used when the settin
 the type checks, the lint and the build passed. The offscreen check does not reach this code: a stand-in tells the page
 the server's state (H67). The manual check passed on 2026-12-05: the client started its own server, reached sign-in
 and stopped the server when it closed; with a server started by hand it reached sign-in and left that server running.
+
+## 2026-12-06: the fingerprint methods across sittings on the HiScan PRO
+
+- **H70** Approved on 2026-12-05: an evaluation of the three fingerprint methods on the HiScan PRO across sittings,
+  after the researcher found that 1:1 passes on the day of enrolment and fails on later days, even with OpenCV SIFT.
+  - What a first look at the system's own data showed (one person, his own fingers, only captures whose finger is
+    certain): OpenCV SIFT accepted 40 of 42 pairs of placements from one sitting (median 381 matched points) but 3 of
+    54 pairs from different sittings, one day to eight weeks apart (medians 10 to 27 against its threshold of 57), and
+    the score did not fall further with more days. Across sittings the pore methods held better: an enrolment
+    compared with an enrolment of the same finger from another sitting passed Pore CNN's threshold in 4 of 6
+    comparisons and OpenCV SIFT's in 1 of 6. The pore methods' thresholds on the HiScan PRO (37 and 21, set from one
+    sitting, H10) accepted 17 and 7 of 1,188 pairs of different fingers. H10's set A, all from one sitting, could not
+    show this.
+  - Protocol: the researcher's ten fingers, captured through the client, so that each capture is a real enrolment or
+    1:1 verification with its quality gate (a scenario evaluation); offline, every pair of captures is compared by
+    every method through the system's engines (a technology evaluation of the same captures, as ISO/IEC 19795
+    separates the two). Day 0 (the night of 2026-12-05): every finger enrolled (H33). Days 1, 3, 7 and 14: two 1:1
+    verifications of every finger with OpenCV SIFT. In the sittings of days 1 and 7 also the right thumb and the left
+    index with a light touch, a firm press, a dry finger after washing and drying, and a slightly moistened one, two
+    verifications each. A short note on the hands for every sitting. The earlier captures join as earlier sittings:
+    the second set (2026-10-19, the OEM route) and November's enrolments and verifications; the first set (2026-09-09,
+    the vendor's save) is reported apart.
+  - Analysis: pairs of the same finger within one sitting and across sittings, by the days between them; pairs of
+    different fingers for the highest score of each method. Thresholds and enrolment rules are chosen on the sittings
+    up to day 3 and checked on days 7 and 14. The rules compared: today's enrolment, enrolments from two sittings, and
+    a template updated after a confident match; and a check for faint captures, which every method failed in the
+    first look and NFIQ 2 did not catch. Each comparison is also counted with a check of its geometry: two 1000 ppi
+    captures of one finger map onto each other at a scale near 1. On day 0 the only two pairs of different fingers
+    above OpenCV SIFT's threshold (63 and 59 against 57) passed through degenerate transforms, which mapped all their
+    matches onto one point or one line of the other capture.
+  - Data: the captures stay sealed in the system's database and are opened in memory only, by the comparison tool;
+    only aggregate numbers are published, in `docs/hiscan-methods.md`, as in H10. A few samples of another person in
+    the database are left out. Nothing is downloaded, and the research repository is not changed.
+  - Limits: one person, whose other fingers are the different-finger pairs, so no FAR can be set from these numbers.
+    What follows from them (the pore methods' thresholds on the HiScan PRO, the method that decides 1:1 after the day
+    of enrolment, the enrolment rule, a check for faint captures) is decided and recorded on its own.
