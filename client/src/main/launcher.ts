@@ -227,12 +227,13 @@ export class Launcher {
     this.lines = []
     this.log = ''
     this.settings = this.read() // setup may have run since the client opened
-    const python = this.settings.python
-    if (python === null || !existsSync(python)) return this.fail('not_set_up')
+    // The port is asked first: a server started by hand needs no python named here (H67, 2026-12-05).
     const ask = this.options.probe ?? ((base: string) => probe(base))
     const first = await ask(this.url)
     if (first === 'ours') return this.set({ phase: 'ready', managed: true }) // started by hand: used, and left running
     if (first === 'other') return this.fail('port_taken')
+    const python = this.settings.python
+    if (python === null || !existsSync(python)) return this.fail('not_set_up')
     const child = this.spawnServer(python)
     const since = Date.now()
     while (Date.now() - since < this.limits.start) {

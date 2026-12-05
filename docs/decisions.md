@@ -3341,3 +3341,19 @@ visitor anything the roadmap and its note do not, so it is removed. No decision 
   - Where it is kept: a video plays in a README only when it is uploaded through GitHub's editor, so it is kept there,
     outside git, and the README names it by its link. The scripts that recorded and joined it stay local.
   - No code changed, so no manual check (2026-11-15).
+
+## 2026-12-05: a server started by hand is used without the client's settings
+
+Approved on 2026-12-05, after the client stopped at "not set up" on this PC while a server started by hand answered.
+H67 says that a server that already answers on the port is used and left running, but the client first checked that
+`local/server.toml` names the server environment's python.exe, which `setup` adds since H67, and refused without it.
+This PC's settings were written on 2026-11-05 and `setup` had not run since, so the client never reached sign-in.
+
+- The client now asks the port first, and needs the python only to start a server itself. When no server answers, a
+  missing python still says that the system is not set up (H67).
+- This PC's settings now name the python, added as `setup` adds it.
+
+The client's tests: 287 (1 new: a server started by hand is used when the settings name no python, or a missing one),
+the type checks, the lint and the build passed. The offscreen check does not reach this code: a stand-in tells the page
+the server's state (H67). The manual check passed on 2026-12-05: the client started its own server, reached sign-in
+and stopped the server when it closed; with a server started by hand it reached sign-in and left that server running.

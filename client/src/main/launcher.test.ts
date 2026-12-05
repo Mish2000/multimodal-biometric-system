@@ -172,6 +172,20 @@ describe('starting the server', () => {
     expect(child.stdinClosed).toBe(false)
   })
 
+  it('uses a server started by hand even when the settings name no python, or a missing one', async () => {
+    writeFileSync(join(root, 'local', 'server.toml'), 'server_port = 55433\n')
+    answers = ['ours']
+    const started = launcher()
+    await started.start()
+    expect(started.state).toEqual({ phase: 'ready', managed: true })
+    writeFileSync(join(root, 'local', 'server.toml'), `server_python = "${root}/nowhere/python.exe"\n`.replaceAll('\\', '/'))
+    const again = launcher()
+    await again.start()
+    expect(again.state).toEqual({ phase: 'ready', managed: true })
+    expect(spawned).toHaveLength(0)
+    expect(again.owned).toBe(false)
+  })
+
   it('never starts one while MBS_SERVER_URL names the server', async () => {
     const started = launcher('http://127.0.0.1:61000')
     expect(started.url).toBe('http://127.0.0.1:61000')
