@@ -317,7 +317,7 @@ One current enrolment per subject, modality and finger: a unique index over
 | `width`, `height` | `smallint` | images only |
 | `ppi` | `smallint` | fingerprints only: 1000 (H7) |
 | `duration_ms` | `integer` | voices only |
-| `checks` | `jsonb` | fingerprints: H7's four checks, each with its measured value and whether it passed, then NFIQ 2's quality score against its minimum (H33); faces: H48's four checks (one face, YuNet's score, the whole face inside, its width), each with its value; voices: H54's three checks (the length, the seconds of speech above the room's noise, the share of clipped samples), each with its value |
+| `checks` | `jsonb` | fingerprints: H7's four checks, each with its measured value and whether it passed, then NFIQ 2's quality score against its minimum (H33) with the print's brightness, and since H73 the press: that brightness against its range of 90 to 180; faces: H48's four checks (one face, YuNet's score, the whole face inside, its width), each with its value; voices: H54's three checks (the length, the seconds of speech above the room's noise, the share of clipped samples), each with its value |
 | `data` | `bytea` | the sealed file |
 
 An enrolment keeps the three captures that pass its checks: H7's for every

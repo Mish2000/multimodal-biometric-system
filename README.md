@@ -12,7 +12,7 @@
   <img alt=".NET Framework 4.8" src="https://img.shields.io/badge/.NET_Framework-4.8-512BD4?logo=dotnet&logoColor=white">
 </p>
 <p align="center">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-475%20server%20%C2%B7%20288%20client%20%C2%B7%2015%20scanner%20%C2%B7%2045%20engines-2EA44F">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-480%20server%20%C2%B7%20291%20client%20%C2%B7%2015%20scanner%20%C2%B7%2046%20engines-2EA44F">
   <img alt="Cryptography" src="https://img.shields.io/badge/crypto-AES--256--GCM%20%C2%B7%20Argon2id%20%C2%B7%20HMAC-7C3AED">
   <a href="https://github.com/Mish2000/multimodal-biometric-system/actions/workflows/checks.yml"><img alt="Checks" src="https://github.com/Mish2000/multimodal-biometric-system/actions/workflows/checks.yml/badge.svg?branch=main"></a>
 </p>
@@ -116,7 +116,7 @@ checked 1000 ppi images.
 <td valign="top">
 
 **📜 Every decision on record**<br>
-Each design choice is numbered (H1 to H72), dated, and cited in the code and the commits.
+Each design choice is numbered (H1 to H73), dated, and cited in the code and the commits.
 
 </td>
 <td valign="top">

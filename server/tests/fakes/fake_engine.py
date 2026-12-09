@@ -2,7 +2,8 @@
 (engines/protocol.py). A fake capture is b"FAKEPNG:q<score>:<finger><n>": its quality is the score (255 for
 "not computed"), and two captures match (score 90) when their labels start with the same finger letter,
 otherwise score 5. H71: OpenCV SIFT's engine also answers `compare_geometry`, SIFT + geometry's comparison of the
-same templates (40 for the same finger letter, otherwise 2).
+same templates (40 for the same finger letter, otherwise 2). H73: the quality engine also measures the print's
+brightness, 128 unless the label sets it after the score (b"FAKEPNG:q64b200:A1"), and answers `brightness` alone.
 
     python fake_engine.py quality|sift
 """
@@ -23,14 +24,24 @@ LEARNED = sys.argv[1] == "learned"
 def label(data: bytes) -> tuple[int, str]:
     text = data.decode()
     assert text.startswith("FAKEPNG:q"), text
-    score, name = text[len("FAKEPNG:q"):].split(":", 1)
-    return int(score), name
+    measured, name = text[len("FAKEPNG:q"):].split(":", 1)
+    return int(measured.partition("b")[0]), name
+
+
+def brightness(data: bytes) -> float:
+    """H73: the print's brightness, 128 unless the label sets it after the score: FAKEPNG:q64b200:A1."""
+    label(data)
+    return float(data.decode()[len("FAKEPNG:q"):].split(":", 1)[0].partition("b")[2] or 128)
 
 
 def quality(_header, parts):
     score, _ = label(parts[0])
     valid = 0 <= score <= 100
-    return {"score": score if valid else None, "valid": valid, "code": score}, b""
+    return {"score": score if valid else None, "valid": valid, "code": score, "brightness": brightness(parts[0])}, b""
+
+
+def press(_header, parts):
+    return {"brightness": brightness(parts[0])}, b""
 
 
 def extract(_header, parts):
@@ -82,7 +93,7 @@ def compare_geometry(header, parts):
 
 
 if sys.argv[1] == "quality":
-    protocol.serve({"engine": "nfiq2", "version": "2.3.0", "model_hash": "fake"}, {"quality": quality})
+    protocol.serve({"engine": "nfiq2", "version": "2.3.0", "model_hash": "fake"}, {"quality": quality, "brightness": press})
 else:
     protocol.serve({"algorithm": "learned-pore" if LEARNED else "pore-sift" if PORE else "opencv-sift",
                     "version": "606c8d33a7a27570b5bb55cca8248259b9b6ba8a"},

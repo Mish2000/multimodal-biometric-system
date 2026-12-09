@@ -87,6 +87,21 @@ def test_quality_rejections_require_a_lift_and_never_create_attempts(fp_client, 
         assert len(db.scalars(select(Attempt)).all()) == 1
 
 
+@pytest.mark.parametrize("probe,press", [
+    ("q60b60:B1", {"advice": "lighter", "brightness": 60.0, "enrolment": 128.0}),
+    ("q60b200:B1", {"advice": "firmer", "brightness": 200.0, "enrolment": 128.0}),
+    ("q60b150:B1", None), ("q60b60:A4", None)])
+def test_a_rejection_says_how_to_press_when_the_print_is_far_from_the_enrolments(fp_client, script, probe, press):
+    """H73: after a rejected verification, a print more than 45 darker or fainter than the enrolment's capture the
+    result shows (the stand-in's 128) says how to press; a near one says nothing, and an accepted one is not
+    measured."""
+    token = enrolled(fp_client, script)
+    plan(script, finger(probe))
+    result = verify(fp_client, token)[-1]
+    assert result["type"] == "verified" and result["accepted"] is probe.endswith("A4")
+    assert result["press"] == press
+
+
 def test_only_the_users_selected_current_finger_is_compared(fp_client, script, databases):
     token = enrolled(fp_client, script)
     assert verify(fp_client, token, 2)[-1] == {"type": "failed", "error": "not_enrolled"}

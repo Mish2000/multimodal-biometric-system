@@ -2028,6 +2028,26 @@ describe('fingerprint enrolment (H33)', () => {
     expect(within(why).getByText('Placement 3 did not match the others.')).toBeTruthy()
   })
 
+  it('asks for a placement again with how to press when its print is very dark or very faint (H73)', async () => {
+    const press = (brightness: number) => ({ name: 'press', passed: false, detail: `print brightness ${brightness} (between 90 and 180)`, brightness })
+    server.enrolment = [
+      STARTED,
+      { type: 'place', placement: 1, kept: 0 }, { type: 'checking' },
+      { type: 'rejected', reason: 'press', press: 'lighter', image: 'AAAA', checks: [...CHECKS, press(60)], score: 64, minimum: 35 },
+      { type: 'lift' },
+    ]
+    await openFingerprint()
+    fireEvent.click(within(screen.getByRole('group', { name: 'Right hand' })).getByRole('button', { name: 'Thumb' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Enrol this finger' }))
+    expect(await screen.findByText('The print is very dark: press more lightly')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Lift the finger' })).toBeTruthy()
+    act(() => server.emitEnrolment({ type: 'place', placement: 1, kept: 0 }))
+    act(() => server.emitEnrolment({ type: 'checking' }))
+    act(() => server.emitEnrolment({ type: 'rejected', reason: 'press', press: 'firmer', image: 'AAAA', checks: [...CHECKS, press(200)], score: 70, minimum: 35 }))
+    act(() => server.emitEnrolment({ type: 'lift' }))
+    expect(await screen.findByText('The print is very faint: press a little more firmly')).toBeTruthy()
+  })
+
   it('says why a capture was not kept, words a failure, and tries again', async () => {
     server.enrolment = [
       STARTED,
@@ -2225,6 +2245,17 @@ describe('fingerprint verification (H35)', () => {
     expect(await screen.findByRole('heading', { name: 'Fingerprint does not match' })).toBeTruthy()
     expect(screen.getByText(/Check that you selected the correct finger/)).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('says how to press after a non-match whose print was far from the enrolment’s (H73)', async () => {
+    server.fingers = [7]
+    server.verification = [{ ...VERIFIED, accepted: false, score: 4,
+      comparisons: VERIFIED.comparisons.map((p) => ({ ...p, score: 4, accepted: false })),
+      press: { advice: 'lighter', brightness: 62, enrolment: 129 } }]
+    await startVerification()
+    expect(await screen.findByRole('heading', { name: 'Fingerprint does not match' })).toBeTruthy()
+    expect(screen.getByText('You pressed much harder than when you enrolled this finger. Try again with a lighter touch.')).toBeTruthy()
+    expect(screen.queryByText(/Check that you selected the correct finger/)).toBeNull()
   })
 
   it('guides a quality retry and reports a cancelled run without a result', async () => {

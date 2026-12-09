@@ -57,6 +57,12 @@ METHODS = (OPENCV_SIFT, SIFT_GEOMETRY, PORE_SIFT, LEARNED_PORE)  # what 1:1 and 
 REFEREE = SIFT_GEOMETRY
 PLACEMENTS = 3  # H6, H9, H15
 QUALITY_MINIMUM = 35  # NFIQ 2.3, provisional (H33): none of the researcher's 40 captures scored below it
+# H73: the print's brightness (the quality engine's mean gray of its textured blocks, 0 black to 255 white) shows the
+# press: a firmer press gives a darker print. An enrolment keeps a placement only between these, and a rejected 1:1
+# verification whose print is this far from the enrolment's says how to press. Provisional, from H70 (one person,
+# 50 verifications on the HiScan PRO): every rejection there came from a press far from the enrolment's.
+PRESS_DARKEST, PRESS_FAINTEST = 90.0, 180.0
+PRESS_GAP = 45.0
 MOST_KEPT = 6  # placements kept while looking for three that match each other (H33)
 MOST_CAPTURES = 12  # captures, kept or not, in one enrolment (H33)
 FINGER_WAIT_S = 60
@@ -355,15 +361,56 @@ async def acquire_finger(service: FingerprintService, run: ScannerRun) -> tuple[
 
 
 def capture_quality(service: FingerprintService, header: dict, png: bytes) -> tuple[int | None, list[dict]]:
-    """H33, H35: the same quality gate for every capture. Invalid NFIQ values never pass."""
+    """H33, H35: the same quality gate for every capture. Invalid NFIQ values never pass. H73: the quality check also
+    carries the print's brightness, which gates only an enrolment's placements."""
     reply, _ = service.quality.request({"op": "quality"}, [png])
     score = reply.get("score")
     if not (reply.get("valid") is True and type(score) is int and 0 <= score <= 100):
         score = None
     quality = _check("quality", score is not None and score >= service.quality_minimum,
                      f"NFIQ 2 score {score if score is not None else 'not computed'} "
-                     f"(at least {service.quality_minimum})", score=score)
+                     f"(at least {service.quality_minimum})", score=score, brightness=brightness_of(reply))
     return score, [*header.get("checks", []), quality]
+
+
+def brightness_of(reply: dict) -> float | None:
+    """H73: the print's brightness as the quality engine answered it; None when it found no print or sent none, and a
+    value that is not a gray level is the engine's failure."""
+    value = reply.get("brightness")
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value) or not 0 <= value <= 255:
+        raise EngineError("invalid brightness")
+    return float(value)
+
+
+def _press_check(brightness: float, passed: bool) -> dict:
+    return _check("press", passed, f"print brightness {brightness:.0f} (between {PRESS_DARKEST:.0f} and "
+                                   f"{PRESS_FAINTEST:.0f})", brightness=brightness)
+
+
+def press_advice(brightness: float | None) -> str | None:
+    """H73: how an enrolment's placement should be pressed again: lighter for a very dark print, firmer for a very faint
+    one, None inside the range or when the brightness is not known."""
+    if brightness is None:
+        return None
+    if brightness < PRESS_DARKEST:
+        return "lighter"
+    return "firmer" if brightness > PRESS_FAINTEST else None
+
+
+def press_hint(service: FingerprintService, probe: bytes, enrolled: bytes) -> dict | None:
+    """H73: after a rejected 1:1 verification, how the press differed from the enrolment's: the brightness of the new
+    capture and of the enrolment's capture the result shows, when they are more than PRESS_GAP apart."""
+    values = []
+    for data in (probe, enrolled):
+        reply, _ = service.quality.request({"op": "brightness"}, [data])
+        values.append(brightness_of(reply))
+    probe_value, enrolled_value = values
+    if probe_value is None or enrolled_value is None or abs(probe_value - enrolled_value) <= PRESS_GAP:
+        return None
+    return {"advice": "lighter" if probe_value < enrolled_value else "firmer", "brightness": probe_value,
+            "enrolment": enrolled_value}
 
 
 @dataclass
@@ -448,10 +495,18 @@ async def _enrol(service, databases, keys, subject, finger, run) -> AsyncGenerat
         except EngineError:
             yield {"type": "failed", "error": "engine_unavailable"}
             return
+        advice = press_advice(checks[-1].get("brightness")) if checks[-1]["passed"] else None
         if not checks[-1]["passed"]:
             yield {"type": "rejected", "reason": "quality", "image": base64_text(png), "checks": checks, "score": score,
                    "minimum": service.quality_minimum}
+        elif advice is not None:
+            # H73: a very dark or very faint print is placed again, as a low quality is, with how to press.
+            yield {"type": "rejected", "reason": "press", "press": advice, "image": base64_text(png),
+                   "checks": [*checks, _press_check(checks[-1]["brightness"], False)], "score": score,
+                   "minimum": service.quality_minimum}
         else:
+            if checks[-1].get("brightness") is not None:  # H73: the kept placement's press, with its checks
+                checks = [*checks, _press_check(checks[-1]["brightness"], True)]
             placement += 1
             try:
                 reply, parts = await run_in_threadpool(service.sift.request, {"op": "extract"}, [png])

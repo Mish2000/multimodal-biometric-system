@@ -226,7 +226,7 @@ export function MatchResult({ result, view, image, tilted = false, shared = fals
           </span>
         </div>
       </div>
-      {!result.accepted && <p className={later('match-note')}>{v.retryHint}</p>}
+      {!result.accepted && <p className={later('match-note')}>{result.press ? v.pressHint[result.press.advice] : v.retryHint}</p>}
     </div>
   )
 }

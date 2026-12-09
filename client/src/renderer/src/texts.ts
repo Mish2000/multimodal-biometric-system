@@ -223,6 +223,8 @@ const en = {
       kept: (placement: number) => `Placement ${placement} kept`,
       refused: (score: number | null, minimum: number) =>
         score === null ? `The quality could not be measured; at least ${minimum} is needed` : `Quality ${score}; at least ${minimum} is needed`,
+      // H73: a placement refused for its print's brightness.
+      pressRefused: { lighter: 'The print is very dark: press more lightly', firmer: 'The print is very faint: press a little more firmly' } as Record<string, string>,
       another: 'They don’t all match yet: one more placement',
       matched: 'They match',
       matchedLine: (placements: string) => `Placements ${placements} match each other`,
@@ -400,6 +402,11 @@ const en = {
       rejected: 'Fingerprint does not match',
       explanation: (score: number, threshold: number) => `The highest of the three scores is ${score}. A match requires a score above ${threshold}.`,
       retryHint: 'Check that you selected the correct finger. Place it flat and cover the scanner glass as you did at enrolment.',
+      // H73: after a rejection whose print was far from the enrolment's, in place of the hint above.
+      pressHint: {
+        lighter: 'You pressed much harder than when you enrolled this finger. Try again with a lighter touch.',
+        firmer: 'You pressed much more lightly than when you enrolled this finger. Try again, pressing a little more firmly.',
+      } as Record<string, string>,
       again: 'Verify again',
       changeMethod: 'Change method',
       image: 'The new fingerprint capture',
@@ -467,7 +474,7 @@ const en = {
     cancel: 'Cancel',
     tryAgain: 'Try again',
     back: 'Back to the fingers',
-    checks: { size: 'Size', resolution: 'Resolution', 'ridge texture': 'Ridge texture', 'fine detail': 'Native fine detail', quality: 'Quality (NFIQ 2)' } as Record<string, string>,
+    checks: { size: 'Size', resolution: 'Resolution', 'ridge texture': 'Ridge texture', 'fine detail': 'Native fine detail', quality: 'Quality (NFIQ 2)', press: 'Press' } as Record<string, string>,
     errors: {
       no_finger: 'No finger was placed within a minute.',
       not_lifted: 'The finger was not lifted within half a minute.',
@@ -1601,6 +1608,7 @@ const he: Texts = {
       kept: (placement) => `הנחה ${placement} נשמרה`,
       refused: (score, minimum) =>
         score === null ? `לא ניתן היה למדוד את האיכות; נדרש לפחות ${minimum}` : `איכות ${score}; נדרש לפחות ${minimum}`,
+      pressRefused: { lighter: 'הטביעה כהה מאוד: ללחוץ חלש יותר', firmer: 'הטביעה חלשה מאוד: ללחוץ קצת חזק יותר' },
       another: 'הן עדיין לא כולן מתאימות: עוד הנחה אחת',
       matched: 'הן מתאימות',
       matchedLine: (placements) => `הנחות ${placements} מתאימות זו לזו`,
@@ -1773,6 +1781,10 @@ const he: Texts = {
       rejected: 'לא נמצאה התאמה לטביעת האצבע',
       explanation: (score, threshold) => `הציון הגבוה מבין שלוש ההשוואות הוא ${score}. התאמה דורשת ציון מעל ${threshold}.`,
       retryHint: 'כדאי לוודא שנבחרה האצבע הנכונה. מניחים אותה שטוחה ומכסים את הזכוכית כפי שעשיתם ברישום.',
+      pressHint: {
+        lighter: 'לחצת חזק הרבה יותר מאשר ברישום של האצבע הזו. כדאי לנסות שוב בלחיצה קלה יותר.',
+        firmer: 'לחצת חלש הרבה יותר מאשר ברישום של האצבע הזו. כדאי לנסות שוב בלחיצה קצת חזקה יותר.',
+      },
       again: 'אימות נוסף',
       changeMethod: 'החלפת שיטה',
       image: 'הסריקה החדשה של טביעת האצבע',
@@ -1838,7 +1850,7 @@ const he: Texts = {
     cancel: 'ביטול',
     tryAgain: 'ניסיון נוסף',
     back: 'חזרה לבחירת האצבע',
-    checks: { size: 'גודל', resolution: 'רזולוציה', 'ridge texture': 'מרקם רכסים', 'fine detail': 'פרטים עדינים של 1000 ppi', quality: 'איכות (NFIQ 2)' },
+    checks: { size: 'גודל', resolution: 'רזולוציה', 'ridge texture': 'מרקם רכסים', 'fine detail': 'פרטים עדינים של 1000 ppi', quality: 'איכות (NFIQ 2)', press: 'עוצמת הלחיצה' },
     errors: {
       no_finger: 'לא הונחה אצבע במשך דקה.',
       not_lifted: 'האצבע לא הורמה במשך חצי דקה.',

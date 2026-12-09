@@ -282,6 +282,8 @@ async def _verify(service, databases, keys, subject, finger, run, algorithm,
         best_pairs = _match_bytes(result, parts, best_score)
     match_view = {"placement": best_placement, "reference_image": base64.b64encode(stored_image).decode("ascii"),
                   "count": score, "pairs": base64.b64encode(best_pairs).decode("ascii")}
+    # H73: after a rejection, how the press differed from that of the enrolment's capture the result shows.
+    press = None if score > reference.threshold else await run_in_threadpool(fp.press_hint, service, png, stored_image)
     yield {"type": "saving"}
     attempt = await run_in_threadpool(_save, databases, keys, subject, reference, png, at, score, duration_ms,
                                       capture_attempt_id)
@@ -290,7 +292,7 @@ async def _verify(service, databases, keys, subject, finger, run, algorithm,
            "threshold_provisional": reference.provisional,
            "threshold_origin": reference.origin, "threshold_changed_at": reference.changed_at,
            "accepted": attempt.accepted, "duration_ms": duration_ms,
-           "comparisons": comparisons, "match_view": match_view,
+           "comparisons": comparisons, "match_view": match_view, "press": press,
            # H59: the capture this attempt compared: taken now, or an earlier attempt's compared again.
            "capture": {"attempt_id": str(capture_attempt_id or attempt.id), "at": captured_at.isoformat(),
                        "reused": capture_attempt_id is not None}}

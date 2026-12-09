@@ -355,7 +355,8 @@ export type EnrolmentEvent =
   | { type: 'started'; finger: number; placements: number; quality_minimum: number; threshold: number; referee?: string; most_kept: number }
   | { type: 'place'; placement: number; kept: number }
   | { type: 'checking' } // H22, flow 3: the finger was captured and the capture is being checked
-  | { type: 'rejected'; reason: 'quality'; image: string; checks: Check[]; score: number | null; minimum: number }
+  // H73: a placement refused for its quality, or for its print's brightness (the press), with how to press again.
+  | { type: 'rejected'; reason: 'quality' | 'press'; press?: PressAdvice; image: string; checks: Check[]; score: number | null; minimum: number }
   | { type: 'kept'; placement: number; image: string; checks: Check[]; keypoints: number; pairs: Pair[] }
   | { type: 'another_placement'; kept: number }
   | { type: 'matched'; placements: number[] } // H22, flow 3: the three that match each other
@@ -395,7 +396,12 @@ export interface VerificationResult {
   comparisons: Array<{ placement: number; score: number; accepted: boolean; computed: boolean }>
   match_view?: MatchViewData
   capture: CaptureOrigin
+  // H73: after a rejection, how the press differed from the enrolment's: the two prints' brightness, 0 black to 255 white.
+  press?: { advice: PressAdvice; brightness: number; enrolment: number } | null
 }
+
+/** H73: how to press the finger next time, from the print's brightness. */
+export type PressAdvice = 'lighter' | 'firmer'
 
 export type VerificationEvent =
   | { type: 'started'; finger: number; threshold: number; quality_minimum: number; references: number; reused?: boolean }

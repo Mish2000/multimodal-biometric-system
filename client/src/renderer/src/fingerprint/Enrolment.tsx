@@ -74,7 +74,7 @@ function next(run: Run, event: EnrolmentEvent, t: Texts): Run {
       return { ...land(run), phase: 'checking', glass: null, refusal: '' }
     case 'rejected':
       return { ...run, glass: { image: event.image, checks: event.checks, refused: true, placement: null },
-        refusal: e.refused(event.score, event.minimum), last: 'refused' }
+        refusal: event.reason === 'press' && event.press ? e.pressRefused[event.press]! : e.refused(event.score, event.minimum), last: 'refused' }
     case 'kept': {
       const placed = land(run)
       return {

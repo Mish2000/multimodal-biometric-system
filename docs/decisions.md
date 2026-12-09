@@ -3499,3 +3499,46 @@ and stopped the server when it closed; with a server started by hand it reached 
     geometry's 141 pairs at the finger's cap, the face and the voice at theirs), where the account's two tests of
     2026-12-02 had been rejected; the attempt history named SIFT + geometry with its threshold, and the combined
     test's report showed version 2 with the earlier tests under the first.
+
+## 2026-12-09: a press hint from the print's brightness
+
+- **H73** Approved on 2026-12-09: the fingerprint's capture tells how hard the finger was pressed, from the print's
+  brightness, and says how to press when the press is likely to fail.
+  - Why, measured on H70's 50 verifications of days 1 and 3 against the enrolments of day 0 (one person, his own
+    fingers): every one that SIFT + geometry rejected (6) came from a press far from the enrolment's. The left ring
+    finger was enrolled with a very light press (brightness 208) and verified with a normal one (140 to 159); the right
+    little finger was enrolled with a normal press (129) and verified with a very firm one (61 to 80). The median gap
+    to the enrolment's brightness was 65 in the rejections and 26 in the passes. NFIQ 2 scored the very light prints
+    59 to 73, well above its minimum of 35. By band, SIFT + geometry passed 16 of 19 verifications below 100 (median
+    24 pairs), 19 of 19 from 100 to 140 (85), 6 of 9 from 140 to 180 (147) and 3 of 3 above 180 (14).
+  - The measure: the print's brightness is the mean gray (0 black, 255 white) of its 16 x 16 pixel blocks with ridge
+    texture, whose gray levels vary by more than 12, on the native capture; a firmer press gives a darker print. The
+    quality engine returns it with NFIQ 2's score, and on its own for an image (`brightness`).
+  - Enrolment: a placement is kept only when its brightness is between 90 and 180, besides NFIQ 2's minimum (H33);
+    otherwise it is placed again, as for a low quality, with "The print is very dark: press more lightly" or "The
+    print is very faint: press a little more firmly". The refused capture counts among the 12, and a kept one stores
+    the press among its checks. Of the 42 placements of his stored enrolments, 6 were outside the range: 3 below it,
+    and the 3 of the left ring finger above it.
+  - 1:1 verification: the brightness never refuses a capture, and the comparison decides. After a rejection, the
+    new capture's brightness is compared with that of the enrolment's capture the result shows (the stored one with
+    the highest score); when they are more than 45 apart, the result says "You pressed much harder than when you
+    enrolled this finger. Try again with a lighter touch." or its opposite, in place of the general hint. On H70's
+    data all 6 rejections would have shown it, each advising a lighter touch.
+  - The range and the gap are provisional, from one person on the HiScan PRO, and not yet an administrator's
+    setting. 1:N and the combined test show no hint for now; existing enrolments are not changed.
+  - Tests: 1 new engine test (a synthetic print on the glass: the empty glass is not counted, and a darker print reads
+    lower), and the quality engine's own run answers the brightness, none for a blank image, and the `brightness`
+    operation; 5 new server tests (an enrolment that places a very dark and a very faint print again with how to
+    press, and stores the press of the kept ones; a rejected verification that advises a lighter or a firmer press,
+    one near the enrolment's that says nothing, and an accepted one that is not measured); 3 new client tests (the
+    enrolment's refusal for the press, and the hint after a non-match in both forms of the verification's result).
+    The engines' 46 tests, the server's 480 (the four local checks with stored captures included), the client's 291,
+    ruff, mypy, the type checks, the lints and the build passed.
+    The offscreen check passed without engines (118 of 118) and with the fingerprint on synthetic prints (177 of
+    177), whose brightness of 142 to 168 keeps them inside the range.
+    The manual check passed on 2026-12-09 in the client, on the scanner, on a test account: a very firm first
+    placement of the right index was placed again with the advice to press more lightly, and the enrolment kept
+    three placements of brightness 113, 140 and 126, each with its press among its checks; then OpenCV SIFT, chosen
+    for the check as the method that rejects more readily, rejected four of five verifications of that finger
+    pressed very firmly (42, 15, 10 and 10 against 57) and accepted one (366), and after a rejection the advice on
+    the press stood in place of the general hint.

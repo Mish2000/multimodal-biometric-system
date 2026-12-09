@@ -251,7 +251,7 @@ export function Verification({ finger, enrolled, algorithm, reuse = null, onLeav
               accepted={result.accepted} verdict={<h2>{result.accepted ? v.accepted : v.rejected}</h2>}
               explanation={v.explanation(result.score, result.threshold)} />
             {result.match_view && run.latest && <MatchView view={result.match_view} image={run.latest.image} algorithm={result.algorithm} />}
-            {!result.accepted && <p>{v.retryHint}</p>}
+            {!result.accepted && <p>{result.press ? v.pressHint[result.press.advice] : v.retryHint}</p>}
           </div>
         )}
         <div className="flow__actions">

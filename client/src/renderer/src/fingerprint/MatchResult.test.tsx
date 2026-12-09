@@ -104,6 +104,14 @@ describe('the result of a fingerprint 1:1 verification on its stage (H22)', () =
     expect(container.querySelector('.match-pair')!.textContent).toBe('')
   })
 
+  it('says how to press in place of the general hint when the print was far from the enrolment’s (H73)', async () => {
+    render(<MatchResult result={{ ...result(false), press: { advice: 'firmer', brightness: 205, enrolment: 130 } }} view={view}
+      image="bmV3" />)
+    await act(flush)
+    expect(screen.getByText(v.pressHint.firmer!).className).toBe('match-later match-note')
+    expect(screen.queryByText(v.retryHint)).toBeNull()
+  })
+
   it('keeps the climbing count out of what a screen reader says', async () => {
     const { container } = await shown()
     expect(container.querySelector('.match-count')!.getAttribute('aria-hidden')).toBe('true')

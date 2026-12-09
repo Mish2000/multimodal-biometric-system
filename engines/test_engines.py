@@ -119,6 +119,21 @@ def test_the_500_ppi_copy_is_the_mean_of_each_block():
     assert nfiq2_quality.to_500(np.zeros((1000, 1000), np.uint8)).shape == (500, 500)
 
 
+def test_the_prints_brightness_is_the_mean_gray_of_its_textured_blocks():
+    """H73: the empty glass around a print does not count, and a firmer press (a darker print) reads lower."""
+    glass = np.full((1000, 1000), 250, np.uint8)
+    assert nfiq2_quality.brightness(glass) is None
+    light, firm = glass.copy(), glass.copy()
+    # A print of 25 x 25 blocks on the grid, gray about 128; edge blocks that also hold glass would count as print.
+    light[208:608, 304:704] = ridges(400, seed=2)
+    firm[208:608, 304:704] = (ridges(400, seed=2) * 0.6).astype(np.uint8)  # the same ridges, darker
+    measured = nfiq2_quality.brightness(light)
+    assert measured is not None and abs(measured - float(ridges(400, seed=2).mean())) < 0.1
+    darker = nfiq2_quality.brightness(firm)
+    assert darker is not None and darker < measured - 40
+    assert measured == round(measured, 1)
+
+
 @needs_research
 def test_extraction_from_memory_equals_the_research_function(tmp_path):
     from fpl3.algorithms import opencv_sift as research
@@ -182,8 +197,11 @@ def test_the_quality_engine_loads_the_model_and_scores():
         assert ready["ok"] and ready["version"] == "2.3.0" and ready["model_hash"] == nfiq2_quality.MODEL_HASH
         reply, _ = ask(engine, {"op": "quality"}, png(ridges(seed=4)))
         assert reply["ok"] and (reply["valid"] is False or 0 <= reply["score"] <= 100)
+        assert reply["brightness"] == nfiq2_quality.brightness(ridges(seed=4))  # H73
         blank, _ = ask(engine, {"op": "quality"}, png(np.full((1000, 1000), 255, np.uint8)))
-        assert blank["ok"] and (blank["valid"] is False or blank["score"] < 35)
+        assert blank["ok"] and (blank["valid"] is False or blank["score"] < 35) and blank["brightness"] is None
+        alone, _ = ask(engine, {"op": "brightness"}, png(ridges(seed=4)))
+        assert alone["ok"] and alone["brightness"] == reply["brightness"]
     finally:
         engine.stdin.close()
         assert engine.wait(30) == 0

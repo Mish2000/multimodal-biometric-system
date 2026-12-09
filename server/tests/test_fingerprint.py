@@ -129,8 +129,12 @@ def test_three_matching_placements_are_sealed_and_kept(fp_client, script, databa
     assert (enrolment.subject_id, enrolment.modality, enrolment.finger, enrolment.replaced_at) == (subject, "fingerprint", 7, None)
     assert [s.placement for s in samples] == [1, 2, 3] and len(templates) == 3
     assert samples[0].checks is not None
-    assert [c["name"] for c in samples[0].checks] == ["size", "resolution", "ridge texture", "fine detail", "quality"]
-    assert samples[0].checks[-1]["score"] == 64
+    # H73: the press follows the quality, with the print's brightness (the stand-in measures 128 unless told).
+    assert [c["name"] for c in samples[0].checks] == [
+        "size", "resolution", "ridge texture", "fine detail", "quality", "press"]
+    assert samples[0].checks[-2]["score"] == 64 and samples[0].checks[-2]["brightness"] == 128.0
+    assert samples[0].checks[-1] == {"name": "press", "passed": True, "detail": "print brightness 128 (between 90 and 180)",
+                                     "brightness": 128.0}
     for sample in samples:
         assert sample.data[:4] == b"MBS1" and b"FAKEPNG" not in sample.data
         assert keyring.open_sealed(keys, keyring.SAMPLE, sample.id.bytes + subject.bytes, sample.data).startswith(b"FAKEPNG:")
@@ -152,10 +156,30 @@ def test_a_capture_below_the_quality_minimum_is_not_kept(fp_client, script, data
     events = enrol(fp_client, token)
     rejected = [e for e in events if e["type"] == "rejected"]
     assert [(e["score"], e["minimum"]) for e in rejected] == [(20, 35), (None, 35)]
-    assert rejected[0]["checks"][-1] == {"name": "quality", "passed": False, "detail": "NFIQ 2 score 20 (at least 35)", "score": 20}
+    assert rejected[0]["checks"][-1] == {"name": "quality", "passed": False, "detail": "NFIQ 2 score 20 (at least 35)", "score": 20,
+                                         "brightness": 128.0}
     assert events[-1]["type"] == "saved"
     with Session(databases.biometric) as db:
         assert [s.placement for s in db.scalars(select(Sample).order_by(Sample.placement))] == [1, 2, 3]
+
+
+def test_a_very_dark_or_very_faint_print_is_placed_again_with_how_to_press(fp_client, script, databases):
+    """H73: an enrolment keeps a placement only when its print's brightness is between 90 and 180, as the quality
+    engine measures it; outside, it asks for the placement again and says how to press."""
+    token = user(fp_client)
+    plan(script, *placements("q64b60:A0", "q64b200:A9", "q64:A1", "q70b150:A2", "q58b95:A3"))
+    events = enrol(fp_client, token)
+    rejected = [e for e in events if e["type"] == "rejected"]
+    assert [(e["reason"], e["press"]) for e in rejected] == [("press", "lighter"), ("press", "firmer")]
+    assert rejected[0]["checks"][-1] == {"name": "press", "passed": False,
+                                         "detail": "print brightness 60 (between 90 and 180)", "brightness": 60.0}
+    assert rejected[1]["checks"][-2]["name"] == "quality" and rejected[1]["checks"][-2]["brightness"] == 200.0
+    saved = events[-1]
+    assert saved["type"] == "saved" and [s["placement"] for s in saved["samples"]] == [1, 2, 3]
+    with Session(databases.biometric) as db:
+        samples = db.scalars(select(Sample).order_by(Sample.placement)).all()
+    assert [(s.checks[-1]["name"], s.checks[-1]["passed"], s.checks[-1]["brightness"]) for s in samples] == [
+        ("press", True, 128.0), ("press", True, 150.0), ("press", True, 95.0)]
 
 
 def test_without_three_matching_placements_one_more_is_asked_for(fp_client, script, databases):

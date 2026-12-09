@@ -8,8 +8,14 @@ it needs numpy, which the server's environment does not have; it adds no package
 
     python -I nfiq2_quality.py NFIQ2_BIN      the folder with Nfiq2Api.dll and nist_plain_tir-ink.yaml
 
-Operation (protocol.py):
-  quality  data: a PNG -> score (0 to 100), or valid false when NFIQ 2 could not compute one
+Operations (protocol.py):
+  quality     data: a PNG -> score (0 to 100), or valid false when NFIQ 2 could not compute one, and the print's
+              brightness (H73)
+  brightness  data: a PNG -> the print's brightness alone (H73)
+
+H73: the print's brightness is the mean gray (0 black, 255 white) of its 16 x 16 pixel blocks with ridge texture, whose
+gray levels vary by more than 12; the empty glass is flat. A firmer press gives a darker print. It is measured on the
+native capture, as H70 measured it, and is null when no block has texture.
 """
 
 from __future__ import annotations
@@ -31,6 +37,25 @@ import protocol  # noqa: E402
 VERSION = "2.3.0"
 MODEL_HASH = "b4a1e7586b3be906f9770e4b77768038"  # nist_plain_tir-ink.yaml, the model of NFIQ 2.3
 UNKNOWN_FINGER = 0  # NFIQ 2's finger position code when the position is not given
+BLOCK = 16  # H73: the blocks of the print's area
+TEXTURE = 12.0  # H73: a block's standard deviation above it is ridge texture
+
+
+def brightness(image: np.ndarray) -> float | None:
+    """H73: the mean gray of the blocks with ridge texture, one decimal; None when no block has texture."""
+    h, w = image.shape[0] // BLOCK * BLOCK, image.shape[1] // BLOCK * BLOCK
+    blocks = image[:h, :w].astype(np.float32).reshape(h // BLOCK, BLOCK, w // BLOCK, BLOCK)
+    textured = blocks.std(axis=(1, 3)) > TEXTURE
+    if not textured.any():
+        return None
+    return round(float(blocks.mean(axis=(1, 3))[textured].mean()), 1)
+
+
+def decoded(data: bytes) -> np.ndarray:
+    image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE)
+    if image is None:
+        raise ValueError("the data is not an image")
+    return image
 
 
 def to_500(image: np.ndarray) -> np.ndarray:
@@ -72,14 +97,16 @@ def main() -> None:
     nfiq2 = Nfiq2(Path(sys.argv[1]).resolve())
 
     def quality(_header: dict, parts: list[bytes]):
-        image = cv2.imdecode(np.frombuffer(parts[0], np.uint8), cv2.IMREAD_GRAYSCALE)
-        if image is None:
-            raise ValueError("the data is not an image")
+        image = decoded(parts[0])
         value = nfiq2.score(to_500(image))
-        return {"score": value if 0 <= value <= 100 else None, "valid": 0 <= value <= 100, "code": value}, b""
+        return {"score": value if 0 <= value <= 100 else None, "valid": 0 <= value <= 100, "code": value,
+                "brightness": brightness(image)}, b""
+
+    def press(_header: dict, parts: list[bytes]):
+        return {"brightness": brightness(decoded(parts[0]))}, b""
 
     protocol.serve({"engine": "nfiq2", "version": nfiq2.version, "opencv": nfiq2.opencv,
-                    "model_hash": nfiq2.model_hash}, {"quality": quality})
+                    "model_hash": nfiq2.model_hash}, {"quality": quality, "brightness": press})
 
 
 if __name__ == "__main__":
