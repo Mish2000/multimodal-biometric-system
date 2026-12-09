@@ -173,7 +173,9 @@ export function Template({ saved, captures, finger, onDone }: {
     template: `${megabytes(template.template_length)} MB`,
     sealed: 'AES-256-GCM',
   }
-  const others = (saved.method_comparisons ?? []).filter((method) => method.algorithm !== 'opencv-sift')
+  // H72: SIFT + geometry checks the placements; OpenCV SIFT's count is listed with the other methods'.
+  const referee = saved.referee ?? 'opencv-sift'
+  const others = (saved.method_comparisons ?? []).filter((method) => method.algorithm !== referee)
   const methods = ['opencv-sift', ...(saved.prepared_methods ?? []).map((method) => method.algorithm)]
   const fingerName = f.fingers[finger] ?? ''
 
@@ -251,7 +253,7 @@ export function Template({ saved, captures, finger, onDone }: {
           <button type="button" className="primary" onClick={onDone}>{f.done}</button>
           <InfoTip label={tt.why} floating>
             <InfoRows rows={[
-              [tt.referee(saved.threshold), <PairList key="sift" pairs={saved.pairs} />],
+              [tt.referee(f.methodNames[referee] ?? referee, saved.threshold), <PairList key="referee" pairs={saved.pairs} />],
               ...others.map((method): [ReactNode, ReactNode] => [
                 <span key="name" className="template__method">{f.methodNames[method.algorithm] ?? method.algorithm} · {tt.above(method.threshold)}
                   {method.threshold_provisional && <> <Tag>{tt.provisional}</Tag></>}</span>,

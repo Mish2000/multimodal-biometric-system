@@ -31,13 +31,14 @@ FIRST = {"fingerprint": 55, "face": 25, "voice": 20}
 SECOND = {"fingerprint": 70, "face": 15, "voice": 15}
 FINGER_LED = {"fingerprint": 90, "face": 5, "voice": 5}
 ORIGIN = "Measured on this office's own combined tests"
+LATEST = 2  # H72's version, with the first's weights and threshold and SIFT + geometry's curve for the finger
 
 
 def preview(client, token, weights: dict, threshold: float):
     return client.post(PREVIEW, json={"weights": weights, "threshold": threshold}, headers=auth(token))
 
 
-def save(client, token, weights: dict, threshold: float, *, expected: int = 1, origin: str = ORIGIN,
+def save(client, token, weights: dict, threshold: float, *, expected: int = LATEST, origin: str = ORIGIN,
          password: str = NEW_PASSWORD):
     return client.post(SAVE, headers=auth(token), json={"password": password, "expected": expected, "weights": weights,
                                                         "threshold": threshold, "origin": origin})
@@ -172,18 +173,38 @@ def test_the_preview_counts_each_decision_a_version_would_change(client, databas
     assert lower["bars"][0]["k"] < 0 < lower["bars"][-1]["k"] and all(bar["low"] < bar["high"] for bar in lower["bars"])
     assert any(bar["high"] == 70 for bar in lower["bars"])  # the new threshold is an edge
     # A preview changes nothing.
-    assert [v.id for v in versions(databases)] == [1] and audited(databases) == []
+    assert [v.id for v in versions(databases)] == [1, LATEST] and audited(databases) == []
+
+
+def test_a_stored_comparison_keeps_the_curve_of_the_method_that_made_it(databases, world, stored_tests):
+    """H72: under a version that compares the finger by SIFT + geometry, a finger compared by OpenCV SIFT counts by
+    OpenCV SIFT's curve, from the test's own version; the face and the voice by the new version's."""
+    with Session(databases.biometric) as db:
+        loaded = policies._stored(db)
+        known = policies._policies(db)
+    first, latest = known[1], known[LATEST]
+    assert policies._curve(first, latest, "fingerprint") == first.calibration["fingerprint"]
+    assert policies._curve(first, latest, "face") == latest.calibration["face"]
+    assert policies._curve(latest, latest, "fingerprint") == latest.calibration["fingerprint"]
+    weak = next(t for t in loaded if t.mode == "verify" and t.parts["fingerprint"][0] == 30)
+    assert policies._evidence(first, latest, weak, "fingerprint") == pytest.approx(
+        (fusion.evidence(first, "fingerprint", 30, 3),) * 2)
+    # Read by SIFT + geometry's curve, OpenCV SIFT's 30 pairs would have counted as x988 instead of x6.6.
+    assert fusion.evidence(latest, "fingerprint", 30, 3) > fusion.evidence(first, "fingerprint", 30, 3) + 2
+    # So the first version's values, which the latest keeps, change no stored decision (as in the test above).
+    same = policies.preview(databases, FIRST, 75)
+    assert (same["verify"]["to_accepted"], same["verify"]["to_rejected"]) == (0, 0)
 
 
 def test_a_version_needs_the_password_the_version_seen_and_a_difference(client, databases, world):
     token = world["token"]
     assert error(save(client, token, SECOND, 78, password="not the right one")) == (403, "wrong_password")
-    assert error(save(client, token, SECOND, 78, expected=2)) == (409, "policy_changed")
+    assert error(save(client, token, SECOND, 78, expected=1)) == (409, "policy_changed")  # no longer the latest
     assert error(save(client, token, FIRST, 75)) == (400, "nothing_changed")
     assert error(save(client, token, {"fingerprint": 50, "face": 30, "voice": 20}, 75)) == (400, "invalid_policy")
     for origin in ("   ", "x" * 121, "two\nlines"):
         assert error(save(client, token, SECOND, 78, origin=origin)) == (400, "invalid_origin")
-    assert [v.id for v in versions(databases)] == [1] and audited(databases) == []
+    assert [v.id for v in versions(databases)] == [1, LATEST] and audited(databases) == []
 
 
 def test_a_version_is_audited_and_the_stored_tests_keep_theirs(client, databases, world, stored_tests):
@@ -192,13 +213,13 @@ def test_a_version_is_audited_and_the_stored_tests_keep_theirs(client, databases
     assert answer.status_code == 200, answer.text
     saved = answer.json()["policy"]
     assert {key: saved[key] for key in ("id", "weights", "budget", "threshold", "origin")} == \
-        {"id": 2, "weights": SECOND, "budget": 6.0, "threshold": 78.0, "origin": ORIGIN}
-    first, second = versions(databases)
-    assert (second.calibration, second.budget) == (first.calibration, first.budget)
+        {"id": 3, "weights": SECOND, "budget": 6.0, "threshold": 78.0, "origin": ORIGIN}
+    _, before, made = versions(databases)
+    assert (made.calibration, made.budget) == (before.calibration, before.budget)  # SIFT + geometry's curve copied
     (entry,) = audited(databases)
     assert (entry.target, entry.detail) == ("combined", {
-        "from": {"version": 1, "weights": FIRST, "threshold": 75.0},
-        "to": {"version": 2, "weights": SECOND, "threshold": 78.0}, "origin": ORIGIN})
+        "from": {"version": LATEST, "weights": FIRST, "threshold": 75.0},
+        "to": {"version": 3, "weights": SECOND, "threshold": 78.0}, "origin": ORIGIN})
     shown = client.get("/api/admin/audit", headers=auth(token)).json()["entries"][0]
     assert (shown["action"], shown["target"], shown["detail"]) == ("change_fusion_policy", "combined", entry.detail)
     # Every stored test keeps its version, its threshold and its decision; the report counts them by their own.
@@ -208,14 +229,14 @@ def test_a_version_is_audited_and_the_stored_tests_keep_theirs(client, databases
     assert kept == [(1, 75.0, False), (1, 75.0, False), (1, 75.0, True), (1, 75.0, True), (1, 75.0, True)]
     found = report_of(read(client, token), "combined")
     assert (found["threshold"], found["policy"]["id"], found["policy"]["weights"], found["policy"]["origin"]) == \
-        (78.0, 2, SECOND, ORIGIN)
+        (78.0, 3, SECOND, ORIGIN)
     assert found["earlier"] == [{"policy": 1, "threshold": 75.0, "n": 5}]
     assert found["verify"]["accepted"] == 2 and found["identify"]["accepted"] == 1
-    # Back to the first values: a third version and a second entry.
-    again = save(client, token, FIRST, 75, expected=2, origin="Back to H60's policy")
-    assert again.status_code == 200 and again.json()["policy"]["id"] == 3
-    assert [(e.detail or {})["to"]["version"] for e in audited(databases)] == [2, 3]
-    assert error(save(client, token, SECOND, 78, expected=2)) == (409, "policy_changed")
+    # Back to the first values: a fourth version and a second entry.
+    again = save(client, token, FIRST, 75, expected=3, origin="Back to H60's policy")
+    assert again.status_code == 200 and again.json()["policy"]["id"] == 4
+    assert [(e.detail or {})["to"]["version"] for e in audited(databases)] == [3, 4]
+    assert error(save(client, token, SECOND, 78, expected=3)) == (409, "policy_changed")
 
 
 def test_the_next_test_follows_a_new_version_and_a_running_one_keeps_its_own(all_client, script, databases, monkeypatch):
@@ -223,26 +244,27 @@ def test_the_next_test_follows_a_new_version_and_a_running_one_keeps_its_own(all
     admin = administrator(all_client, databases)
     assert save(all_client, admin, SECOND, 78).status_code == 200
     card = all_client.get("/api/fusion/method", headers=auth(token)).json()
-    assert (card["policy"]["id"], card["policy"]["weights"], card["policy"]["threshold"]) == (2, SECOND, 78)
+    assert (card["policy"]["id"], card["policy"]["weights"], card["policy"]["threshold"]) == (3, SECOND, 78)
     plan(script, finger("q60:A9"))
     events = verify(all_client, token)
-    assert (events[0]["weights"], events[0]["threshold"], events[-1]["policy"]) == (SECOND, 78, 2)
+    assert (events[0]["weights"], events[0]["threshold"], events[-1]["policy"]) == (SECOND, 78, 3)
     parts = {p["modality"]: p for p in events[-1]["parts"]}
     assert (parts["face"]["weight"], parts["face"]["points"], parts["voice"]["points"]) == (15, 15, 15)
+    assert parts["fingerprint"]["algorithm"] == "sift-geometry"  # the copied curve keeps its method (H72)
     # A version saved while a test runs: the test keeps the version it started with.
     started = fusion._thresholds
 
     def meanwhile(databases_, names):
         with Session(databases.biometric) as db, db.begin():
-            second = db.get_one(FusionPolicy, 2)
-            db.add(FusionPolicy(id=3, created_at=datetime.now(UTC), weight_fingerprint=60, weight_face=25,
-                                weight_voice=15, budget=second.budget, threshold=80.0, calibration=second.calibration,
+            third = db.get_one(FusionPolicy, 3)
+            db.add(FusionPolicy(id=4, created_at=datetime.now(UTC), weight_fingerprint=60, weight_face=25,
+                                weight_voice=15, budget=third.budget, threshold=80.0, calibration=third.calibration,
                                 origin="Saved meanwhile"))
         return started(databases_, names)
 
     monkeypatch.setattr(fusion, "_thresholds", meanwhile)
     plan(script, finger("q60:A9"))
     events = verify(all_client, token)
-    assert (events[0]["threshold"], events[-1]["policy"]) == (78, 2)
+    assert (events[0]["threshold"], events[-1]["policy"]) == (78, 3)
     tests_, _ = stored(databases)
-    assert sorted(each.policy_id for each in tests_) == [2, 2]
+    assert sorted(each.policy_id for each in tests_) == [3, 3]

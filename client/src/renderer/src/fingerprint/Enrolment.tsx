@@ -1,8 +1,8 @@
 // The fingerprint's enrolment (H15, H33) in Light Table 3, flow 3 (H22, 2026-11-30), as flow 2's scan is: the column
 // says in a few words what happens now, and the stage is the scanner's glass over a tray of the kept placements. The
 // glass is the chosen fingertip, grown here from the fingers' screen. Each kept capture develops on the glass, then
-// flies to its place in the tray; OpenCV SIFT's pair scores are arcs between the places, in the mark's colour above the
-// threshold and in ink below it; the three that match each other light together, and a dot under each fills as the
+// flies to its place in the tray; the check's pair scores (SIFT + geometry since H72) are arcs between the places, in
+// the mark's colour above the threshold and in ink below it; the three that match each other light together, and a dot under each fills as the
 // other methods make its templates. Progress follows the server's events; the stored template follows the save.
 import { animate, motion, useMotionValue, useTransform } from 'motion/react'
 import { useEffect, useLayoutEffect, useRef, useState, ViewTransition, type ReactNode } from 'react'
@@ -48,7 +48,7 @@ interface Run {
   error: string
 }
 const START: Run = {
-  phase: 'starting', placement: 1, slots: 3, minimum: 35, threshold: 57, glass: null, landing: null, kept: [], pairs: [],
+  phase: 'starting', placement: 1, slots: 3, minimum: 35, threshold: 10, glass: null, landing: null, kept: [], pairs: [],
   last: null, refusal: '', matched: null, method: null, progress: {}, error: '',
 }
 /** A kept capture develops on the glass, rests a moment, then flies to its place. */
@@ -274,7 +274,7 @@ export function Enrolment({ finger, extraMethods, onSaved, onLeave }: {
   )
 }
 
-// The tray: a place per placement, the kept ones on their plates, OpenCV SIFT's pair scores as arcs under them.
+// The tray: a place per placement, the kept ones on their plates, the check's pair scores as arcs under them.
 function Tray({ run, lit, extraMethods, rtl, reduced }: { run: Run; lit: boolean; extraMethods: string[]; rtl: boolean; reduced: boolean }) {
   const { t } = useSession()
   const e = t.fingerprint.enrolment

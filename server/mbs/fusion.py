@@ -1,10 +1,11 @@
 """The combined test of every enrolled modality (H60), in 1:1 and in 1:N.
 
-Each modality compares as it does alone: OpenCV SIFT for the fingerprint (H35, H41), SFace for the face (H49, H50) and
-ECAPA-TDNN for the voice (H55, H56), each taking its best comparison. Its score becomes evidence: the log10 of the
-likelihood ratio, how many times more likely the score is for the same person than for another, through the policy's
-calibration (the fingerprint's fitted on SD302's plain vs plain development pairs, the face's and the voice's
-provisional, from the accuracy their models published). The best of k comparisons counts the ratio divided by k, so
+Each modality compares as it does alone: the fingerprint by the method its policy version names (OpenCV SIFT in the
+first version, H35 and H41; SIFT + geometry since H72), SFace for the face (H49, H50) and ECAPA-TDNN for the voice
+(H55, H56), each taking its best comparison. Its score becomes evidence: the log10 of the likelihood ratio, how many
+times more likely the score is for the same person than for another, through the policy's calibration (the
+fingerprint's fitted on SD302's plain vs plain development pairs, the face's and the voice's provisional, from the
+accuracy their models published). The best of k comparisons counts the ratio divided by k, so
 taking the best does not add evidence, and each modality's evidence is capped at its share of the policy's budget
 (0.06 x its weight for the first policy). A modality earns weight x (1 + evidence / cap) / 2 points, half of its weight
 when it says nothing either way, and the score out of 100 is their sum: 50 + 50 x the total evidence / the budget. A
@@ -88,6 +89,12 @@ def current_policy(databases: Databases) -> Policy:
     return policy_of(row)
 
 
+def finger_method(policy: Policy) -> str:
+    """H72: the method that compares the fingerprint under a version, named by its calibration; the versions before
+    H72 name none, and theirs is OpenCV SIFT."""
+    return policy.calibration["fingerprint"].get("algorithm", fp.OPENCV_SIFT)
+
+
 def cap(policy: Policy, modality: str) -> float:
     return policy.budget * policy.weights[modality] / 100
 
@@ -102,10 +109,11 @@ def log_ratio(calibration: dict[str, Any], score: float) -> float:
     raise ValueError(f"unknown calibration {calibration['form']}")
 
 
-def evidence(policy: Policy, modality: str, score: float, compared: int) -> float:
-    """log10 of the likelihood ratio of the best of `compared` comparisons, divided by `compared`, capped."""
+def evidence(policy: Policy, modality: str, score: float, compared: int, curve: dict[str, Any] | None = None) -> float:
+    """log10 of the likelihood ratio of the best of `compared` comparisons, divided by `compared`, capped. The curve is
+    the policy's own unless another is given (H72: a stored comparison by another method keeps its method's curve)."""
     limit = cap(policy, modality)
-    value = log_ratio(policy.calibration[modality], score) / math.log(10) - math.log10(compared)
+    value = log_ratio(policy.calibration[modality] if curve is None else curve, score) / math.log(10) - math.log10(compared)
     return max(-limit, min(limit, value))
 
 
@@ -262,7 +270,8 @@ def verify(fingerprints: fp.FingerprintService, services: dict[str, EngineServic
 
 async def _verify(fingerprints, services, databases, keys, subject, finger, samples, run) -> AsyncGenerator[dict, None]:
     policy = await run_in_threadpool(current_policy, databases)
-    reference = await run_in_threadpool(verification._load, databases, keys, subject, finger, fp.OPENCV_SIFT)
+    code = finger_method(policy)  # H72: SIFT + geometry since version 2, on OpenCV SIFT's stored templates
+    reference = await run_in_threadpool(verification._load, databases, keys, subject, finger, code)
     enrolled = await run_in_threadpool(_others, databases, subject)
     names = _check_samples(enrolled, samples)
     # Each method's own decision follows its threshold as the test starts (H63), as the fingerprint's reference does.
@@ -275,8 +284,8 @@ async def _verify(fingerprints, services, databases, keys, subject, finger, samp
         yield event
     if len(probes) != len(names):
         return  # a refused face or voice: nothing is scanned or saved
-    engine = fp.engine_for(fingerprints, fp.OPENCV_SIFT)
-    assert engine is not None  # OpenCV SIFT is the fingerprint service's own engine
+    engine = fp.engine_for(fingerprints, code)
+    assert engine is not None  # a version names OpenCV SIFT or SIFT + geometry, both the fingerprint service's own engine
     if (await run_in_threadpool(engine.start))["version"] != reference.version:
         raise FusionError("template_version_mismatch")
     await run_in_threadpool(fingerprints.quality.start)
@@ -285,12 +294,12 @@ async def _verify(fingerprints, services, databases, keys, subject, finger, samp
                                       lambda header, png: run_in_threadpool(fp.capture_quality, fingerprints, header, png)):
         yield event
     yield {"type": "comparing"}
-    native = await run_in_threadpool(fp.extract_native, fingerprints, fp.OPENCV_SIFT, capture.png)
+    native = await run_in_threadpool(fp.extract_native, fingerprints, code, capture.png)
     scores = []
     for _, template in reference.templates:
-        result, _ = await run_in_threadpool(engine.request, {"op": "compare"}, [native, template])
+        result, _ = await run_in_threadpool(engine.request, {"op": fp.compare_operation(code)}, [native, template])
         scores.append(fp.comparison_score(result))
-    parts = [part(policy, "fingerprint", fp.OPENCV_SIFT, max(scores), reference.threshold, len(scores))]
+    parts = [part(policy, "fingerprint", code, max(scores), reference.threshold, len(scores))]
     for name in names:
         modality = OTHERS[name]
         best = await run_in_threadpool(_compare, modality, databases, ids[name], probes[name].embedding)
@@ -345,9 +354,10 @@ class Galleries:
     people: list[uuid.UUID]  # the subjects enrolled in every modality of the test, in order
 
 
-def _galleries(databases: Databases, keys: Keys, subject: uuid.UUID, names: list[str]) -> Galleries:
-    """As H41 and H50 fix theirs, then kept to the people enrolled in every modality of the test."""
-    prints = identification._load_gallery(databases, keys, subject, fp.OPENCV_SIFT)
+def _galleries(databases: Databases, keys: Keys, subject: uuid.UUID, names: list[str], code: str) -> Galleries:
+    """As H41 and H50 fix theirs, then kept to the people enrolled in every modality of the test; the fingerprint's
+    for the method the policy names (H72)."""
+    prints = identification._load_gallery(databases, keys, subject, code)
     others = {}
     for name in names:
         modality = OTHERS[name]
@@ -372,10 +382,11 @@ def _galleries(databases: Databases, keys: Keys, subject: uuid.UUID, names: list
 
 async def _identify(fingerprints, services, databases, keys, subject, samples, run) -> AsyncGenerator[dict, None]:
     policy = await run_in_threadpool(current_policy, databases)
+    code = finger_method(policy)  # H72
     enrolled = await run_in_threadpool(_others, databases, subject)
     names = _check_samples(enrolled, samples)
     thresholds = await run_in_threadpool(_thresholds, databases, names)  # as the test starts (H63)
-    galleries = await run_in_threadpool(_galleries, databases, keys, subject, names)
+    galleries = await run_in_threadpool(_galleries, databases, keys, subject, names, code)
     prints = galleries.fingerprint
     yield {"type": "started", "mode": "identify", "modalities": ["fingerprint", *names], "weights": policy.weights,
            "threshold": policy.threshold, "quality_minimum": fingerprints.quality_minimum,
@@ -385,7 +396,7 @@ async def _identify(fingerprints, services, databases, keys, subject, samples, r
         yield event
     if len(probes) != len(names):
         return
-    engines = fingerprints.search_engines(fp.OPENCV_SIFT)[:len(prints.references)]
+    engines = fingerprints.search_engines(code)[:len(prints.references)]
     for engine in engines:
         if (await identification._engine_call(engine, engine.start))["version"] != prints.version:
             raise FusionError("template_version_mismatch")
@@ -395,12 +406,12 @@ async def _identify(fingerprints, services, databases, keys, subject, samples, r
                                       partial(identification._quality, fingerprints)):
         yield event
     yield {"type": "searching"}
-    probe = await identification._extract(fingerprints, fp.OPENCV_SIFT, capture.png)
+    probe = await identification._extract(fingerprints, code, capture.png)
     candidates = {candidate.id: candidate for candidate in prints.candidates}
     best_print = dict.fromkeys(candidates, 0)
     for offset in range(0, len(prints.references), len(engines)):
         batch = prints.references[offset:offset + len(engines)]
-        results = await identification._compare_batch(engines, databases, keys, candidates, batch, probe)
+        results = await identification._compare_batch(engines, databases, keys, candidates, batch, probe, code)
         for reference, value in zip(batch, results, strict=True):
             best_print[reference.enrolment_id] = max(best_print[reference.enrolment_id], value)
     ranked_others = {}
@@ -412,7 +423,7 @@ async def _identify(fingerprints, services, databases, keys, subject, samples, r
     for person in galleries.people:
         fingers = sorted((c for c in prints.candidates if c.subject_id == person),
                          key=lambda c: (-best_print[c.id], c.id))
-        parts = [part(policy, "fingerprint", fp.OPENCV_SIFT, best_print[fingers[0].id], prints.threshold,
+        parts = [part(policy, "fingerprint", code, best_print[fingers[0].id], prints.threshold,
                       fp.PLACEMENTS * len(fingers))]
         tops = {"fingerprint": fingers[0].id}
         for name in names:
@@ -469,7 +480,7 @@ def _save_identification(databases: Databases, keys: Keys, subject: uuid.UUID, p
                 Enrolment.id.in_([row[0] for row in expected])).order_by(Enrolment.id).with_for_update()).all()
             if {tuple(row) for row in locked} != expected or len(locked) != len(expected):
                 raise FusionError("gallery_changed")
-            if identification._reference_rows(db, [c.id for c in prints.candidates]) != prints.references:
+            if identification._reference_rows(db, [c.id for c in prints.candidates], prints.algorithm) != prints.references:
                 raise FusionError("gallery_changed")
             for name, gallery in galleries.others.items():
                 if OTHERS[name].search._rows(db, [e for e, _ in gallery.enrolments]) != gallery.rows:

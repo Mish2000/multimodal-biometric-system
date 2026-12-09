@@ -106,11 +106,16 @@ def test_the_real_engines_enrol_a_finger_of_the_second_set(databases, keys, outb
     measured = json.loads((settings.REPOSITORY / "local" / "nfiq2" / "measure-live.json").read_text(encoding="utf-8"))
     official = {row["image"]: row["score"] for row in measured["per_image"]}
     assert [s["quality"] for s in saved["samples"]] == [official[f"live002_f07_p{i}"] for i in (1, 2, 3)]
-    assert [p["score"] for p in saved["pairs"]] == [601, 384, 562]
+    # H72: SIFT + geometry checks the placements, with exactly the offline count's scores of H70 for these pairs;
+    # OpenCV SIFT's own count follows, as H10 scored them.
+    assert (saved["referee"], [p["score"] for p in saved["pairs"]]) == ("sift-geometry", [763, 546, 969])
+    sift = next(m for m in saved["method_comparisons"] if m["algorithm"] == "opencv-sift")
+    assert [p["score"] for p in sift["pairs"]] == [601, 384, 562]
     if pore_at_enrolment:
-        assert {m["algorithm"] for m in saved["method_comparisons"]} == {"opencv-sift", "pore-sift", "learned-pore"}
+        assert {m["algorithm"] for m in saved["method_comparisons"]} == {"sift-geometry", "opencv-sift", "pore-sift",
+                                                                         "learned-pore"}
         for method in saved["method_comparisons"]:
-            if method["algorithm"] == "opencv-sift":
+            if method["algorithm"] in ("sift-geometry", "opencv-sift"):
                 continue
             expected = expected_scores if method["algorithm"] == "pore-sift" else learned_scores
             assert [p["score"] for p in method["pairs"]] == [

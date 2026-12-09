@@ -1896,11 +1896,12 @@ function template(placement: number) {
 function kept(placement: number, pairs: Array<[number, number, number]>): EnrolmentEvent {
   return {
     type: 'kept', placement, image: 'AAAA', checks: CHECKS, keypoints: 3,
-    pairs: pairs.map(([probe, reference, score]) => ({ probe, reference, score, accepted: score > 57 })),
+    pairs: pairs.map(([probe, reference, score]) => ({ probe, reference, score, accepted: score > 10 })),
   }
 }
 
-const STARTED: EnrolmentEvent = { type: 'started', finger: 7, placements: 3, quality_minimum: 35, threshold: 57, most_kept: 6 }
+// H72: SIFT + geometry checks that the placements are one finger, above its threshold of 10.
+const STARTED: EnrolmentEvent = { type: 'started', finger: 7, placements: 3, quality_minimum: 35, threshold: 10, referee: 'sift-geometry', most_kept: 6 }
 
 const SAVED: EnrolmentEvent = {
   type: 'saved',
@@ -1912,7 +1913,8 @@ const SAVED: EnrolmentEvent = {
     { probe: 3, reference: 1, score: 384, accepted: true },
     { probe: 3, reference: 2, score: 562, accepted: true },
   ],
-  threshold: 57,
+  threshold: 10,
+  referee: 'sift-geometry',
   pending_methods: ['pore-sift', 'learned-pore'],
   not_kept: [],
 }
@@ -1977,7 +1979,7 @@ describe('fingerprint enrolment (H33)', () => {
     expect(screen.getByText('MBS1 header · 4 bytes')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Why it was accepted' }))
     const why = await screen.findByRole('dialog', { name: 'Why it was accepted' })
-    expect(within(why).getByText('OpenCV SIFT · above 57')).toBeTruthy()
+    expect(within(why).getByText('SIFT + geometry · above 10')).toBeTruthy()
     expect(within(why).getByText('601')).toBeTruthy()
     expect(within(why).getAllByText('match')).toHaveLength(3)
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
@@ -2429,7 +2431,9 @@ describe('learned verification and generic enrolment clarity (H39)', () => {
         pending_methods: [],
         prepared_methods: [{ algorithm: 'pore-sift', templates: 3 }, { algorithm: 'learned-pore', templates: 3 }],
         method_comparisons: [
-          { algorithm: 'opencv-sift', threshold: 57, threshold_provisional: false, pairs: SAVED.pairs },
+          { algorithm: 'sift-geometry', threshold: 10, threshold_provisional: false, pairs: SAVED.pairs },
+          { algorithm: 'opencv-sift', threshold: 57, threshold_provisional: false,
+            pairs: SAVED.pairs.map((p) => ({ ...p, score: 40, accepted: false })) },
           { algorithm: 'pore-sift', threshold: 37, threshold_provisional: true,
             pairs: SAVED.pairs.map((p) => ({ ...p, score: 0, accepted: false })) },
           { algorithm: 'learned-pore', threshold: 21, threshold_provisional: true,
@@ -2447,7 +2451,10 @@ describe('learned verification and generic enrolment clarity (H39)', () => {
     await screen.findByRole('heading', { name: '2 pores' })
     fireEvent.click(screen.getByRole('button', { name: 'Why it was accepted' }))
     const why = await screen.findByRole('dialog', { name: 'Why it was accepted' })
-    expect(within(why).getByText('OpenCV SIFT · above 57')).toBeTruthy()
+    expect(within(why).getByText('SIFT + geometry · above 10')).toBeTruthy()
+    // H72: OpenCV SIFT's own count is listed with the other methods', under its own threshold.
+    const sift = within(why).getByText(/^OpenCV SIFT · above 57/, { selector: '.template__method' }).closest('div')!
+    expect(within(sift).getAllByText('no match')).toHaveLength(3)
     // Pore SIFT's and Pore CNN's own scores, under their own thresholds with their provisional tags.
     const pore = within(why).getByText(/^Pore SIFT · above 37/, { selector: '.template__method' }).closest('div')!
     expect(within(pore).getAllByText('no match')).toHaveLength(3)

@@ -56,11 +56,11 @@ def test_new_enrolment_shares_pores_and_seals_all_nine_templates(fp_client, scri
     token = user(fp_client)
     plan(script, *placements("q60:A1", "q60:A2", "q60:A3"))
     result = enrol(fp_client, token)[-1]
-    assert result["type"] == "saved" and result["referee"] == "opencv-sift"
+    assert result["type"] == "saved" and result["referee"] == "sift-geometry"  # H72
     assert calls.count("extract") == 3 and "detect" not in calls
     assert result["pending_methods"] == []
-    assert {m["algorithm"]: m["threshold"] for m in result["method_comparisons"]} == {
-        "opencv-sift": 57, "pore-sift": 37, "learned-pore": 21}
+    assert [(m["algorithm"], m["threshold"]) for m in result["method_comparisons"]] == [
+        ("sift-geometry", 10), ("opencv-sift", 57), ("pore-sift", 37), ("learned-pore", 21)]
     # H22, flow 3: where Pore SIFT found the pores of each kept capture, as the engine sent them (x, y).
     pores = base64.b64encode(struct.pack("<6f", 11, 21, 31, 41, 51, 61)).decode("ascii")
     assert [t["pores"] for t in result["templates"]] == [pores] * 3
@@ -102,7 +102,8 @@ def test_other_methods_pair_scores_do_not_override_the_enrolment_referee(fp_clie
     plan(script, *placements("q60:A1", "q60:A2", "q60:A3"))
     result = enrol(fp_client, token)[-1]
     assert result["type"] == "saved" and all(p["accepted"] for p in result["pairs"])
-    assert all(not p["accepted"] for method in result["method_comparisons"][1:] for p in method["pairs"])
+    pores = [method for method in result["method_comparisons"] if method["algorithm"] in ("pore-sift", "learned-pore")]
+    assert len(pores) == 2 and all(not p["accepted"] for method in pores for p in method["pairs"])
 
 
 @pytest.mark.parametrize("stored_pores", [False, True])

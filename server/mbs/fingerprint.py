@@ -3,10 +3,12 @@
 The user chooses a finger and places it on the scanner, lifting it between placements. Every capture
 passes H7's checks in the scanner and NFIQ 2's quality minimum here; a capture below it is not kept and
 the finger is placed again. A kept capture gets its OpenCV SIFT template, and every pair of kept captures
-is compared (the later one as probe, the earlier as reference, as in H10). The enrolment keeps three
-captures whose three pairs are all above OpenCV SIFT's threshold (H15); when no three do, one more
-placement is asked for. The kept captures and their templates are sealed, each bound to its row and its
-subject (H25); a new enrolment of the same finger replaces the old one, which stays.
+is compared (the later one as probe, the earlier as reference, as in H10) by SIFT + geometry, on those
+templates (H72; OpenCV SIFT's count until then). The enrolment keeps three captures whose three pairs are
+all above SIFT + geometry's threshold (H15); when no three do, one more placement is asked for. OpenCV
+SIFT's own count of the three is shown beside the other methods'. The kept captures and their templates
+are sealed, each bound to its row and its subject (H25); a new enrolment of the same finger replaces the
+old one, which stays.
 
 The data the template screen shows is sent once, from memory, to the user who enrols; no stored template
 is opened for it, since only the engines read templates (H14). Since flow 3 of H22 (2026-11-30) the stream
@@ -50,6 +52,9 @@ SIFT_GEOMETRY = "sift-geometry"  # H71: the system's own comparison of OpenCV SI
 PORE_SIFT = "pore-sift"
 LEARNED_PORE = "learned-pore"
 METHODS = (OPENCV_SIFT, SIFT_GEOMETRY, PORE_SIFT, LEARNED_PORE)  # what 1:1 and 1:N accept
+# H72: the method that checks an enrolment's placements are one finger (H33): SIFT + geometry, at its own threshold.
+# No pair of different fingers within one sitting passed it in H70, where OpenCV SIFT's count let two through.
+REFEREE = SIFT_GEOMETRY
 PLACEMENTS = 3  # H6, H9, H15
 QUALITY_MINIMUM = 35  # NFIQ 2.3, provisional (H33): none of the researcher's 40 captures scored below it
 MOST_KEPT = 6  # placements kept while looking for three that match each other (H33)
@@ -395,13 +400,26 @@ async def capture_new(service: FingerprintService, run: ScannerRun, capture: New
         await acquire(service, "lift", run)
 
 
+def _counted(service: FingerprintService, code: str, method: dict, chosen: Sequence[Kept]) -> dict:
+    """H72: a method's count of the kept placements on their OpenCV SIFT templates, each later one against each earlier,
+    for the template screen beside the check's own."""
+    pairs = []
+    for a, b in itertools.combinations(range(len(chosen)), 2):
+        reply, _ = service.sift.request({"op": compare_operation(code)}, [chosen[b].template, chosen[a].template])
+        value = comparison_score(reply)
+        pairs.append({"probe": chosen[b].placement, "reference": chosen[a].placement, "score": value,
+                      "accepted": value > method["threshold"]})
+    return {"algorithm": code, "threshold": method["threshold"], "threshold_provisional": method["threshold_provisional"],
+            "pairs": pairs}
+
+
 async def _enrol(service, databases, keys, subject, finger, run) -> AsyncGenerator[dict, None]:
     # The thresholds are read once, at the start: an administrator's change (H63) applies to the next enrolment.
     catalog = {method["code"]: method for method in await run_in_threadpool(methods, databases, service)}
-    referee = catalog[OPENCV_SIFT]
+    referee = catalog[REFEREE]
     threshold = referee["threshold"]
     yield {"type": "started", "finger": finger, "placements": PLACEMENTS, "quality_minimum": service.quality_minimum,
-           "threshold": threshold, "most_kept": MOST_KEPT}
+           "threshold": threshold, "referee": REFEREE, "most_kept": MOST_KEPT}
     try:
         await run_in_threadpool(service.quality.start)
         ready = await run_in_threadpool(service.sift.start)
@@ -445,7 +463,8 @@ async def _enrol(service, databases, keys, subject, finger, run) -> AsyncGenerat
             pairs = []
             for index, earlier in enumerate(kept):
                 try:
-                    result, _ = await run_in_threadpool(service.sift.request, {"op": "compare"}, [new.template, earlier.template])
+                    result, _ = await run_in_threadpool(service.sift.request, {"op": compare_operation(REFEREE)},
+                                                        [new.template, earlier.template])
                     # As in verification and identification: a defined comparison failure scores zero, and a reply
                     # that is not a comparison ends the enrolment instead of counting as a non-match (H10, H35).
                     value = comparison_score(result)
@@ -466,7 +485,12 @@ async def _enrol(service, databases, keys, subject, finger, run) -> AsyncGenerat
                     yield {"type": "matched", "placements": [capture.placement for capture in chosen]}
                     extra: dict[str, list[bytes]] = {}
                     pore_points: list[bytes | None] = []
-                    comparisons = []
+                    try:
+                        # H72: OpenCV SIFT's own count of the three, shown beside the other methods'.
+                        comparisons = [await run_in_threadpool(_counted, service, OPENCV_SIFT, catalog[OPENCV_SIFT], chosen)]
+                    except EngineError:
+                        yield {"type": "failed", "error": "engine_unavailable"}
+                        return
                     for code in PORE_METHODS:
                         engine = engine_for(service, code)
                         if engine is None:
@@ -596,8 +620,8 @@ def _saved_event(saved: Saved, chosen: list[Kept], kept: list[Kept], scores: dic
         "pairs": pairs, "threshold": threshold,
         "pending_methods": [code for code in PORE_METHODS if code not in {method["algorithm"] for method in prepared}],
         "prepared_methods": prepared,
-        "referee": OPENCV_SIFT,
-        "method_comparisons": [{"algorithm": OPENCV_SIFT, "threshold": threshold,
+        "referee": REFEREE,
+        "method_comparisons": [{"algorithm": REFEREE, "threshold": threshold,
                                 "threshold_provisional": provisional, "pairs": pairs}, *(comparisons or [])],
         "not_kept": [k.placement for i, k in enumerate(kept) if i not in trio],
     }

@@ -11,8 +11,9 @@ counts the decisions that would differ from each test's own. A verification (1:1
 compared its three templates. An identification (1:N) stored its leader alone, so only the leader's score is
 recomputed; its finger compared three templates of each of the leader's fingers, which is not stored, but follows from
 the evidence stored unless that evidence reached its cap. Then the new score is known only within a range (one to ten
-fingers), and the test is counted apart as unknown when the new threshold falls inside it. A preview changes nothing
-and is not audited.
+fingers), and the test is counted apart as unknown when the new threshold falls inside it. A stored comparison counts
+by the curve of the method that made it (H72: a finger compared by OpenCV SIFT keeps OpenCV SIFT's curve under a version
+that compares by SIFT + geometry). A preview changes nothing and is not audited.
 
 Saving asks for the administrator's password again (H12). It is refused when another administrator saved a version
 since this one was read, and when it would change nothing. The audit entry is committed first, so no version takes
@@ -127,16 +128,26 @@ def _compared(modality: str) -> int:
     return fp.PLACEMENTS if modality == "fingerprint" else OTHERS[modality].per_enrolment
 
 
+def _curve(own: Policy, new: Policy, modality: str) -> dict[str, Any]:
+    """H72: the curve that turns a stored comparison's score into evidence under the new version: the new version's,
+    unless the new version compares the modality by another method than the test did, whose scores the stored one is
+    not (the fingerprint: OpenCV SIFT before H72, SIFT + geometry since); then its own method's, from its version."""
+    if modality == "fingerprint" and fusion.finger_method(own) != fusion.finger_method(new):
+        return own.calibration[modality]
+    return new.calibration[modality]
+
+
 def _evidence(own: Policy, new: Policy, test: _Test, modality: str) -> tuple[float, float]:
     """The evidence a stored comparison gives under the new version, as a range: one value where it is known."""
     score, stored = test.parts[modality]
+    curve = _curve(own, new, modality)
     if not (test.mode == "identify" and modality == "fingerprint"):
-        value = fusion.evidence(new, modality, score, _compared(modality))
+        value = fusion.evidence(new, modality, score, _compared(modality), curve)
         return value, value
     cap = fusion.cap(new, modality)
     own_cap = fusion.cap(own, modality)
-    same = own.calibration[modality] == new.calibration[modality]
-    log10_ratio = fusion.log_ratio(new.calibration[modality], score) / math.log(10)
+    same = own.calibration[modality] == curve
+    log10_ratio = fusion.log_ratio(curve, score) / math.log(10)
     if abs(stored) < own_cap - CAPPED:
         if same:
             value = max(-cap, min(cap, stored))  # the stored evidence was not cut: it is the comparison's own

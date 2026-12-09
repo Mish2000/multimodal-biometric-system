@@ -3442,3 +3442,60 @@ and stopped the server when it closed; with a server started by hand it reached 
     with OpenCV SIFT was not (34 against 57), its pairs on the same places this time; 1:N with SIFT + geometry put that
     finger first (65, the next 8), where OpenCV SIFT found no match (29, the next 22); the reports showed the fourth
     method with its threshold.
+
+## 2026-12-09: the enrolment's check and the combined test by SIFT + geometry
+
+- **H72** Approved on 2026-12-09, after H71: the two places that still decided by OpenCV SIFT's count, the enrolment's
+  check that its placements are one finger (H33) and the fingerprint of the combined test (H60), move to SIFT +
+  geometry. Amends H33 and H60.
+  - Why, measured on saved scores before any change (one person, his own fingers, H70's captures): within one sitting,
+    two pairs of different fingers passed OpenCV SIFT's threshold (63 and 59 against 57, on day 0), so an enrolment
+    could have kept a wrong finger; none of those 855 pairs passed SIFT + geometry's. The weakest pair of the 14 stored
+    enrolments scores 105 by SIFT + geometry, so none of them would have been refused. In the combined test, with the
+    face and the voice at their caps, another of his fingers passed in 16 of 1,014 tests by OpenCV SIFT (through its
+    degenerate counts of 63, 59 and 48 pairs) and in none by SIFT + geometry with the curve below; his verifications
+    of days 1 and 3 would have passed in 5 and 8 of 20 by OpenCV SIFT, in 15 and 16 by SIFT + geometry. His two stored
+    combined tests of 2026-12-02, rejected at 73.3 and 69.7 points (OpenCV SIFT: 23 and 14 pairs), score 100 and 94.7
+    by SIFT + geometry (58 and 31 pairs).
+  - The enrolment: each kept placement is compared with the earlier ones by SIFT + geometry on their OpenCV SIFT
+    templates, the later as the probe (0.26 s a comparison, so at most about 1.3 s at the sixth), and three are kept
+    when their three pairs are above its threshold (10, an administrator's setting, H63). OpenCV SIFT's own count of
+    the three is listed on the stored template's screen beside the other methods'. The enrolment's `started` and
+    `saved` events name the method (`referee`).
+  - The combined test: a new version of its policy, version 2 (migration `biometric_0010`), keeps the weights, the
+    shared evidence and the threshold of the version before it (55, 25 and 20; six orders; above 75) and the face's
+    and the voice's curves. The fingerprint's calibration names its method, SIFT + geometry, and its curve, fitted as
+    H60's was, by prior-weighted logistic regression on SD302's plain vs plain development pairs (626 same finger,
+    61,974 different people), which gives H60's curve for OpenCV SIFT again to four decimals: ln LR = 0.3308 (pairs -
+    9.155), linear in the pairs as the face's and the voice's curves are; neutral at about 9 pairs, x7 at 15, x36 at
+    20 and x1,000 at 30. A curve in ln(1 + pairs), H60's form, fits SIFT + geometry's test pairs worse (Cllr 0.172
+    against 0.140) and would make the combined test stricter than the method alone: with a full face and voice it
+    needs 22 pairs and with half of their evidence 154, this curve 15 and 24. On the test pairs none of the 64,251
+    different-person pairs reaches a ratio of 1,000 (their mean ratio 0.09), and 3 reach 15 pairs, so a photo and a
+    recording of the user with another person's finger pass in 0.005 % of them (H60's 29 pairs of OpenCV SIFT: 0.24 %);
+    the finger alone reaches its cap at 36 pairs.
+  - Each test compares the finger by the method its version names, read once at its start; a version that names none,
+    as the first, compares by OpenCV SIFT. Stored tests keep their version and decision. A preview of a later version
+    (H64) counts each stored comparison by the curve of the method that made it, from the test's own version, since
+    OpenCV SIFT's pairs are not SIFT + geometry's; a version an administrator saves copies the calibration with its
+    method.
+  - Not changed: the method chosen for 1:1 and 1:N (H71), OpenCV SIFT as a method, and the research repository.
+  - Tests: 4 new server tests (the second version's curve, with the finger's rule at 15 pairs; a version that names no
+    method comparing by OpenCV SIFT; a stored comparison keeping its own method's curve in a preview; OpenCV SIFT's
+    count of the three failing as any comparison does), and the tests of the enrolment, the combined test, the
+    policy's versions and the reports moved to the check and the second version. The server's 475 tests passed, the
+    four local checks with stored captures included, where the real engines give the enrolment's pairs exactly the
+    offline count of H70 (763, 546 and 969; OpenCV SIFT 601, 384 and 562), with ruff and mypy; the client's 288 tests
+    (the stored template's check and OpenCV SIFT's count among the other methods), the type checks, the lints and the
+    build passed.
+    The offscreen check passed without engines (118 of 118) and with the fingerprint on synthetic prints (177 of
+    177): the stored template's first row is SIFT + geometry's, with its three matches, and an administrator's first
+    version of the policy is now the third. Of two earlier runs with the fingerprint, each failed one timing check of
+    a screen H72 does not change: choosing another report (one frame of 333 ms, with the server's tests running
+    beside it) and the accounts arriving 40 ms after their change of screen.
+    The manual check passed on 2026-12-09 in the client, on the scanner: an enrolment on a test account, whose
+    placements SIFT + geometry checked above 10, with OpenCV SIFT's count listed beside the other methods on the
+    stored template's screen; a combined 1:1 test on the main account under version 2, accepted at 100 points (SIFT +
+    geometry's 141 pairs at the finger's cap, the face and the voice at theirs), where the account's two tests of
+    2026-12-02 had been rejected; the attempt history named SIFT + geometry with its threshold, and the combined
+    test's report showed version 2 with the earlier tests under the first.

@@ -465,11 +465,11 @@ changes the leading-enrolment foreign key to `ON DELETE SET NULL`, keeping
 identification attempts, scores and sealed probes when that enrolment is
 deleted, including attempts made by other users.
 
-### `fusion_policy` and `fused_attempt`: the combined test (H60, migration `biometric_0008`)
+### `fusion_policy` and `fused_attempt`: the combined test (H60, migration `biometric_0008`; H72, `biometric_0010`)
 
 | Table | Column | Rules |
 | --- | --- | --- |
-| `fusion_policy` | `id` | a version, never changed; the current policy is the highest, and an administrator adds the next (H64) with its weights, threshold and `origin`, the budget and the calibration copied. The first: weights 55, 25 and 20 (summing to 100, checked), `budget` 6 (orders of magnitude of evidence, shared by the weights), `threshold` 75 (points out of 100), `calibration` each modality's curve with its origin and whether it is provisional, `origin` |
+| `fusion_policy` | `id` | a version, never changed; the current policy is the highest, and an administrator adds the next (H64) with its weights, threshold and `origin`, the budget and the calibration copied. The first: weights 55, 25 and 20 (summing to 100, checked), `budget` 6 (orders of magnitude of evidence, shared by the weights), `threshold` 75 (points out of 100), `calibration` each modality's curve with its origin and whether it is provisional, `origin`. The second (H72): the values of the version before it, with the fingerprint's curve for SIFT + geometry (`linear`, `k` 0.3308, `t` 9.155), whose calibration names its method (`algorithm`, `sift-geometry`); a fingerprint calibration that names none is OpenCV SIFT's, and a test compares the finger by the method its version names |
 | `fused_attempt` | `mode`, `policy_id` | 1:1 or 1:N, and the policy version it used |
 | | `fingerprint_enrolment_id`, `face_enrolment_id`, `voice_enrolment_id` | 1:1 only: the enrolments compared, `ON DELETE CASCADE`, so deleting any of them erases the test; 1:N names none (checked) |
 | | `gallery_size` | 1:N only: the people compared, those enrolled in every modality of the test |

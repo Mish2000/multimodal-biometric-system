@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from mbs import fusion
 from mbs import keys as keyring
 from mbs.api import create_app
-from mbs.models import Attempt, Enrolment, FusedAttempt
+from mbs.models import Attempt, Enrolment, FusedAttempt, FusionPolicy
 from test_api import auth, register, sign_in
 from test_face import faces, image, taken
 from test_fingerprint import enrol, finger, placements, plan, script, service, subject_of
@@ -77,8 +77,14 @@ def stored(databases) -> tuple[list[FusedAttempt], list[Attempt]]:
                 list(db.scalars(select(Attempt).order_by(Attempt.modality)).all()))
 
 
+def first_policy(databases) -> fusion.Policy:
+    with Session(databases.biometric) as db:
+        return fusion.policy_of(db.get_one(FusionPolicy, 1))
+
+
 def test_the_first_policy_shares_six_orders_of_evidence_by_55_25_and_20(databases):
-    policy = fusion.current_policy(databases)
+    policy = first_policy(databases)
+    assert fusion.finger_method(policy) == "opencv-sift"  # its calibration names no method (H72)
     assert (policy.weights, policy.budget, policy.threshold) == ({"fingerprint": 55, "face": 25, "voice": 20}, 6.0, 75.0)
     assert [fusion.cap(policy, m) for m in fusion.MODALITIES] == pytest.approx([3.3, 1.5, 1.2])
     # The SD302 curve: x1 at about 12 pairs, x26 at 57; the best of three counts a third.
@@ -94,6 +100,25 @@ def test_the_first_policy_shares_six_orders_of_evidence_by_55_25_and_20(database
     assert fusion.score_of(policy, {"fingerprint": 1.0, "face": 1.0, "voice": 1.0}) == pytest.approx(75.0)
     # The camera and the microphone at their caps never pass without a fingerprint in favour.
     assert fusion.score_of(policy, {"fingerprint": 0.0, "face": 1.5, "voice": 1.2}) < policy.threshold
+
+
+def test_the_second_policy_compares_the_finger_by_sift_geometry_with_its_own_curve(databases):
+    """H72: version 2 keeps the first's weights, shared evidence, threshold and the face's and the voice's curves; the
+    fingerprint is SIFT + geometry's, linear in the pairs and neutral at about 9 of them. With a full face and voice
+    the finger then needs 15 pairs or more (OpenCV SIFT 29), and alone it reaches its cap at 36."""
+    first, policy = first_policy(databases), fusion.current_policy(databases)
+    assert policy.id == 2 and fusion.finger_method(policy) == "sift-geometry"
+    assert (policy.weights, policy.budget, policy.threshold) == (first.weights, first.budget, first.threshold)
+    assert {m: policy.calibration[m] for m in ("face", "voice")} == {m: first.calibration[m] for m in ("face", "voice")}
+    assert policy.calibration["fingerprint"]["provisional"] is False
+    assert fusion.evidence(policy, "fingerprint", 9.155, 1) == pytest.approx(0.0, abs=1e-9)
+    assert 10 ** fusion.evidence(policy, "fingerprint", 15, 1) == pytest.approx(6.91, abs=0.01)
+    assert 10 ** fusion.evidence(policy, "fingerprint", 30, 1) == pytest.approx(988, abs=1)
+    full = {"face": 1.5, "voice": 1.2}
+    assert fusion.score_of(policy, {"fingerprint": fusion.evidence(policy, "fingerprint", 14, 3), **full}) < 75
+    assert fusion.score_of(policy, {"fingerprint": fusion.evidence(policy, "fingerprint", 15, 3), **full}) > 75
+    assert fusion.evidence(policy, "fingerprint", 35, 3) < fusion.cap(policy, "fingerprint")
+    assert fusion.evidence(policy, "fingerprint", 36, 3) == pytest.approx(3.3)
 
 
 def test_the_card_shows_the_policy_and_which_calibrations_are_provisional(all_client, script):
@@ -114,7 +139,9 @@ def test_a_test_of_the_same_person_is_accepted_and_saved_with_each_comparison(al
     assert events[0]["modalities"] == ["fingerprint", "face", "voice"] and events[0]["threshold"] == 75
     result = events[-1]
     parts = {p["modality"]: p for p in result["parts"]}
-    assert parts["fingerprint"]["score"] == 90 and parts["fingerprint"]["compared"] == 3
+    # H72: the stand-in's SIFT + geometry counts 40 for the same finger, above its threshold of 10.
+    assert (parts["fingerprint"]["algorithm"], parts["fingerprint"]["score"], parts["fingerprint"]["threshold"],
+            parts["fingerprint"]["compared"]) == ("sift-geometry", 40, 10, 3)
     assert parts["face"]["points"] == 25 and parts["voice"]["points"] == 20  # at their caps
     assert len(parts["face"]["values"]) == 128 and len(parts["voice"]["values"]) == 192  # the rings of the result
     assert "values" not in parts["fingerprint"]
@@ -122,7 +149,7 @@ def test_a_test_of_the_same_person_is_accepted_and_saved_with_each_comparison(al
         50 + 50 * sum(p["evidence"] for p in parts.values()) / 6)
     (test,), comparisons = stored(databases)
     subject = subject_of(all_client, databases, keys, token)
-    assert (test.mode, test.subject_id, test.policy_id, test.accepted) == ("verify", subject, 1, True)
+    assert (test.mode, test.subject_id, test.policy_id, test.accepted) == ("verify", subject, 2, True)
     assert test.score == pytest.approx(result["score"]) and test.gallery_size is None
     assert [(c.modality, c.mode, c.fused_attempt_id) for c in comparisons] == \
            [("face", "verify", test.id), ("fingerprint", "verify", test.id), ("voice", "verify", test.id)]
@@ -138,11 +165,27 @@ def test_another_finger_with_the_same_face_and_voice_is_not_enough(all_client, s
     plan(script, finger("q60:B1"))
     result = verify(all_client, token)[-1]
     parts = {p["modality"]: p for p in result["parts"]}
-    assert parts["fingerprint"]["score"] == 5 and parts["fingerprint"]["evidence"] < 0
+    assert parts["fingerprint"]["score"] == 2 and parts["fingerprint"]["evidence"] < 0
     assert parts["face"]["accepted"] and parts["voice"]["accepted"]
     assert result["accepted"] is False and result["score"] < 75
     (test,), comparisons = stored(databases)
     assert not test.accepted and [c.accepted for c in comparisons] == [True, False, True]
+
+
+def test_a_version_that_names_no_method_compares_the_finger_by_opencv_sift(all_client, script, databases):
+    """H72: the method follows the version the test reads; one whose calibration names none, as the first, compares
+    the finger by OpenCV SIFT at its own threshold."""
+    with Session(databases.biometric) as db, db.begin():
+        first = db.get_one(FusionPolicy, 1)
+        db.add(FusionPolicy(id=3, created_at=datetime.now(UTC), weight_fingerprint=55, weight_face=25, weight_voice=20,
+                            budget=6.0, threshold=75.0, calibration=first.calibration, origin="the first curve again"))
+    token = person(all_client, script, "A")
+    plan(script, finger("q60:A9"))
+    result = verify(all_client, token)[-1]
+    piece = {p["modality"]: p for p in result["parts"]}["fingerprint"]
+    assert (piece["algorithm"], piece["score"], piece["threshold"], result["policy"]) == ("opencv-sift", 90, 57, 3)
+    (test,), comparisons = stored(databases)
+    assert test.policy_id == 3 and {c.modality: c.algorithm for c in comparisons}["fingerprint"] == "opencv-sift"
 
 
 def test_a_refused_face_ends_the_test_before_the_scanner(all_client, script, databases):
@@ -195,4 +238,5 @@ def test_identification_ranks_the_people_enrolled_in_every_modality(all_client, 
         tops = {c.modality: db.get_one(Enrolment, c.top_enrolment_id).subject_id for c in comparisons}
     assert len(set(tops.values())) == 1 and all(c.enrolment_id is None for c in comparisons)
     assert {c.modality: c.gallery_size for c in comparisons} == {"fingerprint": 6, "face": 6, "voice": 6}
+    assert {c.modality: c.algorithm for c in comparisons}["fingerprint"] == "sift-geometry"  # H72
     assert other  # dana's own test would lead with her own enrolments; her token stays unused here

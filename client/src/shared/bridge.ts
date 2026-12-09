@@ -352,7 +352,7 @@ export interface SavedEnrolment {
 }
 
 export type EnrolmentEvent =
-  | { type: 'started'; finger: number; placements: number; quality_minimum: number; threshold: number; most_kept: number }
+  | { type: 'started'; finger: number; placements: number; quality_minimum: number; threshold: number; referee?: string; most_kept: number }
   | { type: 'place'; placement: number; kept: number }
   | { type: 'checking' } // H22, flow 3: the finger was captured and the capture is being checked
   | { type: 'rejected'; reason: 'quality'; image: string; checks: Check[]; score: number | null; minimum: number }

@@ -263,7 +263,7 @@ def test_rejected_captures_are_bounded_and_enrolment_shares_the_scanner(fp_clien
         assert db.scalars(select(Attempt)).all() == []
 
 
-def test_upgrade_preserves_existing_enrolments_and_their_placement_numbers(fp_client, script, databases):
+def test_upgrade_preserves_existing_enrolments_and_their_placement_numbers(fp_client, script, databases, monkeypatch):
     from alembic import command
     from alembic.config import Config
 
@@ -273,6 +273,8 @@ def test_upgrade_preserves_existing_enrolments_and_their_placement_numbers(fp_cl
     migration.set_main_option("script_location", str(MIGRATIONS / "biometric"))
     migration.attributes["engine"] = databases.biometric
     command.downgrade(migration, "biometric_0002")
+    # An enrolment of that schema was checked by OpenCV SIFT: SIFT + geometry (H71, H72) came with biometric_0009.
+    monkeypatch.setattr(fingerprint, "REFEREE", fingerprint.OPENCV_SIFT)
     token = user(fp_client)
     plan(script, *placements("q60:A1", "q60:A2", "q60:B1", "q60:A3"))
     saved = enrol(fp_client, token)[-1]

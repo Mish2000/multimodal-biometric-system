@@ -213,9 +213,10 @@ def test_the_combined_tests_count_in_their_own_report_with_rescued_and_stopped(d
     assert {key: found["verify"][key] for key in ("n", "accepted", "rejected", "rescued", "stopped")} == \
         {"n": 4, "accepted": 2, "rejected": 2, "rescued": 1, "stopped": 1}
     policy = dict(found["policy"])
-    assert policy.pop("origin").startswith("H60: ") and policy.pop("created_at")  # where the version comes from (H64)
-    assert policy == {"id": 1, "weights": {"fingerprint": 55, "face": 25, "voice": 20}, "budget": 6.0,
+    assert policy.pop("origin").startswith("H72: ") and policy.pop("created_at")  # where the version comes from (H64)
+    assert policy == {"id": 2, "weights": {"fingerprint": 55, "face": 25, "voice": 20}, "budget": 6.0,
                       "threshold": 75.0, "provisional": ["face", "voice"]}
+    assert found["earlier"] == [{"policy": 1, "threshold": 75.0, "n": 4}]  # decided under the first version (H72)
     # Their comparisons count here only, as the history lists them inside their tests.
     assert [report_of(answer, code)["n"] for code in ("opencv-sift", "sface", "ecapa-voxceleb")] == [1, 0, 0]
     assert sum(sum(bar[key] for key in ("accepted", "rejected")) for bar in found["bars"]) == 4
@@ -244,14 +245,14 @@ def test_decisions_made_with_an_earlier_threshold_keep_their_own(databases, worl
         earlier.threshold, earlier.accepted = 50.0, True  # decided before the threshold became 57
         attempt(db, noa, T0, score=55, enrolment_id=enrolled["fingerprint"])
         combined(db, noa, T0, {"fingerprint": 383, "face": 0.73, "voice": 0.75}, enrolments=enrolled)
-        stored = db.get_one(FusionPolicy, 1)
-        db.add(FusionPolicy(id=2, created_at=T0, weight_fingerprint=55, weight_face=25, weight_voice=20, budget=6.0,
+        stored = db.get_one(FusionPolicy, 2)  # H72's version, after the first
+        db.add(FusionPolicy(id=3, created_at=T0, weight_fingerprint=55, weight_face=25, weight_voice=20, budget=6.0,
                             threshold=80.0, calibration=stored.calibration, origin="a later version, for this test"))
     found = report(databases, "opencv-sift")
     assert found["earlier"] == [{"threshold": 50.0, "n": 1}]
     assert bars(found) == {0: (1, 0, 1)}  # both at 55, left of 57: one accepted by its own threshold of 50
     tests = report(databases, "combined")
-    assert (tests["threshold"], tests["policy"]["id"]) == (80.0, 2)
+    assert (tests["threshold"], tests["policy"]["id"]) == (80.0, 3)
     assert tests["earlier"] == [{"policy": 1, "threshold": 75.0, "n": 1}]
     assert tests["bars"][0]["k"] == -15 and tests["bars"][-1]["high"] == 100.0  # 80 + 5k, from 0 to 100
 

@@ -104,11 +104,19 @@ def test_three_matching_placements_are_sealed_and_kept(fp_client, script, databa
     assert kinds(events) == ["started", "place", "checking", "kept", "lift", "place", "checking", "kept", "lift",
                              "place", "checking", "kept", "matched", "saved"]
     started, matched, saved = events[0], events[-2], events[-1]
-    assert started["finger"] == 7 and started["threshold"] == 57 and started["quality_minimum"] == 35
-    assert [p["score"] for p in [e for e in events if e["type"] == "kept"][1]["pairs"]] == [90]
+    # H72: SIFT + geometry checks that the placements are one finger, at its own threshold (the stand-in counts 40).
+    assert (started["finger"], started["referee"], started["threshold"], started["quality_minimum"]) == \
+        (7, "sift-geometry", 10, 35)
+    assert [p["score"] for p in [e for e in events if e["type"] == "kept"][1]["pairs"]] == [40]
     assert matched == {"type": "matched", "placements": [1, 2, 3]}
     assert [t["pores"] for t in saved["templates"]] == [None, None, None]  # no Pore SIFT engine here
-    assert [(p["probe"], p["reference"]) for p in saved["pairs"]] == [(2, 1), (3, 1), (3, 2)]
+    assert [(p["probe"], p["reference"], p["score"]) for p in saved["pairs"]] == [(2, 1, 40), (3, 1, 40), (3, 2, 40)]
+    # OpenCV SIFT's own count of the three follows the check's, as the template screen lists them.
+    assert saved["referee"] == "sift-geometry" and saved["threshold"] == 10
+    assert [(m["algorithm"], m["threshold"], [(p["probe"], p["reference"], p["score"], p["accepted"]) for p in m["pairs"]])
+            for m in saved["method_comparisons"]] == [
+        ("sift-geometry", 10, [(2, 1, 40, True), (3, 1, 40, True), (3, 2, 40, True)]),
+        ("opencv-sift", 57, [(2, 1, 90, True), (3, 1, 90, True), (3, 2, 90, True)])]
     assert saved["not_kept"] == [] and saved["pending_methods"] == ["pore-sift", "learned-pore"]
     assert [t["keypoints"] for t in saved["templates"]] == [3, 3, 3]
     assert saved["templates"][0]["sealed"]["ciphertext"] == len(b"TEMPLATE:A1")
@@ -247,7 +255,7 @@ def test_a_defined_comparison_failure_scores_zero_in_the_enrolment(fp_client, sc
     original = service.sift.request
 
     def fail_one_pair(header, parts):
-        if header["op"] == "compare" and parts == [b"TEMPLATE:A2", b"TEMPLATE:A1"]:
+        if header["op"] == "compare_geometry" and parts == [b"TEMPLATE:A2", b"TEMPLATE:A1"]:
             return {"status": "failure", "reason": "insufficient_features", "score": None}, []
         return original(header, parts)
 
@@ -258,7 +266,7 @@ def test_a_defined_comparison_failure_scores_zero_in_the_enrolment(fp_client, sc
     assert kept[1]["pairs"] == [{"probe": 2, "reference": 1, "score": 0, "accepted": False}]
     saved = events[-1]
     assert saved["type"] == "saved" and saved["not_kept"] == [2]
-    assert [(p["probe"], p["reference"], p["score"]) for p in saved["pairs"]] == [(3, 1, 90), (4, 1, 90), (4, 3, 90)]
+    assert [(p["probe"], p["reference"], p["score"]) for p in saved["pairs"]] == [(3, 1, 40), (4, 1, 40), (4, 3, 40)]
 
 
 def test_a_reply_that_is_not_a_comparison_ends_the_enrolment(fp_client, script, service, databases, monkeypatch):
@@ -267,7 +275,7 @@ def test_a_reply_that_is_not_a_comparison_ends_the_enrolment(fp_client, script, 
     original = service.sift.request
 
     def garbled(header, parts):
-        if header["op"] == "compare":
+        if header["op"] == "compare_geometry":
             return {"status": "ok", "score": -3}, []
         return original(header, parts)
 
@@ -276,6 +284,26 @@ def test_a_reply_that_is_not_a_comparison_ends_the_enrolment(fp_client, script, 
     events = enrol(fp_client, token)
     assert kinds(events) == ["started", "place", "checking", "kept", "lift", "place", "checking", "failed"]
     assert events[-1] == {"type": "failed", "error": "engine_unavailable"}
+    with Session(databases.biometric) as db:
+        assert db.scalars(select(Enrolment)).all() == []
+
+
+def test_a_reply_that_is_not_a_comparison_in_opencv_sifts_count_ends_the_enrolment(fp_client, script, service, databases,
+                                                                                     monkeypatch):
+    """H72: OpenCV SIFT's count of the three, made for the template screen after they match, fails as any comparison:
+    the enrolment ends unsaved."""
+    token = user(fp_client)
+    original = service.sift.request
+
+    def garbled(header, parts):
+        if header["op"] == "compare":
+            return {"status": "ok", "score": 1.5}, []
+        return original(header, parts)
+
+    monkeypatch.setattr(service.sift, "request", garbled)
+    plan(script, *placements("q64:A1", "q64:A2", "q64:A3"))
+    events = enrol(fp_client, token)
+    assert kinds(events)[-2:] == ["matched", "failed"] and events[-1] == {"type": "failed", "error": "engine_unavailable"}
     with Session(databases.biometric) as db:
         assert db.scalars(select(Enrolment)).all() == []
 

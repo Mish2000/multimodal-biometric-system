@@ -702,7 +702,11 @@ app.whenReady().then(async () => {
       check('the sealed layer shows the row’s parts', await has('MBS1 header · 4 bytes'))
       await shot('03b-template-sealed')
       await click('Why it was accepted')
-      check('the three pair scores are above the threshold', (await page(`return document.querySelectorAll('.popover .tag[data-tone="mark"]').length`)) === 3)
+      // H72: the first row is the check's, SIFT + geometry's; OpenCV SIFT's own count follows with the other methods'.
+      const checked = await page(`const first = document.querySelector('.popover .popover__rows > div')
+        return { name: first?.querySelector('dt')?.textContent ?? '', marks: first?.querySelectorAll('.tag[data-tone="mark"]').length ?? 0 }`)
+      check('the three pair scores are above the threshold of SIFT + geometry, which checks the placements',
+        checked.marks === 3 && /^SIFT \+ geometry · above \d+$/.test(checked.name), checked)
       await shot('03b-template-why')
       await click('Done')
       await waitText('Enrol again')
@@ -2086,23 +2090,24 @@ app.whenReady().then(async () => {
     const second = await serverClient.call('reports', { zone })
     const versioned = second.ok ? (second.data as { reports: Array<{ code: string; threshold: number; policy?: { id: number; weights: Record<string, number> } }> })
       .reports.find((report) => report.code === 'combined') : undefined
-    check('the report reads the new version', versioned?.threshold === 78 && versioned.policy?.id === 2 &&
+    // H72's migration made version 2 (SIFT + geometry for the finger), so an administrator's first is version 3.
+    check('the report reads the new version', versioned?.threshold === 78 && versioned.policy?.id === 3 &&
       JSON.stringify(versioned.policy.weights) === JSON.stringify({ fingerprint: 70, face: 15, voice: 15 }), versioned)
     await click('Audit log')
     await until(() => page(`return [...document.querySelectorAll('tbody tr')].some((r) => r.innerText.includes('Combined test’s policy changed'))`), 'the version in the audit log')
     await page(`[...document.querySelectorAll('tbody tr')].find((r) => r.innerText.includes('Combined test’s policy changed')).querySelector('.audit__target .icon-btn').click()`)
     check('the audit log records the version with both sets of values', await until(() => page(`
-      return (document.querySelector('.popover')?.textContent ?? '') === 'From version 1 (55, 25, 20; above 75) to version 2 (70, 15, 15; above 78). Origin: Measured on this system.'`), 'the version’s words'))
+      return (document.querySelector('.popover')?.textContent ?? '') === 'From version 2 (55, 25, 20; above 75) to version 3 (70, 15, 15; above 78). Origin: Measured on this system.'`), 'the version’s words'))
     await shot('13p-audit-policy')
     await page(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
     await setPolicy('ArrowLeft', '75', false)
     await click('Audit log')
-    check('the first values saved back are a third version and a second entry', await until(() => page(`
+    check('the first values saved back are a fourth version and a second entry', await until(() => page(`
       return [...document.querySelectorAll('tbody tr')].filter((r) => r.innerText.includes('Combined test’s policy changed')).length === 2`), 'the second entry'))
     const third = await serverClient.call('reports', { zone })
     const back = third.ok ? (third.data as { reports: Array<{ code: string; threshold: number; policy?: { id: number; weights: Record<string, number> } }> })
       .reports.find((report) => report.code === 'combined') : undefined
-    check('the first version’s values are back for the rest of the run', back?.threshold === 75 && back.policy?.id === 3 &&
+    check('the first version’s values are back for the rest of the run', back?.threshold === 75 && back.policy?.id === 4 &&
       JSON.stringify(back.policy.weights) === JSON.stringify({ fingerprint: 55, face: 25, voice: 20 }), back)
 
     // 10f. Deleting attempts (H65). With attempts, the lowest row in view deletes itself from its own control after the
