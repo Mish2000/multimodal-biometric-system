@@ -12,7 +12,7 @@
   <img alt=".NET Framework 4.8" src="https://img.shields.io/badge/.NET_Framework-4.8-512BD4?logo=dotnet&logoColor=white">
 </p>
 <p align="center">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-466%20server%20%C2%B7%20287%20client%20%C2%B7%2015%20scanner%20%C2%B7%2039%20engines-2EA44F">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-471%20server%20%C2%B7%20288%20client%20%C2%B7%2015%20scanner%20%C2%B7%2045%20engines-2EA44F">
   <img alt="Cryptography" src="https://img.shields.io/badge/crypto-AES--256--GCM%20%C2%B7%20Argon2id%20%C2%B7%20HMAC-7C3AED">
   <a href="https://github.com/Mish2000/multimodal-biometric-system/actions/workflows/checks.yml"><img alt="Checks" src="https://github.com/Mish2000/multimodal-biometric-system/actions/workflows/checks.yml/badge.svg?branch=main"></a>
 </p>
@@ -116,7 +116,7 @@ checked 1000 ppi images.
 <td valign="top">
 
 **📜 Every decision on record**<br>
-Each design choice is numbered (H1 to H70), dated, and cited in the code and the commits.
+Each design choice is numbered (H1 to H71), dated, and cited in the code and the commits.
 
 </td>
 <td valign="top">
@@ -133,7 +133,7 @@ have tests of their own.
 
 | | Capture | Method | Template | Decision |
 | --- | --- | --- | --- | --- |
-| 👆 **Fingerprint** | Biometrika HiScan PRO, native 1000 ppi | OpenCV SIFT · Pore SIFT · Pore CNN | local descriptors, sealed | score above the method's threshold |
+| 👆 **Fingerprint** | Biometrika HiScan PRO, native 1000 ppi | OpenCV SIFT · SIFT + geometry · Pore SIFT · Pore CNN | local descriptors, sealed | score above the method's threshold |
 | 🙂 **Face** | the built-in camera or a USB camera, chosen by the client | YuNet detection + SFace | 128-value embedding in pgvector | cosine similarity above 0.363 |
 | 🎙️ **Voice** | the PC's microphones, chosen by the client, or a WAV, MP3 or OGG file for 1:1 and 1:N, 16 kHz mono | SpeechBrain ECAPA-TDNN | 192-value embedding in pgvector | cosine similarity above 0.25 |
 
@@ -211,7 +211,7 @@ conda activate multimodal-server
 cd server
 python -m mbs setup        # key file, local settings, cluster and databases
 python -m mbs serve        # optional: the API on its own; the client otherwise starts it (H67)
-python -m pytest           # 466 tests, including four local checks with MBS_LIVE_CAPTURES
+python -m pytest           # 471 tests, including four local checks with MBS_LIVE_CAPTURES
 python -m mypy             # type checks of the server and its tests
 ruff check ..              # lint of all the system's Python (ruff.toml)
 
@@ -219,7 +219,7 @@ ruff check ..              # lint of all the system's Python (ruff.toml)
 cd ../client
 npm ci
 npm run dev                # the app, which starts and stops the server itself
-npm test                   # 287 tests
+npm test                   # 288 tests
 npm run lint               # oxlint (.oxlintrc.json)
 npm run build && cd ..
 python tools/client-check/run.py first   # the built client against a throwaway server, offscreen

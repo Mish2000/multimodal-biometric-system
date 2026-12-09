@@ -296,6 +296,7 @@ const en = {
     enrolmentRole: 'One enrolment serves all methods. OpenCV SIFT checks that the placements are the same finger; each available method then creates its own templates.',
     methodDescriptions: {
       'opencv-sift': 'Stores distinctive points and 128 numbers around each point. Matches the descriptions and checks their geometric alignment.',
+      'sift-geometry': 'Uses OpenCV SIFT’s stored points. Keeps mutual matches, one per point, and counts those that fit a single turn and shift of the whole print.',
       'pore-sift': 'Detects sweat pores and stores 128 numbers around each pore. Counts mutual matches between their descriptions.',
       'learned-pore': 'Uses the shared sweat-pore detector. A small convolutional neural network (CNN), trained in this research, turns a 32 × 32 window around each pore into 128 numbers. The method then counts mutual matches.',
     },
@@ -306,6 +307,7 @@ const en = {
     figuresNote: 'True accepts: same-finger pairs accepted at a 0.1% false-accept target, in SD302 pair comparisons on other scanners (RxJ, with QxJ in brackets). Processing: after capture, including three comparisons, estimated from H10 on this computer.',
     methodComparison: {
       'opencv-sift': 'OpenCV SIFT compares the new capture with the three stored templates of this finger. The highest score decides.',
+      'sift-geometry': 'SIFT + geometry compares the new capture with this finger’s three stored OpenCV SIFT templates. The highest number of pairs that fit the whole print decides.',
       'pore-sift': 'Pore SIFT compares the new capture with the three stored pore templates of this finger. The highest number of mutually matched pores decides.',
       'learned-pore': 'Pore CNN compares the new capture with this finger’s three stored Pore CNN templates. The highest number of mutually matched pores decides.',
     },
@@ -340,6 +342,7 @@ const en = {
       methodChoice: 'Comparison method for identification',
       figureSpeed: {
         'opencv-sift': 'for the new template, then 0.15 s per stored template',
+        'sift-geometry': 'for the new template, then 0.26 s per stored template',
         'pore-sift': 'for the new template, then 32 ms per stored template',
         'learned-pore': 'for the new template, then 0.5 ms per stored template on the GPU',
       },
@@ -484,7 +487,7 @@ const en = {
     placementTab: (placement: number) => `Placement ${placement}`,
     bytes: (count: number) => `${count.toLocaleString('en-GB')} bytes`,
     parts: { magic: 'MBS1 header', version: 'key version', salt: 'salt', nonce: 'nonce', ciphertext: 'ciphertext', tag: 'tag' } as Record<string, string>,
-    methodNames: { 'opencv-sift': 'OpenCV SIFT', 'pore-sift': 'Pore SIFT', 'learned-pore': 'Pore CNN' } as Record<string, string>,
+    methodNames: { 'opencv-sift': 'OpenCV SIFT', 'sift-geometry': 'SIFT + geometry', 'pore-sift': 'Pore SIFT', 'learned-pore': 'Pore CNN' } as Record<string, string>,
   },
   // The face (H48)
   // The face's and the voice's results share their words (flow 4, H22, 2026-12-01).
@@ -1103,6 +1106,7 @@ const en = {
     about: { report: 'About this report', figures: 'Details' },
     origin: {
       'opencv-sift': 'From SD302: plain against plain, 0.1% false accepts.',
+      'sift-geometry': 'The highest score between different fingers in this scanner’s check of one person. On SD302, plain against plain: 0% false accepts in RxJ and 0.015% in QxJ.',
       'pore-sift': 'The highest score between different fingers in H10’s check of one person.',
       'learned-pore': 'The highest score between different fingers in H10’s check of one person.',
       sface: 'OpenCV’s threshold for SFace.',
@@ -1668,6 +1672,7 @@ const he: Texts = {
     enrolmentRole: 'רישום אחד משמש את כל השיטות. OpenCV SIFT בודקת שההנחות הן של אותה אצבע, ואחר כך כל שיטה זמינה יוצרת תבניות משלה.',
     methodDescriptions: {
       'opencv-sift': 'שומרת נקודות בולטות ו־128 מספרים סביב כל נקודה. מחפשת תיאורים דומים ובודקת שהמיקומים מתיישרים גאומטרית.',
+      'sift-geometry': 'משתמשת בנקודות השמורות של OpenCV SIFT. שומרת רק התאמות הדדיות, אחת לכל נקודה, וסופרת את אלה שמתאימות לסיבוב והזזה אחידים של הטביעה כולה.',
       'pore-sift': 'מאתרת נקבוביות זיעה ושומרת 128 מספרים סביב כל נקבובית. סופרת התאמות הדדיות בין התיאורים שלהן.',
       'learned-pore': 'משתמשת בגלאי נקבוביות הזיעה המשותף. רשת נוירונים קונבולוציונית (CNN) קטנה, שאומנה במחקר, הופכת חלון של 32 × 32 פיקסלים סביב כל נקבובית ל־128 מספרים, והשיטה סופרת התאמות הדדיות.',
     },
@@ -1677,6 +1682,7 @@ const he: Texts = {
     figuresNote: 'קבלות נכונות: זוגות של אותה אצבע שהתקבלו ביעד של 0.1% קבלות שגויות, בהשוואות זוגות ב־SD302 בסורקים אחרים (RxJ, ובסוגריים QxJ). זמן העיבוד: אחרי הסריקה, כולל שלוש השוואות, לפי הערכת H10 במחשב הזה.',
     methodComparison: {
       'opencv-sift': 'OpenCV SIFT משווה את הסריקה החדשה לשלוש התבניות השמורות של האצבע הזו. הציון הגבוה ביותר מכריע.',
+      'sift-geometry': 'SIFT + geometry משווה את הסריקה החדשה לשלוש תבניות OpenCV SIFT השמורות של האצבע הזו. המספר הגבוה ביותר של זוגות שמתאימים לטביעה כולה מכריע.',
       'pore-sift': 'Pore SIFT משווה את הסריקה החדשה לשלוש תבניות הנקבוביות השמורות של האצבע הזו. מספר הנקבוביות שהותאמו הדדית הגבוה ביותר מכריע.',
       'learned-pore': 'Pore CNN משווה את הסריקה החדשה לשלוש תבניות Pore CNN השמורות של האצבע הזו. מספר הנקבוביות שהותאמו הדדית הגבוה ביותר מכריע.',
     },
@@ -1709,6 +1715,7 @@ const he: Texts = {
       methodChoice: 'שיטת ההשוואה לזיהוי',
       figureSpeed: {
         'opencv-sift': 'שניות לתבנית החדשה, ועוד 0.15 שניות לכל תבנית שמורה',
+        'sift-geometry': 'שניות לתבנית החדשה, ועוד 0.26 שניות לכל תבנית שמורה',
         'pore-sift': 'שניות לתבנית החדשה, ועוד 32 מילישניות לכל תבנית שמורה',
         'learned-pore': 'שניות לתבנית החדשה, ועוד 0.5 מילישניות לכל תבנית שמורה בכרטיס הגרפי',
       },
@@ -1851,7 +1858,7 @@ const he: Texts = {
     placementTab: (placement) => `הנחה ${placement}`,
     bytes: (count) => `${count.toLocaleString('he-IL')} בתים`,
     parts: { magic: 'כותרת MBS1', version: 'גרסת המפתח', salt: 'salt', nonce: 'nonce', ciphertext: 'הטקסט המוצפן', tag: 'tag' },
-    methodNames: { 'opencv-sift': 'OpenCV SIFT', 'pore-sift': 'Pore SIFT', 'learned-pore': 'Pore CNN' },
+    methodNames: { 'opencv-sift': 'OpenCV SIFT', 'sift-geometry': 'SIFT + geometry', 'pore-sift': 'Pore SIFT', 'learned-pore': 'Pore CNN' },
   },
   sampleResult: {
     similarity: 'דמיון',
@@ -2438,6 +2445,7 @@ const he: Texts = {
     about: { report: 'על הדוח הזה', figures: 'פרטים' },
     origin: {
       'opencv-sift': 'מ־SD302: שטוחה מול שטוחה, 0.1% קבלות שגויות.',
+      'sift-geometry': 'הציון הגבוה ביותר בין אצבעות שונות בבדיקת הסורק הזה על אדם אחד. ב־SD302, שטוחה מול שטוחה: 0% קבלות שגויות ב־RxJ ו־0.015% ב־QxJ.',
       'pore-sift': 'הציון הגבוה ביותר בין אצבעות שונות בבדיקת H10 של אדם אחד.',
       'learned-pore': 'הציון הגבוה ביותר בין אצבעות שונות בבדיקת H10 של אדם אחד.',
       sface: 'הסף של OpenCV ל־SFace.',

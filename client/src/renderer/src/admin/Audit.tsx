@@ -31,7 +31,7 @@ type HistoryType = 'fingerprint' | 'face' | 'voice' | 'combined'
 // H66: what went with a user account an administrator deleted.
 interface AccountDetail { enrolments: number; attempts: number }
 
-const PAIRS = new Set(['opencv-sift', 'pore-sift', 'learned-pore'])
+const PAIRS = new Set(['opencv-sift', 'sift-geometry', 'pore-sift', 'learned-pore'])
 const time = (iso: string, t: Texts) => new Date(iso).toLocaleTimeString(t.dateLocale, { hour: '2-digit', minute: '2-digit' })
 
 export function AdminAudit() {

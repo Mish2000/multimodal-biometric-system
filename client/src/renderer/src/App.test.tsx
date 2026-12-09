@@ -109,6 +109,7 @@ class FakeServer implements MbsBridge {
   verificationCancels: string[] = []
   poreAvailable = true
   learnedAvailable = true
+  geometryOffered = false // H71: SIFT + geometry, offered by a server that has its migration
   private verificationListeners = new Map<string, (event: VerificationEvent) => void>()
   identification: IdentificationEvent[] = []
   identifications: string[] = []
@@ -308,6 +309,9 @@ class FakeServer implements MbsBridge {
       case 'fingerprintMethods':
         return ok({ methods: [
           { code: 'opencv-sift', threshold: 57, threshold_provisional: false, threshold_origin: 'SD302', available: true },
+          ...(this.geometryOffered
+            ? [{ code: 'sift-geometry', threshold: 10, threshold_provisional: false, threshold_origin: 'SD302', available: true }]
+            : []),
           { code: 'learned-pore', threshold: 21, threshold_provisional: true, threshold_origin: 'H10', available: this.learnedAvailable },
           { code: 'pore-sift', threshold: 37, threshold_provisional: true, threshold_origin: 'H10', available: this.poreAvailable },
         ] })
@@ -2845,6 +2849,29 @@ describe('the fingerprint’s verification and identification (Light Table 3)', 
     expect(document.querySelector('.scan-plate')!.getAttribute('data-state')).toBe('rejected')
     expect(document.querySelector('.scan__quality')!.getAttribute('data-shown')).toBe('yes')
     expect(await about('Checks of this capture')).toContain('Quality (NFIQ 2)')
+  })
+
+  it('chooses SIFT + geometry once the server offers it, unless a method was chosen by hand (H71)', async () => {
+    server.fingers = [7]
+    server.geometryOffered = true
+    const taken = { attempt_id: '00000000-0000-4000-8000-000000000071', at: new Date(Date.now() - 11 * 60 * 1000).toISOString() }
+    server.verification = [{ type: 'captured', image: 'cG5n', checks: [] }, { ...VERIFIED, capture: { ...taken, reused: false } }]
+    await openFingerprint()
+    fireEvent.click(within(screen.getByRole('group', { name: 'Left hand' })).getByRole('button', { name: /Index/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
+    const geometry = await screen.findByRole('radio', { name: 'SIFT + geometry' })
+    expect(geometry).toHaveProperty('checked', true)
+    expect(geometry.closest('.method-option')!.textContent).toContain('96.9')
+    expect(geometry.closest('.method-option')!.textContent).toContain('Match above 10')
+    expect(await about('How SIFT + geometry works')).toContain('a single turn and shift of the whole print')
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: 'Start verification' }))
+    await waitFor(() => expect(server.verifications.at(-1)?.algorithm).toBe('sift-geometry'))
+    // A method chosen by hand stays chosen.
+    fireEvent.click(await screen.findByRole('button', { name: 'Change method' }))
+    fireEvent.click(await screen.findByRole('radio', { name: 'OpenCV SIFT' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start verification' }))
+    await waitFor(() => expect(server.verifications.at(-1)?.algorithm).toBe('opencv-sift'))
   })
 
   it('lights the gallery as the search reaches it, and reads its progress out', async () => {

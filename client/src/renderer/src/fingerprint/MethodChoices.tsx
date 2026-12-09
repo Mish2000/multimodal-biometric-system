@@ -16,6 +16,9 @@ import { Tag } from '../ui/Tag'
 // verification, for the new template alone for identification, whose details add the cost of each stored template.
 const FIGURES: Record<FingerprintAlgorithm, { rxj: string; qxj: string; verification: string; identification: string }> = {
   'opencv-sift': { rxj: '70.8', qxj: '68.1', verification: '0.7', identification: '0.25' },
+  // H71: at its threshold (10) on SD302's test pairs; the same templates; its comparison takes 0.26 s (the median of
+  // live002's 435 pairs, one thread)
+  'sift-geometry': { rxj: '96.9', qxj: '93.9', verification: '1.0', identification: '0.25' },
   'pore-sift': { rxj: '77.9', qxj: '78.5', verification: '3.2', identification: '3.1' },
   'learned-pore': { rxj: '95.1', qxj: '93.4', verification: '3.2', identification: '3.2' },
 }

@@ -1,7 +1,8 @@
 """Stand-ins for the NFIQ 2 and OpenCV SIFT engines in the tests, speaking the engines' real protocol
 (engines/protocol.py). A fake capture is b"FAKEPNG:q<score>:<finger><n>": its quality is the score (255 for
 "not computed"), and two captures match (score 90) when their labels start with the same finger letter,
-otherwise score 5.
+otherwise score 5. H71: OpenCV SIFT's engine also answers `compare_geometry`, SIFT + geometry's comparison of the
+same templates (40 for the same finger letter, otherwise 2).
 
     python fake_engine.py quality|sift
 """
@@ -70,9 +71,19 @@ def compare(_header, parts):
     return reply, b""
 
 
+def compare_geometry(header, parts):
+    assert not PORE and not LEARNED and len(parts) == 2 and all(part.startswith(b"TEMPLATE:") for part in parts)
+    probe, reference = (p.decode().split(":", 1)[1] for p in parts)
+    score = 40 if probe[0] == reference[0] else 2
+    reply = {"status": "ok", "score": score, "good": 50, "scale": 1.0, "rotation": 0.0}
+    if header.get("view") is True:
+        return {**reply, "matches": score}, struct.pack("<4f", 12, 22, 32, 42) * score
+    return reply, b""
+
+
 if sys.argv[1] == "quality":
     protocol.serve({"engine": "nfiq2", "version": "2.3.0", "model_hash": "fake"}, {"quality": quality})
 else:
     protocol.serve({"algorithm": "learned-pore" if LEARNED else "pore-sift" if PORE else "opencv-sift",
                     "version": "606c8d33a7a27570b5bb55cca8248259b9b6ba8a"},
-                   {"extract": extract, "detect": extract, "compare": compare})
+                   {"extract": extract, "detect": extract, "compare": compare, "compare_geometry": compare_geometry})

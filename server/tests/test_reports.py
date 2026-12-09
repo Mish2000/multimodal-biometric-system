@@ -25,7 +25,7 @@ ZONE = "Asia/Jerusalem"
 NOW = datetime(2026, 11, 24, 10, 0, tzinfo=UTC)  # noon in Israel
 T0 = datetime(2026, 11, 23, 12, 0, tzinfo=UTC)
 REPORTS = "/api/admin/reports"
-CODES = ["opencv-sift", "pore-sift", "learned-pore", "sface", "ecapa-voxceleb", "combined"]
+CODES = ["opencv-sift", "sift-geometry", "pore-sift", "learned-pore", "sface", "ecapa-voxceleb", "combined"]  # H71
 
 
 def read(client, token, **body) -> dict:

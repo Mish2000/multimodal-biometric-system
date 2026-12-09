@@ -46,8 +46,10 @@ from .models import Algorithm, Attempt, Enrolment, Sample, Template, sealed_data
 logger = logging.getLogger("mbs.fingerprint")
 FINGERPRINT = "fingerprint"
 OPENCV_SIFT = "opencv-sift"
+SIFT_GEOMETRY = "sift-geometry"  # H71: the system's own comparison of OpenCV SIFT's templates
 PORE_SIFT = "pore-sift"
 LEARNED_PORE = "learned-pore"
+METHODS = (OPENCV_SIFT, SIFT_GEOMETRY, PORE_SIFT, LEARNED_PORE)  # what 1:1 and 1:N accept
 PLACEMENTS = 3  # H6, H9, H15
 QUALITY_MINIMUM = 35  # NFIQ 2.3, provisional (H33): none of the researcher's 40 captures scored below it
 MOST_KEPT = 6  # placements kept while looking for three that match each other (H33)
@@ -89,9 +91,10 @@ class FingerprintService:
             raise EngineError("method is unavailable")
         if algorithm == LEARNED_PORE:
             return [engine]
-        if algorithm not in self._search_peers:
-            self._search_peers[algorithm] = [engine.peer() for _ in range(3)]
-        return [engine, *self._search_peers[algorithm]]
+        key = template_code(algorithm)  # H71: both SIFT comparisons share the OpenCV SIFT processes
+        if key not in self._search_peers:
+            self._search_peers[key] = [engine.peer() for _ in range(3)]
+        return [engine, *self._search_peers[key]]
 
     def warm_up(self) -> None:
         """Start both engines in the background, so the first enrolment does not wait for them."""
@@ -157,7 +160,7 @@ def methods(databases: Databases, service: FingerprintService | None) -> list[di
     """H38: only implemented methods are offered. Their decision settings come from the database."""
     with _db(databases.biometric) as db:
         catalog = []
-        for code in (OPENCV_SIFT, LEARNED_PORE, PORE_SIFT):
+        for code in (OPENCV_SIFT, SIFT_GEOMETRY, LEARNED_PORE, PORE_SIFT):
             algorithm = db.get(Algorithm, code)
             if algorithm is not None:
                 catalog.append({"code": code, "threshold": algorithm.threshold,
@@ -168,9 +171,21 @@ def methods(databases: Databases, service: FingerprintService | None) -> list[di
         return catalog
 
 
+def template_code(code: str) -> str:
+    """H71: the method whose stored templates a method compares. SIFT + geometry compares OpenCV SIFT's own
+    templates, so it needs no template of its own and every enrolment has them."""
+    return OPENCV_SIFT if code == SIFT_GEOMETRY else code
+
+
+def compare_operation(code: str) -> str:
+    """H71: the engine operation that scores a method's comparison; the research's methods use `compare`."""
+    return "compare_geometry" if code == SIFT_GEOMETRY else "compare"
+
+
 def engine_for(service: FingerprintService, code: str) -> Engine | None:
-    """H39: the selected descriptor's runtime; Pore CNN extraction also needs the shared detector."""
-    if code == OPENCV_SIFT:
+    """H39: the selected descriptor's runtime; Pore CNN extraction also needs the shared detector. H71: SIFT +
+    geometry runs in OpenCV SIFT's engine."""
+    if code in (OPENCV_SIFT, SIFT_GEOMETRY):
         return service.sift
     if code == PORE_SIFT:
         return service.pore

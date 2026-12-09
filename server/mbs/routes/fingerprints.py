@@ -50,13 +50,13 @@ class FingerprintEnrolment(BaseModel):
 
 
 class FingerprintVerification(FingerprintEnrolment):
-    algorithm: Literal["opencv-sift", "pore-sift", "learned-pore"] = "opencv-sift"  # H38, H39
+    algorithm: Literal["opencv-sift", "sift-geometry", "pore-sift", "learned-pore"] = "opencv-sift"  # H38, H39, H71
     capture_from: uuid.UUID | None = None  # H59: an earlier attempt whose capture to compare again
 
 
 class FingerprintIdentification(BaseModel):
     model_config = {"extra": "forbid"}
-    algorithm: Literal["opencv-sift", "pore-sift", "learned-pore"] = "opencv-sift"  # H41, H42
+    algorithm: Literal["opencv-sift", "sift-geometry", "pore-sift", "learned-pore"] = "opencv-sift"  # H41, H42, H71
     capture_from: uuid.UUID | None = None  # H59: an earlier search whose capture to search again
 
 

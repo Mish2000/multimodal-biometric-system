@@ -6,6 +6,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState, ViewTransition, type ReactNode } from 'react'
 import type { Check, FingerprintAlgorithm, IdentificationEvent, IdentificationResult } from '../../../shared/bridge'
+import { countsPoints } from '../../../shared/bridge'
 import { IconButton, InfoRows, InfoTip, Toast } from '../motion/parts'
 import { D, ms, spring, tween } from '../motion/time'
 import { useSession } from '../session'
@@ -164,7 +165,7 @@ export function Identification({ enrolled, algorithm, reuse = null, onLeave, onC
 
   const reusing = attempt === 0 && reuse !== null
   const methodName = f.methodNames[algorithm] ?? algorithm
-  const scoreLabel = algorithm === 'opencv-sift' ? f.verification.score : f.verification.pores
+  const scoreLabel = countsPoints(algorithm) ? f.verification.score : f.verification.pores
   const result = run.result
   const ended = result !== null || failed || cancelled
   const error = i.errors[run.error] ?? f.verification.errors[run.error] ?? f.errors[run.error]

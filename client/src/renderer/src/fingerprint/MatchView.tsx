@@ -2,6 +2,7 @@
 // OpenCV SIFT's RANSAC inliers, or the pore pairs of Pore SIFT and Pore CNN (H46).
 import { useEffect, useMemo, useState, type PointerEvent } from 'react'
 import type { MatchViewData } from '../../../shared/bridge'
+import { countsPoints } from '../../../shared/bridge'
 import { useSession } from '../session'
 import { Notice } from '../ui/Notice'
 import { decodeMatchPairs, nearestMatch } from './match-data'
@@ -37,7 +38,7 @@ function usePlate(base64: string): string {
 export function MatchView({ view, image, algorithm }: { view: MatchViewData; image: string; algorithm: string }) {
   const { t } = useSession()
   const m = t.fingerprint.matches
-  const kind = algorithm === 'opencv-sift' ? m.points : m.pores
+  const kind = countsPoints(algorithm) ? m.points : m.pores
   const pairs = useMemo(() => decodeMatchPairs(view.pairs, view.count), [view.pairs, view.count])
   const probe = usePlate(image)
   const reference = usePlate(view.reference_image)

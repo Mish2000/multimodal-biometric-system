@@ -53,7 +53,7 @@ interface Chosen {
 }
 const NONE: Chosen = { dates: null, mode: null, source: null }
 const GROUPS = [
-  ['fingerprint', ['opencv-sift', 'pore-sift', 'learned-pore']],
+  ['fingerprint', ['opencv-sift', 'sift-geometry', 'pore-sift', 'learned-pore']],
   ['face', ['sface']],
   ['voice', ['ecapa-voxceleb']],
   ['combined', ['combined']],
@@ -358,8 +358,10 @@ function ReportList({ answer, code, inert, onChoose }: { answer: ReportsAnswer; 
     if (by === 0) return
     event.preventDefault()
     setByKeys(true)
-    const at = ORDER.indexOf(code)
-    const next = ORDER[(at + by + ORDER.length) % ORDER.length]!
+    // The keys move among the reports the server listed (H71 added a method an older answer may not have).
+    const shown = ORDER.filter((listed) => answer.reports.some((found) => found.code === listed))
+    const at = shown.indexOf(code)
+    const next = shown[(at + by + shown.length) % shown.length]!
     onChoose(next)
     nav.current?.querySelector<HTMLElement>(`[data-code="${next}"]`)?.focus()
   }

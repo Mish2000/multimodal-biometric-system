@@ -5,6 +5,7 @@
 import { AnimatePresence } from 'motion/react'
 import { useEffect, useRef, useState, ViewTransition, type ReactNode } from 'react'
 import type { Check, VerificationEvent, VerificationResult, FingerprintAlgorithm } from '../../../shared/bridge'
+import { countsPoints } from '../../../shared/bridge'
 import { IconButton, InfoRows, InfoTip, Toast } from '../motion/parts'
 import { D, ms } from '../motion/time'
 import { useSession } from '../session'
@@ -246,7 +247,7 @@ export function Verification({ finger, enrolled, algorithm, reuse = null, onLeav
         ) : (
           <div className="verification-result" role="status">
             <ScoreMeter score={result.score} threshold={result.threshold} scale="count"
-              label={algorithm === 'opencv-sift' ? v.score : v.pores} thresholdLabel={v.threshold(result.threshold)}
+              label={countsPoints(algorithm) ? v.score : v.pores} thresholdLabel={v.threshold(result.threshold)}
               accepted={result.accepted} verdict={<h2>{result.accepted ? v.accepted : v.rejected}</h2>}
               explanation={v.explanation(result.score, result.threshold)} />
             {result.match_view && run.latest && <MatchView view={result.match_view} image={run.latest.image} algorithm={result.algorithm} />}

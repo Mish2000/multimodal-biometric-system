@@ -28,8 +28,8 @@ from .db import Databases
 from .models import Algorithm, Attempt, threshold_changed
 
 PAIRS, SIMILARITY = "pairs", "similarity"
-SCALE_OF = {"opencv-sift": PAIRS, "pore-sift": PAIRS, "learned-pore": PAIRS, "sface": SIMILARITY,
-            "ecapa-voxceleb": SIMILARITY}
+SCALE_OF = {"opencv-sift": PAIRS, "sift-geometry": PAIRS, "pore-sift": PAIRS, "learned-pore": PAIRS,
+            "sface": SIMILARITY, "ecapa-voxceleb": SIMILARITY}
 LIMITS = {PAIRS: (1.0, 10_000.0), SIMILARITY: (0.001, 0.999)}
 ORIGIN_LONGEST = 120  # as the algorithm table keeps it
 MODES = ("verify", "identify")

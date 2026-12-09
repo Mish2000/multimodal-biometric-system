@@ -1049,7 +1049,8 @@ app.whenReady().then(async () => {
           fs.writeFileSync(path.join(run, 'enable-pore'), 'yes')
           await until(async () => {
             const result = await serverClient.call('fingerprintMethods')
-            return result.ok && (result.data as { methods: { available: boolean }[] }).methods.filter((method) => method.available).length === 3
+            // H71: SIFT + geometry runs in OpenCV SIFT's engine, so four methods are then available
+            return result.ok && (result.data as { methods: { available: boolean }[] }).methods.filter((method) => method.available).length === 4
           }, 'all three engines to be configured')
           await click('Back to the fingers')
           await home()
@@ -1885,14 +1886,16 @@ app.whenReady().then(async () => {
     // shown; at most 60 words at rest, at most 15 of them under 14 px; and choosing another report moves within the
     // frame budget.
     await click('Reports')
-    await until(() => page(`return document.querySelectorAll('.report-list__item').length === 6 &&
+    // Seven reports since H71: four fingerprint methods, the face, the voice and the combined test.
+    await until(() => page(`return document.querySelectorAll('.report-list__item').length === 7 &&
       Boolean(document.querySelector('.report #report-name'))`), 'the reports')
     type Counted = { code: string; n: number; modality: string }
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
     const midnight = new Date()
     midnight.setHours(0, 0, 0, 0)
     const sameAttempts: Record<string, Record<string, string>> = {
-      'opencv-sift': { type: 'fingerprint', method: 'opencv-sift' }, 'pore-sift': { type: 'fingerprint', method: 'pore-sift' },
+      'opencv-sift': { type: 'fingerprint', method: 'opencv-sift' }, 'sift-geometry': { type: 'fingerprint', method: 'sift-geometry' },
+      'pore-sift': { type: 'fingerprint', method: 'pore-sift' },
       'learned-pore': { type: 'fingerprint', method: 'learned-pore' }, sface: { type: 'face', method: 'sface' },
       'ecapa-voxceleb': { type: 'voice', method: 'ecapa-voxceleb' }, combined: { type: 'combined' },
     }
@@ -1910,7 +1913,7 @@ app.whenReady().then(async () => {
         if (total !== report.n) differences.push(`${report.code} ${JSON.stringify(asked)}: ${report.n} against ${total}`)
       }
     }
-    check('every report counts exactly the attempts the history lists under the same filters', differences.length === 0 && everything.length === 6, differences)
+    check('every report counts exactly the attempts the history lists under the same filters', differences.length === 0 && everything.length === 7, differences)
     const listCounts = await page(`return [...document.querySelectorAll('.report-list__count')].map((count) => count.textContent)`)
     check('the list shows each report with its attempts', JSON.stringify(listCounts) === JSON.stringify(everything.map((report) => report.n.toLocaleString('en-GB'))), listCounts)
     check('the reports show no image, recording or print', await page(`return !document.querySelector('.reports-page img, .reports-page canvas, .reports-page audio')`))
@@ -1946,7 +1949,8 @@ app.whenReady().then(async () => {
         const total = document.querySelector('.history__foot')?.getAttribute('data-total')
         return total ? Number(total) : null`), 'the history of the report')
       const names: Record<string, string> = {
-        'opencv-sift': 'OpenCV SIFT', 'pore-sift': 'Pore SIFT', 'learned-pore': 'Pore CNN', sface: 'SFace', 'ecapa-voxceleb': 'ECAPA-TDNN',
+        'opencv-sift': 'OpenCV SIFT', 'sift-geometry': 'SIFT + geometry', 'pore-sift': 'Pore SIFT', 'learned-pore': 'Pore CNN',
+        sface: 'SFace', 'ecapa-voxceleb': 'ECAPA-TDNN',
       }
       const kinds: Record<string, string> = { fingerprint: 'Fingerprint', face: 'Face', voice: 'Voice', combined: 'Combined' }
       const expected = busiest.code === 'combined' ? ['Type: Combined'] : [`Type: ${kinds[busiest.modality]}`, `Method: ${names[busiest.code]}`]
@@ -1966,8 +1970,8 @@ app.whenReady().then(async () => {
     const sfaceOrigin = "OpenCV's SFace sample, cosine similarity"
     const setSface = async (value: string, origin: string, shots: boolean) => {
       await click('Reports')
-      await until(() => page(`return document.querySelectorAll('.report-list__item').length === 6`), 'the reports again')
-      await page(`[...document.querySelectorAll('.report-list__item')][3].click()`)
+      await until(() => page(`return document.querySelectorAll('.report-list__item').length === 7`), 'the reports again')
+      await page(`document.querySelector('.report-list__item[data-code="sface"]').click()`)  // by its code: H71 added a report before it
       await until(() => page(`return document.querySelector('#report-name')?.textContent === 'SFace'`), 'the SFace report')
       const edit = `window.__t.named('Change the threshold of SFace')`
       await until(() => page(`return Boolean(${edit})`), 'the threshold’s handle')
@@ -2030,8 +2034,8 @@ app.whenReady().then(async () => {
     // a second entry, so the rest of the run keeps them.
     const setPolicy = async (toward: 'ArrowRight' | 'ArrowLeft', threshold: string, shots: boolean) => {
       await click('Reports')
-      await until(() => page(`return document.querySelectorAll('.report-list__item').length === 6`), 'the reports again')
-      await page(`[...document.querySelectorAll('.report-list__item')][5].click()`)
+      await until(() => page(`return document.querySelectorAll('.report-list__item').length === 7`), 'the reports again')
+      await page(`document.querySelector('.report-list__item[data-code="combined"]').click()`)  // by its code (H71)
       await until(() => page(`return document.querySelector('#report-name')?.textContent === 'Combined test'`), 'the combined test’s report')
       const edit = `window.__t.named('Change the combined test’s policy')`
       await until(() => page(`return Boolean(${edit})`), 'the policy’s handle')

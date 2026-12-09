@@ -53,14 +53,17 @@ def _load(databases: Databases, keys: Keys, subject: uuid.UUID, finger: int,
         if enrolment is None:
             raise VerificationError("not_enrolled")
         algorithm = db.get_one(Algorithm, code)
+        # H71: SIFT + geometry decides with its own threshold on OpenCV SIFT's stored templates.
+        source = fp.template_code(code)
+        stored_as = algorithm if source == code else db.get_one(Algorithm, source)
         rows = db.execute(select(Sample, Template).outerjoin(Template,
-            (Template.sample_id == Sample.id) & (Template.algorithm == code)).where(
+            (Template.sample_id == Sample.id) & (Template.algorithm == source)).where(
             Sample.enrolment_id == enrolment.id).order_by(Sample.placement)).all()
         if len(rows) != fp.PLACEMENTS:
             raise VerificationError("templates_unavailable")
-        if any(template is not None and template.version != algorithm.version for _, template in rows):
+        if any(template is not None and template.version != stored_as.version for _, template in rows):
             raise VerificationError("template_version_mismatch")
-        reference = Reference(enrolment.id, threshold_of(algorithm), algorithm.threshold_origin, algorithm.version, [],
+        reference = Reference(enrolment.id, threshold_of(algorithm), algorithm.threshold_origin, stored_as.version, [],
                               algorithm=code, provisional=algorithm.threshold_provisional,
                               changed_at=threshold_changed(algorithm))
         for sample, template in rows:
@@ -79,7 +82,7 @@ def _load(databases: Databases, keys: Keys, subject: uuid.UUID, finger: int,
                             pores.id.bytes + subject.bytes + fp.PORE_SIFT.encode("ascii"), pores.data)
             else:
                 native = keyring.open_sealed(keys, keyring.TEMPLATE,
-                    template.id.bytes + subject.bytes + code.encode("ascii"), sealed_data(template))
+                    template.id.bytes + subject.bytes + source.encode("ascii"), sealed_data(template))
                 reference.templates.append((sample.placement, native))
         return reference
 
@@ -184,7 +187,7 @@ async def verify(service: fp.FingerprintService, databases: Databases, keys: Key
 
 async def _verify(service, databases, keys, subject, finger, run, algorithm,
                   capture_from=None) -> AsyncGenerator[dict, None]:
-    if algorithm not in (fp.OPENCV_SIFT, fp.PORE_SIFT, fp.LEARNED_PORE):
+    if algorithm not in fp.METHODS:
         raise VerificationError("unknown_method")
     engine = fp.engine_for(service, algorithm)
     if engine is None:
@@ -242,11 +245,12 @@ async def _verify(service, databases, keys, subject, finger, run, algorithm,
     native = await run_in_threadpool(fp.extract_native, service, algorithm, png, probe_pores)
     comparisons = []
     # H43, H44: OpenCV SIFT and Pore SIFT templates hold their points, so each scoring comparison also
-    # returns the pairs it counts. Pore CNN templates hold descriptors only (see below).
-    pairs_in_comparison = algorithm in (fp.OPENCV_SIFT, fp.PORE_SIFT)
+    # returns the pairs it counts (H71: SIFT + geometry too). Pore CNN templates hold descriptors only (see below).
+    pairs_in_comparison = algorithm in (fp.OPENCV_SIFT, fp.SIFT_GEOMETRY, fp.PORE_SIFT)
+    operation = fp.compare_operation(algorithm)
     best_score, best_placement, best_template, best_pairs = -1, None, b"", b""
     for placement, template in reference.templates:
-        request = {"op": "compare", "view": True} if pairs_in_comparison else {"op": "compare"}
+        request = {"op": operation, "view": True} if pairs_in_comparison else {"op": operation}
         result, parts = await run_in_threadpool(engine.request, request, [native, template])
         # H10 counts the research's defined comparison failures as zero. Process/protocol failures
         # raise EngineError and never become a non-match decision.

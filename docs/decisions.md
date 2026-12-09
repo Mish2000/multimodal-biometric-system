@@ -3393,3 +3393,52 @@ and stopped the server when it closed; with a server started by hand it reached 
   - Limits: one person, whose other fingers are the different-finger pairs, so no FAR can be set from these numbers.
     What follows from them (the pore methods' thresholds on the HiScan PRO, the method that decides 1:1 after the day
     of enrolment, the enrolment rule, a check for faint captures) is decided and recorded on its own.
+
+## 2026-12-09: SIFT + geometry, a fourth fingerprint method
+
+- **H71** Approved on 2026-12-09, ahead of H70's days 7 and 14, after the sittings of days 1 and 3: the system adds its
+  own comparison of OpenCV SIFT's stored templates, SIFT + geometry, as a fourth fingerprint method beside the
+  research's three, which stay unchanged.
+  - Why: OpenCV SIFT's count follows OpenCV's object-finding sample: many keypoints of one capture may match the same
+    keypoint of the other, and every match that agrees with any homography counts, one that folds a print onto a point
+    or a line included. In H70 (one person, his own fingers, against the enrolments of day 0) it accepted 4 of 20
+    verifications on day 1 and 3 of 20 on day 3; with the count below, 16 and 18. Of the 180 pairs of one finger from
+    different sittings whose finger is certain it accepted 12, the count below 149; of 2,997 pairs of different
+    fingers, 2 and none. The drawings of the system's match view showed the same: lines from many places of one print
+    to one place of the other.
+  - The comparison: the same templates (keypoints and their 128 values, from the pinned research commit, H10); matches
+    that pass Lowe's ratio test at 0.8 and are each other's nearest descriptor, each keypoint used once; one similarity
+    transform (rotation, shift and one scale) fitted by RANSAC at 20 pixels with a fixed seed; the score is its number
+    of inliers when its scale is between 0.8 and 1.25, otherwise 0. The pairs it counts are the ones drawn. It runs
+    in OpenCV SIFT's engine as a second operation, 0.26 s per comparison (the median over the second set's 435 pairs,
+    one thread), and gives on those pairs exactly the scores of the offline count H70 used.
+  - Threshold: above 10, the highest of H70's 2,997 pairs of different fingers. H6's rule, FAR 0.1 % on SD302's plain
+    vs plain development pairs, would give 9, where the different fingers' scores still crowd (on the HiScan PRO 98
+    of the 2,997 pairs scored 8 or 9, one 10, and the offscreen check's synthetic prints reached 10 in 1:N), and a 1:N
+    search compares a capture with every template of the gallery. At 10 the development pairs let 0 % (RxJ) and
+    0.015 % (QxJ) of the different fingers through, and the test pairs give 96.9 % true accepts (RxJ) and 93.9 % (QxJ),
+    0.4 points below the threshold of 9. The threshold is not provisional, and an administrator may change it (H63).
+  - Where: 1:1 and 1:N, comparing a capture again with another method (H59), the thresholds (H63), the reports (H62)
+    and the history (H61). It makes no template of its own, so every enrolment has it at once; a stored template of
+    another version is refused, as for OpenCV SIFT. The enrolment's check that its placements are one finger (H33) and
+    the combined test (H60), whose calibration was measured on OpenCV SIFT's scores, keep OpenCV SIFT.
+  - The client: a fourth method card (96.9 % true accepts, about 1.0 s of processing after the capture), named
+    SIFT + geometry, chosen when the server offers it unless another method was chosen by hand. In the reports, the
+    arrow keys move among the reports the server lists.
+  - H1, H2 and H10 stand for the research's methods: the research repository is not changed, and the new count is the
+    system's own code on the research's templates. Whether the research records such a count as a baseline is decided
+    there.
+  - Tests: 6 new engine tests (synthetic prints only: a turned and shifted print, the same score every time, different
+    patterns, an implausible scale, too few points, and the engine's operation with its pairs), 5 new server tests
+    (verification, identification, the same capture again, the catalog beside OpenCV SIFT, a template of another
+    version) and 1 new client test (the card chosen once offered, and a method chosen by hand kept). The engines' 45
+    tests, the server's 471 (the four local checks with stored captures included), the client's 288, the type checks,
+    the lints and the build passed.
+    The offscreen check passed without engines (118 of 118) and with the fingerprint on synthetic prints (177 of 177,
+    its 1:1 and 1:N now with SIFT + geometry), in 412 screenshots in both themes and both window sizes without layout
+    findings; it now expects seven reports, picked by their codes, and four available methods.
+    The manual check passed on 2026-12-09 in the client, on the scanner: a finger that OpenCV SIFT had rejected that day
+    (the right middle) was accepted by SIFT + geometry (62 points against 10), and the same capture compared again
+    with OpenCV SIFT was not (34 against 57), its pairs on the same places this time; 1:N with SIFT + geometry put that
+    finger first (65, the next 8), where OpenCV SIFT found no match (29, the next 22); the reports showed the fourth
+    method with its threshold.

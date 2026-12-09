@@ -12,7 +12,7 @@ They add no package. The face engine runs in its own environment,
 
 | Engine | Operations | Decision |
 | --- | --- | --- |
-| `opencv_sift.py` | `extract` a PNG: keypoints, the template (the research's `.npz` layout), and the points and descriptors for the template screen; `compare` two templates: the research's score (RANSAC inliers) | H10, H33 |
+| `opencv_sift.py` | `extract` a PNG: keypoints, the template (the research's `.npz` layout), and the points and descriptors for the template screen; `compare` two templates: the research's score (RANSAC inliers); `compare_geometry` the same templates: SIFT + geometry, mutual one-to-one matches that agree with one similarity transform | H10, H33, H71 |
 | `nfiq2_quality.py` | `quality` of a PNG: NIST's NFIQ 2.3 score, 0 to 100, of a 500 ppi copy made in memory | H33 |
 | `pore_sift.py` | `extract` a native PNG to the research's NPZ template; `compare` two templates by its basic matcher, with the research's detector, NMS and descriptor functions | H10, H38 |
 | `learned_pore.py` | `extract` a native PNG and shared pore coordinates to the second model's native float16 NPY template; `compare` by the research's batched matcher | H6, H10, H39 |

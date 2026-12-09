@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, ViewTransition, type ReactNode, type Ref } from 'react'
 import { useNavigate } from 'react-router'
 import type { SavedEnrolment, FingerprintAlgorithm, FingerprintMethod } from '../../../shared/bridge'
+import { countsPoints } from '../../../shared/bridge'
 import { useFreshCapture, type LastCapture } from '../fingerprint/capture'
 import { move, type Move } from '../fingerprint/flow'
 import { knownModalities, rememberModalities, type Modalities } from '../frame/known'
@@ -52,6 +53,17 @@ export function Fingerprint() {
   const fresh = useFreshCapture(last?.capture ?? null)
   // Identification's own method and capture (H41, H59), apart from verification's.
   const [searchAlgorithm, setSearchAlgorithm] = useState<FingerprintAlgorithm>('opencv-sift')
+  // H71: SIFT + geometry, the method that holds across sittings on the HiScan PRO, is chosen once the server offers it,
+  // unless a method was already chosen by hand on that screen.
+  const chosenByHand = useRef({ verify: false, identify: false })
+  const chooseAlgorithm = useCallback((code: FingerprintAlgorithm) => {
+    chosenByHand.current.verify = true
+    setAlgorithm(code)
+  }, [])
+  const chooseSearchAlgorithm = useCallback((code: FingerprintAlgorithm) => {
+    chosenByHand.current.identify = true
+    setSearchAlgorithm(code)
+  }, [])
   const [searchLast, setSearchLast] = useState<LastCapture | null>(null)
   const [searchReuse, setSearchReuse] = useState(false)
   const searchFresh = useFreshCapture(searchLast)
@@ -77,6 +89,10 @@ export function Fingerprint() {
     void call<{ methods: FingerprintMethod[] }>('fingerprintMethods').then((answer) => {
       if (answer.ok) {
         setMethods(answer.data.methods)
+        if (answer.data.methods.some((method) => method.code === 'sift-geometry' && method.available)) {
+          if (!chosenByHand.current.verify) setAlgorithm('sift-geometry')
+          if (!chosenByHand.current.identify) setSearchAlgorithm('sift-geometry')
+        }
         setMethodError('')
       } else setMethodError(errorText(answer, t))
     })
@@ -112,7 +128,7 @@ export function Fingerprint() {
   if (view === 'identify')
     screen = (
       <Methods mode="identify" finger={null} methods={methods} methodError={methodError} onRetry={loadMethods}
-        algorithm={searchAlgorithm} onChoose={setSearchAlgorithm} capture={searchFresh ? searchLast : null}
+        algorithm={searchAlgorithm} onChoose={chooseSearchAlgorithm} capture={searchFresh ? searchLast : null}
         blocked={enrolled !== null && enrolled.length === 0 ? f.identification.enrolFirst : undefined}
         onStart={(fromCapture) => go('search', 'forward', () => setSearchReuse(fromCapture))}
         onBack={() => go('fingers', 'back', () => {
@@ -140,7 +156,7 @@ export function Fingerprint() {
   else if (view === 'method' && chosen !== null)
     screen = (
       <Methods mode="verify" finger={chosen} methods={methods} methodError={methodError} onRetry={loadMethods}
-        algorithm={algorithm} onChoose={setAlgorithm} capture={fresh && last?.finger === chosen ? last.capture : null}
+        algorithm={algorithm} onChoose={chooseAlgorithm} capture={fresh && last?.finger === chosen ? last.capture : null}
         onStart={(fromCapture) => go('verify', 'forward', () => setReuse(fromCapture))}
         onBack={() => go('fingers', 'back', () => setLast(null))} />
     )
@@ -183,7 +199,7 @@ export function Fingerprint() {
     screen = (
       <Enrolment
         finger={chosen}
-        extraMethods={methods.filter((method) => method.available && method.code !== 'opencv-sift').map((method) => method.code)}
+        extraMethods={methods.filter((method) => method.available && !countsPoints(method.code)).map((method) => method.code)}
         onSaved={(saved, captures) => go('journey', 'forward', () => setResult({ saved, captures }))}
         onLeave={() => go('fingers', 'back', load)}
       />

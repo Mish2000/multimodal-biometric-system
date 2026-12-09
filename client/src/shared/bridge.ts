@@ -138,7 +138,7 @@ export interface HistoryFilters {
   user?: string
   type?: HistoryModality | 'combined'
   mode?: 'verify' | 'identify'
-  method?: 'opencv-sift' | 'pore-sift' | 'learned-pore' | 'sface' | 'ecapa-voxceleb'
+  method?: 'opencv-sift' | 'sift-geometry' | 'pore-sift' | 'learned-pore' | 'sface' | 'ecapa-voxceleb'
   result?: 'accepted' | 'rejected'
   source?: 'device' | 'file'
 }
@@ -147,7 +147,7 @@ export interface HistoryFilters {
 // sample or name ever comes, and the leader of a 1:N search is told apart as in the history.
 export type ReportMethod = NonNullable<HistoryFilters['method']>
 // H63: the methods whose threshold an administrator sets, each on its scale.
-export const THRESHOLD_METHODS = ['opencv-sift', 'pore-sift', 'learned-pore', 'sface', 'ecapa-voxceleb'] as const satisfies readonly ReportMethod[]
+export const THRESHOLD_METHODS = ['opencv-sift', 'sift-geometry', 'pore-sift', 'learned-pore', 'sface', 'ecapa-voxceleb'] as const satisfies readonly ReportMethod[]
 export interface ThresholdPreviewMode {
   n: number
   to_rejected: number // accepted (found, in 1:N) and no longer above the new value
@@ -289,8 +289,11 @@ export interface Check {
   score?: number | null
 }
 
-export const FINGERPRINT_ALGORITHMS = ['opencv-sift', 'learned-pore', 'pore-sift'] as const
+export const FINGERPRINT_ALGORITHMS = ['opencv-sift', 'sift-geometry', 'learned-pore', 'pore-sift'] as const
 export type FingerprintAlgorithm = (typeof FINGERPRINT_ALGORITHMS)[number]
+// H71: the methods that count matched SIFT points (OpenCV SIFT and SIFT + geometry, on the same templates); the others
+// count pores.
+export const countsPoints = (code: string): boolean => code === 'opencv-sift' || code === 'sift-geometry'
 export interface FingerprintMethod {
   code: FingerprintAlgorithm
   threshold: number

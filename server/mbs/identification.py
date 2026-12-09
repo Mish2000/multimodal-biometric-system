@@ -89,9 +89,10 @@ class Gallery:
 
 
 def _reference_rows(db: Session, enrolments: list[uuid.UUID], algorithm: str = fp.OPENCV_SIFT) -> list[Reference]:
+    source = fp.template_code(algorithm)  # H71: SIFT + geometry reads OpenCV SIFT's templates
     rows = db.execute(select(Sample.enrolment_id, Sample.id, Sample.placement, Template.id,
                              Template.version, func.octet_length(Template.data)).outerjoin(
-        Template, (Template.sample_id == Sample.id) & (Template.algorithm == algorithm)).where(
+        Template, (Template.sample_id == Sample.id) & (Template.algorithm == source)).where(
         Sample.enrolment_id.in_(enrolments)).order_by(Sample.enrolment_id, Sample.placement)).all()
     return [Reference(*row) for row in rows]
 
@@ -131,25 +132,28 @@ def _load_gallery(databases: Databases, keys: Keys, subject: uuid.UUID, code: st
         if not any(candidate.subject_id == subject for candidate in candidates):
             raise IdentificationError("not_enrolled")
         algorithm = db.get_one(Algorithm, code)
+        source = fp.template_code(code)
+        stored_as = algorithm if source == code else db.get_one(Algorithm, source)
         references = _reference_rows(db, [candidate.id for candidate in candidates], code)
         counts = dict.fromkeys((candidate.id for candidate in candidates), 0)
         for reference in references:
             counts[reference.enrolment_id] += 1
             if reference.template_id is None:
-                if code == fp.OPENCV_SIFT:
+                if source == fp.OPENCV_SIFT:
                     raise IdentificationError("gallery_templates_unavailable")
             else:
-                _validate_reference(reference, algorithm.version)
+                _validate_reference(reference, stored_as.version)
         if any(count != fp.PLACEMENTS for count in counts.values()):
             raise IdentificationError("gallery_templates_unavailable")
         participating = {candidate.subject_id for candidate in candidates}
         return Gallery([owner for owner in owners if owner.subject_id in participating], candidates, references,
                        threshold_of(algorithm), algorithm.threshold_origin, algorithm.threshold_provisional,
-                       algorithm.version, code, threshold_changed(algorithm))
+                       stored_as.version, code, threshold_changed(algorithm))
 
 
 def _open_reference(databases: Databases, keys: Keys, candidate: Candidate, reference: Reference,
                     algorithm: str = fp.OPENCV_SIFT) -> bytes:
+    algorithm = fp.template_code(algorithm)  # H71: the stored template's own method
     with Session(databases.biometric) as db:
         row = db.execute(select(Template.data, Template.version).join(Sample).join(Enrolment).where(
             Template.id == reference.template_id, Template.sample_id == reference.sample_id,
@@ -250,7 +254,8 @@ async def _compare_batch(engines: list[Engine], databases: Databases, keys: Keys
             native = await run_in_threadpool(_open_reference, databases, keys, candidates[reference.enrolment_id], reference, algorithm)
             if len(probe) + len(native) > MAX_DATA:
                 raise EngineError("comparison exceeds the engine message limit")
-            result, _ = await _engine_call(engine, lambda: engine.request({"op": "compare"}, [probe, native]))
+            operation = fp.compare_operation(algorithm)
+            result, _ = await _engine_call(engine, lambda: engine.request({"op": operation}, [probe, native]))
             results[index] = fp.comparison_score(result)
         except Exception as error:
             results[index] = error
@@ -357,7 +362,8 @@ async def _match_view(service, engine: Engine, databases, keys, gallery: Gallery
             reference_pores = await _detect(service, png)
         assert probe_pores is not None  # detected for Pore CNN before the search
         parts += [probe_pores, reference_pores]
-    result, data = await _engine_call(engine, lambda: engine.request({"op": "compare", "view": True}, parts))
+    operation = fp.compare_operation(gallery.algorithm)
+    result, data = await _engine_call(engine, lambda: engine.request({"op": operation, "view": True}, parts))
     if fp.comparison_score(result) != score:
         raise EngineError("the repeated comparison changed its score")
     pairs = fp.match_pairs(result, data, score)
@@ -396,7 +402,7 @@ async def _prepare_gallery(service, databases, keys, gallery: Gallery, subject: 
 
 
 async def _identify(service, databases, keys, subject, run, algorithm, capture_from=None) -> AsyncGenerator[dict, None]:
-    if algorithm not in (fp.OPENCV_SIFT, fp.PORE_SIFT, fp.LEARNED_PORE):
+    if algorithm not in fp.METHODS:
         raise IdentificationError("unknown_method")
     if fp.engine_for(service, algorithm) is None:
         raise IdentificationError("method_unavailable")

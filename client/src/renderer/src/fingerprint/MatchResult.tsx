@@ -5,6 +5,7 @@
 // (CAPTURE), and only once that change of screen has ended does the stage take over and tilt them into reliefs.
 import { useEffect, useEffectEvent, useMemo, useRef, useState, ViewTransition, type KeyboardEvent, type PointerEvent } from 'react'
 import type { MatchViewData, VerificationResult } from '../../../shared/bridge'
+import { countsPoints } from '../../../shared/bridge'
 import { useSession } from '../session'
 import { Plate } from '../ui/Plate'
 import { Tag } from '../ui/Tag'
@@ -202,7 +203,7 @@ export function MatchResult({ result, view, image, tilted = false, shared = fals
         <h2 className={shown.verdict ? 'shown' : undefined}>{verdict}</h2>
         <p className="match-count" aria-hidden="true">
           <strong ref={counter}>0</strong>
-          <span>{result.algorithm === 'opencv-sift' ? v.score : v.pores}</span>
+          <span>{countsPoints(result.algorithm) ? v.score : v.pores}</span>
         </p>
       </div>
       {/* Read out once, when the verdict is shown: the count that climbs to it is not spoken. */}

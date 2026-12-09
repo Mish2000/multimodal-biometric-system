@@ -267,7 +267,7 @@ erDiagram
 
 | Column | Type | Rules |
 | --- | --- | --- |
-| `code` | `varchar(32)` | primary key: `opencv-sift`, `pore-sift`, `learned-pore`, `sface`, `ecapa-voxceleb` |
+| `code` | `varchar(32)` | primary key: `opencv-sift`, `sift-geometry`, `pore-sift`, `learned-pore`, `sface`, `ecapa-voxceleb` |
 | `modality` | `varchar(12)` | `fingerprint`, `face` or `voice` |
 | `version` | `varchar(64)` | what makes its templates: the pinned research commit for fingerprints (H10), the model file's SHA-256 for face and voice |
 | `threshold` | `double precision` | a comparison is accepted when its score is above it; never null since H60 removed H6's `fusion` method |
@@ -275,11 +275,13 @@ erDiagram
 | `threshold_origin` | `varchar(120)` | where the value comes from, shown with it |
 | `threshold_changed_at` | `timestamptz` | null until an administrator changes the value; who changed it is in the audit log |
 
-The first rows (the fingerprint ones exist since H33, SFace's since H48 and ECAPA-TDNN's since H54, migration `biometric_0006`):
+The first rows (the fingerprint ones exist since H33, SFace's since H48 and ECAPA-TDNN's since H54, migration `biometric_0006`;
+SIFT + geometry's since H71, migration `biometric_0009`, with the version of the OpenCV SIFT templates it compares):
 
 | `code` | `threshold` | Provisional | Origin |
 | --- | --- | --- | --- |
 | `opencv-sift` | 57 | no | SD302 plain vs plain, FAR 0.1 % (RxJ) |
+| `sift-geometry` | 10 | no | the highest H70 different-finger score; SD302 development FAR 0 % (RxJ), 0.015 % (QxJ) |
 | `pore-sift` | 37 | yes | the highest H10 different-finger score |
 | `learned-pore` | 21 | yes | the highest H10 different-finger score |
 | `sface` | 0.363 | no | OpenCV's SFace sample, cosine similarity |
@@ -388,7 +390,7 @@ their `threshold` and `accepted`.
 Fingerprint verification stores one row for every completed comparison,
 including a non-match (H35). Quality rejection, cancellation or a technical
 failure produces no comparison row. H35, H38 and H39 use `mode = verify`,
-`algorithm = opencv-sift`, `pore-sift` or `learned-pore`, and `source = device`; the
+`algorithm = opencv-sift`, `sift-geometry` (H71), `pore-sift` or `learned-pore`, and `source = device`; the
 identification fields are null. A check enforces that `accepted`
 equals `score > threshold`, and another keeps a fingerprint source to `device`.
 Deleting a finger erases the attempts and probes of its current and replaced
