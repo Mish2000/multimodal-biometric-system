@@ -178,8 +178,11 @@ def test_a_very_dark_or_very_faint_print_is_placed_again_with_how_to_press(fp_cl
     assert saved["type"] == "saved" and [s["placement"] for s in saved["samples"]] == [1, 2, 3]
     with Session(databases.biometric) as db:
         samples = db.scalars(select(Sample).order_by(Sample.placement)).all()
-    assert [(s.checks[-1]["name"], s.checks[-1]["passed"], s.checks[-1]["brightness"]) for s in samples] == [
-        ("press", True, 128.0), ("press", True, 150.0), ("press", True, 95.0)]
+    presses = []
+    for sample in samples:
+        assert sample.checks is not None
+        presses.append((sample.checks[-1]["name"], sample.checks[-1]["passed"], sample.checks[-1]["brightness"]))
+    assert presses == [("press", True, 128.0), ("press", True, 150.0), ("press", True, 95.0)]
 
 
 def test_without_three_matching_placements_one_more_is_asked_for(fp_client, script, databases):

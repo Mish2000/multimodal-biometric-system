@@ -3542,3 +3542,7 @@ and stopped the server when it closed; with a server started by hand it reached 
     for the check as the method that rejects more readily, rejected four of five verifications of that finger
     pressed very firmly (42, 15, 10 and 10 against 57) and accepted one (366), and after a rejection the advice on
     the press stood in place of the general hint.
+    The CI run of that commit failed the server's type check on one line of the new enrolment test, which read the
+    last check of every kept placement although the model allows a placement without checks; the type check had last
+    run before that test was written. The test now asserts the checks first, as the other tests do. mypy, ruff and
+    the fingerprint's 19 server tests pass; nothing visible changes.
