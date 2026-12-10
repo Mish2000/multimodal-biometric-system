@@ -3613,3 +3613,15 @@ and stopped the server when it closed; with a server started by hand it reached 
     prepared the remaining enrolments (39 templates of 13 enrolments), named his left middle finger first with 60.
     An enrolment that makes Dense CNN's templates at once was left to the server's tests, which run it with the real
     engine on stored captures.
+
+## 2026-12-10: a frame around each tile of the home
+
+Approved on 2026-12-10, at the supervisor's suggestion of the same day: each of the home's four tiles (the
+fingerprint, the face, the voice and the combined test) is framed as one card, so that its plate, its name and its
+state read as one control. The frame is the method cards' line (1 px in the theme's mist, the edge's colour on hover),
+and its corner is the plate's radius plus the padding, so that the two corners run together. Nothing else of the home
+changes (H22's Light Table 3).
+
+The client's tests (292), the type checks, the lint and the build passed. The offscreen check without engines passed
+(118 of 118, 140 screenshots without a layout finding). The manual check passed on 2026-12-10: in the client,
+the framed tiles were approved as they are.

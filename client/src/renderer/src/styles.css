@@ -2772,7 +2772,8 @@ html[data-scrolling], .admin-list[data-scrolling], .admin-list:hover, .table-wra
 .view { display: flow-root; }
 
 /* The home: who is here and one line, then a tile per modality; each tile is one control, its plate the modality's
-   state. */
+   state. Since 2026-12-10 each tile is framed as one card, in the method cards' line (its radius the plate's plus the
+   padding, so the two corners run together). */
 .home { display: grid; gap: var(--space-48); }
 .home__head { display: grid; gap: 4px; }
 .home__head h1 { margin: 0; }
@@ -2783,14 +2784,19 @@ a.tile {
   display: grid;
   gap: 2px;
   padding: 12px 12px 16px;
-  border-radius: 18px;
+  border-radius: 24px;
   color: var(--ink);
   text-decoration: none;
-  transition: background-color calc(150ms * var(--slow)) ease, transform calc(160ms * var(--slow)) var(--ease-out);
+  box-shadow: inset 0 0 0 1px var(--mist);
+  transition: background-color calc(150ms * var(--slow)) ease, box-shadow calc(150ms * var(--slow)) ease,
+    transform calc(160ms * var(--slow)) var(--ease-out);
 }
-a.tile:active { transform: scale(0.98); transition-duration: calc(150ms * var(--slow)), calc(100ms * var(--slow)); }
+a.tile:active {
+  transform: scale(0.98);
+  transition-duration: calc(150ms * var(--slow)), calc(150ms * var(--slow)), calc(100ms * var(--slow));
+}
 @media (hover: hover) and (pointer: fine) {
-  a.tile:hover { background: var(--wash); }
+  a.tile:hover { background: var(--wash); box-shadow: inset 0 0 0 1px var(--edge); }
 }
 .tile__plate {
   display: grid;
