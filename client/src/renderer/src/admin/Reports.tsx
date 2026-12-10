@@ -53,7 +53,7 @@ interface Chosen {
 }
 const NONE: Chosen = { dates: null, mode: null, source: null }
 const GROUPS = [
-  ['fingerprint', ['opencv-sift', 'sift-geometry', 'pore-sift', 'learned-pore']],
+  ['fingerprint', ['opencv-sift', 'sift-geometry', 'dense-cnn', 'pore-sift', 'learned-pore']],
   ['face', ['sface']],
   ['voice', ['ecapa-voxceleb']],
   ['combined', ['combined']],

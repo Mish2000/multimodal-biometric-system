@@ -46,7 +46,7 @@ from .db import Databases
 from .fusion import policy_of
 from .models import Algorithm, Attempt, Enrolment, FusedAttempt, FusionPolicy, threshold_changed
 
-METHODS = ("opencv-sift", "sift-geometry", "pore-sift", "learned-pore", "sface", "ecapa-voxceleb")  # H71
+METHODS = ("opencv-sift", "sift-geometry", "dense-cnn", "pore-sift", "learned-pore", "sface", "ecapa-voxceleb")  # H71, H74
 COMBINED = "combined"
 MODES = ("verify", "identify")
 MODALITY_ORDER = ("fingerprint", "face", "voice")

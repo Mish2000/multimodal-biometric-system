@@ -48,8 +48,8 @@ class HistoryFilters(BaseModel):
     user: str | None = Field(default=None, max_length=32)
     type: Literal["fingerprint", "face", "voice", "combined"] | None = None
     mode: Literal["verify", "identify"] | None = None
-    method: Literal["opencv-sift", "sift-geometry", "pore-sift", "learned-pore", "sface",
-                    "ecapa-voxceleb"] | None = None  # H71: SIFT + geometry
+    method: Literal["opencv-sift", "sift-geometry", "pore-sift", "learned-pore", "dense-cnn", "sface",
+                    "ecapa-voxceleb"] | None = None  # H71: SIFT + geometry; H74: Dense CNN
     result: Literal["accepted", "rejected"] | None = None
     source: Literal["device", "file"] | None = None
 

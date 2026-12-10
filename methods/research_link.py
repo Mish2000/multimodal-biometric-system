@@ -26,6 +26,8 @@ LOCAL = SYSTEM_ROOT / "local" / "research.toml"
 # H21: the research repository's documentation may change after the pinned commit without a new pin.
 DOCUMENTATION_FILES = frozenset({"AGENTS.md", "README.md"})
 DOCUMENTATION_FOLDERS = ("docs/",)
+# H74: Dense CNN's thresholds come from its own evaluation report (the research's runs/dense/eval/report.json).
+THRESHOLD_REPORTS = {"dense-cnn": "dense_report"}
 
 
 class LinkError(RuntimeError):
@@ -99,9 +101,14 @@ def verify(link: Link) -> None:
 
 
 def verify_thresholds(link: Link) -> None:
-    """The pinned thresholds must be the plain vs plain report's operational values at FAR 0.1 %."""
-    report = json.loads(link.files["plain_thresholds"][0].read_text(encoding="utf-8"))
+    """The pinned thresholds must be their report's operational values at FAR 0.1 %: the plain vs plain report's,
+    or for a method listed in THRESHOLD_REPORTS its own report's (H74)."""
+    reports: dict[str, dict] = {}
     for method, scenarios in link.thresholds.items():
+        name = THRESHOLD_REPORTS.get(method, "plain_thresholds")
+        if name not in reports:
+            reports[name] = json.loads(link.files[name][0].read_text(encoding="utf-8"))
+        report = reports[name]
         for scenario, value in scenarios.items():
             actual = report["scenarios"][scenario]["methods"][method]["operational"]["0.1%"]["accept_if_score_above"]
             if actual != value:

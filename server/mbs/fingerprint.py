@@ -51,7 +51,8 @@ OPENCV_SIFT = "opencv-sift"
 SIFT_GEOMETRY = "sift-geometry"  # H71: the system's own comparison of OpenCV SIFT's templates
 PORE_SIFT = "pore-sift"
 LEARNED_PORE = "learned-pore"
-METHODS = (OPENCV_SIFT, SIFT_GEOMETRY, PORE_SIFT, LEARNED_PORE)  # what 1:1 and 1:N accept
+DENSE_CNN = "dense-cnn"  # H74: the research's learned dense descriptor
+METHODS = (OPENCV_SIFT, SIFT_GEOMETRY, PORE_SIFT, LEARNED_PORE, DENSE_CNN)  # what 1:1 and 1:N accept
 # H72: the method that checks an enrolment's placements are one finger (H33): SIFT + geometry, at its own threshold.
 # No pair of different fingers within one sitting passed it in H70, where OpenCV SIFT's count let two through.
 REFEREE = SIFT_GEOMETRY
@@ -68,6 +69,8 @@ MOST_CAPTURES = 12  # captures, kept or not, in one enrolment (H33)
 FINGER_WAIT_S = 60
 LIFT_WAIT_S = 30
 PORE_METHODS = (PORE_SIFT, LEARNED_PORE)  # templates an enrolment makes besides OpenCV SIFT's, when set up (H38, H39)
+# H74: every template an enrolment makes besides OpenCV SIFT's, when set up; a missing one is made on first use.
+EXTRA_METHODS = (*PORE_METHODS, DENSE_CNN)
 CAPTURE_REUSE = timedelta(minutes=10)  # H59: how long, from the capture, it may be compared again
 
 
@@ -92,6 +95,7 @@ class FingerprintService:
     quality_minimum: int = QUALITY_MINIMUM
     pore: Engine | None = None  # H38: the research's separate Pore SIFT runtime
     learned: Engine | None = None  # H39: Pore CNN, in its research runtime
+    dense: Engine | None = None  # H74: Dense CNN, in the same GPU research runtime
     scanner_lock: threading.Lock = field(default_factory=threading.Lock)  # one capture at a time (H33, H35, H41)
     _search_peers: dict[str, list[Engine]] = field(default_factory=dict)
 
@@ -100,7 +104,7 @@ class FingerprintService:
         engine = engine_for(self, algorithm)
         if engine is None:
             raise EngineError("method is unavailable")
-        if algorithm == LEARNED_PORE:
+        if algorithm in (LEARNED_PORE, DENSE_CNN):  # one GPU runtime each
             return [engine]
         key = template_code(algorithm)  # H71: both SIFT comparisons share the OpenCV SIFT processes
         if key not in self._search_peers:
@@ -124,6 +128,8 @@ class FingerprintService:
             self.pore.close()
         if self.learned is not None:
             self.learned.close()
+        if self.dense is not None:
+            self.dense.close()
         for peers in self._search_peers.values():
             for engine in peers:
                 engine.close()
@@ -153,6 +159,8 @@ def from_config(config: Config) -> tuple[FingerprintService | None, str]:
              if pore and pore.exists() else None,
         learned=Engine(LEARNED_PORE, [str(learned), "-I", "-B", str(engines / "learned_pore.py")],
                        conda_environment(learned)) if pore and pore.exists() and learned and learned.exists() else None,
+        dense=Engine(DENSE_CNN, [str(learned), "-I", "-B", str(engines / "dense_cnn.py")], conda_environment(learned))
+              if learned and learned.exists() else None,
     ), ""
 
 
@@ -171,7 +179,7 @@ def methods(databases: Databases, service: FingerprintService | None) -> list[di
     """H38: only implemented methods are offered. Their decision settings come from the database."""
     with _db(databases.biometric) as db:
         catalog = []
-        for code in (OPENCV_SIFT, SIFT_GEOMETRY, LEARNED_PORE, PORE_SIFT):
+        for code in (OPENCV_SIFT, SIFT_GEOMETRY, DENSE_CNN, LEARNED_PORE, PORE_SIFT):
             algorithm = db.get(Algorithm, code)
             if algorithm is not None:
                 catalog.append({"code": code, "threshold": algorithm.threshold,
@@ -202,6 +210,8 @@ def engine_for(service: FingerprintService, code: str) -> Engine | None:
         return service.pore
     if code == LEARNED_PORE and service.pore is not None:
         return service.learned
+    if code == DENSE_CNN:
+        return service.dense
     return None
 
 
@@ -546,7 +556,7 @@ async def _enrol(service, databases, keys, subject, finger, run) -> AsyncGenerat
                     except EngineError:
                         yield {"type": "failed", "error": "engine_unavailable"}
                         return
-                    for code in PORE_METHODS:
+                    for code in EXTRA_METHODS:
                         engine = engine_for(service, code)
                         if engine is None:
                             continue
@@ -578,7 +588,7 @@ async def _enrol(service, databases, keys, subject, finger, run) -> AsyncGenerat
                             yield {"type": "failed", "error": "engine_unavailable"}
                             return
                     saved = await run_in_threadpool(_save, databases, keys, subject, finger, chosen, version,
-                                                    extra.get(PORE_SIFT), extra.get(LEARNED_PORE))
+                                                    extra.get(PORE_SIFT), extra.get(LEARNED_PORE), extra.get(DENSE_CNN))
                     yield _saved_event(saved, chosen, kept, scores, trio, threshold, comparisons,
                                        referee["threshold_provisional"], pore_points)
                     return
@@ -602,10 +612,12 @@ class Saved:
     templates: list[Template]
     pore_templates: list[Template] = field(default_factory=list)
     learned_templates: list[Template] = field(default_factory=list)
+    dense_templates: list[Template] = field(default_factory=list)
 
 
 def _save(databases: Databases, keys: Keys, subject: uuid.UUID, finger: int, chosen: list[Kept], version: str,
-          pore_data: list[bytes] | None = None, learned_data: list[bytes] | None = None) -> Saved:
+          pore_data: list[bytes] | None = None, learned_data: list[bytes] | None = None,
+          dense_data: list[bytes] | None = None) -> Saved:
     now = datetime.now(UTC)
     with _db(databases.biometric) as db, db.begin():
         replaced = cast(CursorResult, db.execute(update(Enrolment).where(
@@ -618,6 +630,7 @@ def _save(databases: Databases, keys: Keys, subject: uuid.UUID, finger: int, cho
         templates: list[Template] = []
         pore_templates: list[Template] = []
         learned_templates: list[Template] = []
+        dense_templates: list[Template] = []
         for index, capture in enumerate(chosen):
             sample = Sample(id=uuid.uuid4(), enrolment_id=enrolment.id, placement=capture.placement,
                             captured_at=capture.captured_at, media_type="image/png", width=1000, height=1000, ppi=1000,
@@ -629,7 +642,8 @@ def _save(databases: Databases, keys: Keys, subject: uuid.UUID, finger: int, cho
             db.add(sample)
             db.flush()
             db.add(template)
-            for code, data, rows in ((PORE_SIFT, pore_data, pore_templates), (LEARNED_PORE, learned_data, learned_templates)):
+            for code, data, rows in ((PORE_SIFT, pore_data, pore_templates), (LEARNED_PORE, learned_data, learned_templates),
+                                     (DENSE_CNN, dense_data, dense_templates)):
                 if data:
                     native = Template(id=uuid.uuid4(), sample_id=sample.id, algorithm=code, version=version, created_at=now)
                     native.data = keyring.seal(keys, keyring.TEMPLATE,
@@ -638,7 +652,7 @@ def _save(databases: Databases, keys: Keys, subject: uuid.UUID, finger: int, cho
                     rows.append(native)
             samples.append(sample)
             templates.append(template)
-    return Saved(enrolment, replaced > 0, samples, templates, pore_templates, learned_templates)
+    return Saved(enrolment, replaced > 0, samples, templates, pore_templates, learned_templates, dense_templates)
 
 
 def _sealed_parts(sealed: bytes) -> dict:
@@ -659,7 +673,8 @@ def _saved_event(saved: Saved, chosen: list[Kept], kept: list[Kept], scores: dic
         pairs.append({"probe": kept[b].placement, "reference": kept[a].placement, "score": score,
                       "accepted": score is not None and score > threshold})
     prepared = [{"algorithm": code, "templates": len(rows)} for code, rows in (
-        (PORE_SIFT, saved.pore_templates), (LEARNED_PORE, saved.learned_templates)) if rows]
+        (PORE_SIFT, saved.pore_templates), (LEARNED_PORE, saved.learned_templates), (DENSE_CNN, saved.dense_templates))
+        if rows]
     return {
         "type": "saved",
         "enrolment": {"id": str(saved.enrolment.id), "finger": saved.enrolment.finger,
@@ -673,7 +688,7 @@ def _saved_event(saved: Saved, chosen: list[Kept], kept: list[Kept], scores: dic
                        "sealed": _sealed_parts(sealed_data(t)), "pores": None if p is None else base64_text(p)}
                       for t, c, p in zip(saved.templates, chosen, pores, strict=True)],
         "pairs": pairs, "threshold": threshold,
-        "pending_methods": [code for code in PORE_METHODS if code not in {method["algorithm"] for method in prepared}],
+        "pending_methods": [code for code in EXTRA_METHODS if code not in {method["algorithm"] for method in prepared}],
         "prepared_methods": prepared,
         "referee": REFEREE,
         "method_comparisons": [{"algorithm": REFEREE, "threshold": threshold,

@@ -7,6 +7,7 @@ import json
 import sys
 import threading
 import time
+import tomllib
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,6 +24,9 @@ from mbs.engines import Engine, Scanner, ScannerError, ScannerRun
 from mbs.fingerprint import FingerprintService, Kept, best_three
 from mbs.models import Algorithm, Enrolment, Sample, Template, sealed_data
 from test_api import administrator, auth, error, register, sign_in
+
+with open(Path(__file__).resolve().parents[2] / "methods" / "research-pin.toml", "rb") as _pin:
+    PINNED = tomllib.load(_pin)["repository"]["commit"]  # H10: every research template carries it
 
 FAKES = Path(__file__).resolve().parent / "fakes"
 PYTHON = sys.executable
@@ -117,7 +121,7 @@ def test_three_matching_placements_are_sealed_and_kept(fp_client, script, databa
             for m in saved["method_comparisons"]] == [
         ("sift-geometry", 10, [(2, 1, 40, True), (3, 1, 40, True), (3, 2, 40, True)]),
         ("opencv-sift", 57, [(2, 1, 90, True), (3, 1, 90, True), (3, 2, 90, True)])]
-    assert saved["not_kept"] == [] and saved["pending_methods"] == ["pore-sift", "learned-pore"]
+    assert saved["not_kept"] == [] and saved["pending_methods"] == ["pore-sift", "learned-pore", "dense-cnn"]
     assert [t["keypoints"] for t in saved["templates"]] == [3, 3, 3]
     assert saved["templates"][0]["sealed"]["ciphertext"] == len(b"TEMPLATE:A1")
 
@@ -141,7 +145,7 @@ def test_three_matching_placements_are_sealed_and_kept(fp_client, script, databa
         with pytest.raises(keyring.KeysError):  # bound to its subject (H25): it does not open for another person
             keyring.open_sealed(keys, keyring.SAMPLE, sample.id.bytes + uuid.uuid4().bytes, sample.data)
     template = templates[0]
-    assert template.algorithm == "opencv-sift" and template.version == "606c8d33a7a27570b5bb55cca8248259b9b6ba8a"
+    assert template.algorithm == "opencv-sift" and template.version == PINNED
     row = template.id.bytes + subject.bytes + b"opencv-sift"
     assert keyring.open_sealed(keys, keyring.TEMPLATE, row, sealed_data(template)).startswith(b"TEMPLATE:A")
     with pytest.raises(keyring.KeysError):  # and to its row
@@ -411,6 +415,7 @@ def test_the_algorithms_hold_h16s_thresholds(databases):
         rows = {a.code: (a.modality, a.threshold, a.threshold_provisional) for a in db.scalars(select(Algorithm))}
     assert rows == {"opencv-sift": ("fingerprint", 57, False), "sift-geometry": ("fingerprint", 10, False),  # H71
                     "pore-sift": ("fingerprint", 37, True), "learned-pore": ("fingerprint", 21, True),
+                    "dense-cnn": ("fingerprint", 5, True),  # H74
                     "sface": ("face", 0.363, False), "ecapa-voxceleb": ("voice", 0.25, False)}  # H48, H54, H60
 
 

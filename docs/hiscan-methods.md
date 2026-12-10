@@ -98,3 +98,25 @@ Pore detection ran on one CPU thread, as in the research's timings.
   below about 0.74 % (95 %); thresholds for the HiScan PRO need other people.
 - The pairs come from one session (A) and from two capture routes six weeks
   apart (B); the system will enrol and verify through the OEM route.
+
+## Dense CNN on H70's captures (H74, 2026-12-10)
+
+Dense CNN, the research's learned dense descriptor (its decision F7, commit `7071229`), on H70's captures of one
+person: the second and first sets, the enrolments and the verifications up to 2026-12-09, through the OEM route.
+Its model was trained on SD302's training subjects only; no HiScan PRO capture entered its training or tuning. A
+fragment is a square of the later capture of a pair, compared with the earlier capture whole (up to three per size,
+inside the print). Thresholds are the highest score of a different-finger pair (2,997 certain pairs of whole
+captures, and 8,991 fragment trials per size), so that no different finger is accepted in these data.
+
+| | SIFT + geometry (H71) | Dense CNN |
+| --- | --- | --- |
+| Highest different-finger score, whole captures | 9 | 5 |
+| Whole captures of one finger, other sittings (180 pairs) | 151 | 178 |
+| Whole captures of one finger, same sitting (72 pairs) | 72 | 72 |
+| Verifications of days 1 and 3 against day 0: 1:1, and first in 1:N among ten fingers (50) | 45 and 45 | 50 and 50 |
+| Fragments across sittings, 10.2 / 8.1 / 6.1 / 4.1 mm (540 trials each) | 60.4 / 51.1 / 28.3 / 16.7 % | 96.5 / 94.1 / 84.3 / 59.3 % |
+| Fragments within one sitting, 4.1 mm (216 trials) | 87.5 % | 98.6 % |
+
+The two whole-capture pairs Dense CNN misses are the left ring finger's day-0 enrolment, made with a very light press,
+against the second set. One person's other fingers bound nothing about other people's prints: the threshold stays
+provisional until people other than the researcher are captured.

@@ -58,7 +58,7 @@ def test_new_enrolment_shares_pores_and_seals_all_nine_templates(fp_client, scri
     result = enrol(fp_client, token)[-1]
     assert result["type"] == "saved" and result["referee"] == "sift-geometry"  # H72
     assert calls.count("extract") == 3 and "detect" not in calls
-    assert result["pending_methods"] == []
+    assert result["pending_methods"] == ["dense-cnn"]  # H74: not set up here, so made on first use
     assert [(m["algorithm"], m["threshold"]) for m in result["method_comparisons"]] == [
         ("sift-geometry", 10), ("opencv-sift", 57), ("pore-sift", 37), ("learned-pore", 21)]
     # H22, flow 3: where Pore SIFT found the pores of each kept capture, as the engine sent them (x, y).

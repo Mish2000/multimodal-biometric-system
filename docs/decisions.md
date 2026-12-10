@@ -3546,3 +3546,70 @@ and stopped the server when it closed; with a server started by hand it reached 
     last check of every kept placement although the model allows a placement without checks; the type check had last
     run before that test was written. The test now asserts the checks first, as the other tests do. mypy, ruff and
     the fingerprint's 19 server tests pass; nothing visible changes.
+
+## 2026-12-10: Dense CNN, a fifth fingerprint method
+
+- **H74** Approved on 2026-12-10: Dense CNN, the research's learned dense descriptor (its decision F7, research
+  commit 7071229), as a fifth fingerprint method, chosen first in 1:1 and 1:N when its engine is available. The
+  pinned research version moves from 606c8d3 to 7071229.
+  - Why: on H70's captures (one person on the HiScan PRO), both stages of SIFT fail across sittings: where its
+    keypoints fall and how they are described. Within one sitting 18 points above chance of the keypoints come back
+    and their descriptors find 29 % of the correspondences; across sittings 4 to 6 points and 3 to 6 %, while the
+    geometry holds (138 of 180 pairs align). Small areas show it most: a 4.1 mm fragment of a capture verifies
+    against the earlier capture whole in 87.5 % of the trials within a sitting and in 16.7 % across sittings with
+    SIFT + geometry. A description learned for exactly what changes between sittings (many varied examples, as the
+    supervisor proposed on 2026-12-09: a firmer or lighter press, dryness, the skin's stretch, turns) addresses it.
+    A local pilot with a bar set before it ran (at least 75 % of 10.2 mm fragments across sittings and 151 of 180
+    whole pairs, no different finger accepted) reached 96.5 % and 177; the research then took the method into its
+    own code and evaluation (F7).
+  - The method: a 64 x 64 window of the native capture (1.6 mm), turned along the local ridges, at every point of an
+    8 px grid inside the print, described by a network of L2-Net and HardNet's layout trained from scratch on SD302's
+    80 training subjects only; a comparison takes the probe's 16 px grid against the reference's full grid, mutual
+    nearest descriptors with a spatial ratio test, and counts the inliers of one similarity transform as SIFT +
+    geometry does (H71). Through the engine, describing a capture takes 0.23 s on this computer's GPU and a
+    comparison 10 ms (medians of 12 of the second set's captures); a template (the grid's points and float16
+    descriptors) is about 1.9 MB (1.2 to 2.7 MB on the second set's 30 captures).
+  - Results: on SD302's test pairs (100 held-out subjects; the research's report, pinned by SHA-256), TAR at FAR
+    0.1 % for UxV / RxV / RxJ / QxJ: Dense CNN 100.0 / 99.6 / 99.6 / 96.9 %, the research's checked SIFT (its F6, the
+    rule of SIFT + geometry) 99.9 / 96.5 / 97.3 / 94.3 %, Pore CNN 98.1 / 88.9 / 95.1 / 93.4 %, OpenCV SIFT 64.7 /
+    64.6 / 70.8 / 68.1 %. On H70's captures (`docs/hiscan-methods.md`), with no different finger accepted at the
+    thresholds: whole captures of one finger across sittings 178 of 180 (SIFT + geometry 151), the 50 verifications
+    of days 1 and 3 all accepted (45) and first in 1:N (45), and fragments across sittings 96.5 / 94.1 / 84.3 /
+    59.3 % at 10.2 / 8.1 / 6.1 / 4.1 mm (60.4 / 51.1 / 28.3 / 16.7 %). The local pilot with only the information of
+    500 ppi came within 2 points of the native one: most of the gain is the learned description and its training.
+  - The system: the engine `engines/dense_cnn.py` runs the research's matcher in the research GPU environment and
+    verifies the pin and the model's SHA-256. Its templates are made at enrolment and, for earlier enrolments, on
+    first use (H38, H42); it serves 1:1 with the matched points, 1:N, the same capture again (H59), the
+    administrator's threshold (H63), the reports and the history. Its threshold is 5 matched points, the highest
+    score of 4,347 different-finger pairs of H70's captures and of the research's operational thresholds on SD302's
+    plain pairs (RxJ 5, QxJ 4), provisional. The enrolment's check of its placements and the
+    combined test stay on SIFT + geometry (H72): moving them needs their own calibration. With five method cards,
+    a card tags a provisional threshold in one word and an unavailable method only as unavailable, so that the
+    choice keeps to the words at rest (Light Table 3).
+  - The version: between 606c8d3 and 7071229 the research changed no file of OpenCV SIFT, Pore SIFT or Pore CNN (it
+    added `src/fpl3/dense` and its tests), so migration `biometric_0011` moves the fingerprint rows of `algorithm` and
+    every stored template to 7071229 with Dense CNN's row. The pin names Dense CNN's model and its evaluation report,
+    whose operational thresholds it checks (`methods/research_link.py`).
+  - Tests: 1 new engine test (on synthetic prints, the engine's templates and scores equal the research matcher's
+    own, with the counted pairs for the view, and a 500 ppi image is refused); 1 new test of the research link (a
+    method's thresholds are checked against its own report); 4 new server tests (the catalog with Dense CNN, an
+    enrolment that makes its templates and a 1:1 with the matched points, the templates of an earlier enrolment made
+    on first use, and 1:N), and the live checks with stored captures now run the real engine; 1 new client test (the
+    choice opens on Dense CNN once the server offers it, with its provisional tag). The engines' 47 tests, the
+    server's 484 (the four local checks with stored captures included), the client's 292, the research link's 8, ruff, mypy, the type checks, the lints and the
+    build passed; in the research repository its own tests passed (52 in the project environment, 13 in the GPU
+    environment).
+    The offscreen check passed without engines (118 of 118) and with the fingerprint on synthetic prints (177 of
+    177, 272 screenshots without a layout finding). Its first run with the fingerprint failed one check: with five
+    cards, the method's choice held 64 words at rest, above Light Table 3's 60; with the one-word tag and no
+    provisional tag on an unavailable method it holds 58.
+    The manual check passed on 2026-12-10 in the client, on the scanner, on the researcher's main account. The
+    server's start moved the database to `biometric_0011` (183 fingerprint templates at 7071229). Dense CNN, offered
+    first, accepted a verification of each of the ten fingers with 120 to 533 matched points against 5, and the left
+    ring finger, whose day-0 enrolment had a very light press, with 9 and then 54; each finger's three templates were
+    made on its first use, and a verification took 0.25 to 0.84 s. The left thumb's capture, compared again (H59),
+    scored 533 with Dense CNN and 54 with SIFT + geometry (above 10), and stayed below the thresholds with Pore CNN
+    (17 against 21), Pore SIFT (36 against 37) and OpenCV SIFT (15 against 57). A 1:N search with Dense CNN, which
+    prepared the remaining enrolments (39 templates of 13 enrolments), named his left middle finger first with 60.
+    An enrolment that makes Dense CNN's templates at once was left to the server's tests, which run it with the real
+    engine on stored captures.

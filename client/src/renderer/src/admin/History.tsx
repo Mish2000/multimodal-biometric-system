@@ -26,6 +26,7 @@ import { PasswordPop } from './PasswordPop'
 export const METHODS = {
   'opencv-sift': 'OpenCV SIFT',
   'sift-geometry': 'SIFT + geometry',
+  'dense-cnn': 'Dense CNN',
   'pore-sift': 'Pore SIFT',
   'learned-pore': 'Pore CNN',
   sface: 'SFace',

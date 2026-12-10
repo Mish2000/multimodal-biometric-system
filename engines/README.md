@@ -5,7 +5,8 @@ answers one request at a time on standard input and output, and keeps nothing
 between requests. A message is one line of JSON with `length` (and `parts`
 when the data has several), followed by its bytes (`protocol.py`, standard
 library only). The server runs OpenCV SIFT and NFIQ 2 in the research project
-environment, Pore SIFT in its existing research environment, and Pore CNN in the research GPU environment.
+environment, Pore SIFT in its existing research environment, and Pore CNN and Dense CNN in the research GPU
+environment.
 They add no package. The face engine runs in its own environment,
 `multimodal-face` (`environments/face.yml`, H48), and the voice engine in `multimodal-voice`
 (`environments/voice.yml`, H54).
@@ -16,6 +17,7 @@ They add no package. The face engine runs in its own environment,
 | `nfiq2_quality.py` | `quality` of a PNG: NIST's NFIQ 2.3 score, 0 to 100, of a 500 ppi copy made in memory, and the print's brightness on the native capture (the mean gray of its 16 x 16 blocks with ridge texture); `brightness` of a PNG alone | H33, H73 |
 | `pore_sift.py` | `extract` a native PNG to the research's NPZ template; `compare` two templates by its basic matcher, with the research's detector, NMS and descriptor functions | H10, H38 |
 | `learned_pore.py` | `extract` a native PNG and shared pore coordinates to the second model's native float16 NPY template; `compare` by the research's batched matcher | H6, H10, H39 |
+| `dense_cnn.py` | `extract` a native PNG to the research's Dense CNN template (the points of an 8 px grid in the print, int16, and their float16 descriptors, as an NPZ); `compare` two templates by the research's matcher: the probe's 16 px grid against the reference's, mutual nearest descriptors with a spatial ratio test, the inliers of one similarity transform; with `view`, the counted pairs of points | H10, H74 |
 | `face.py` | `detect` the faces of an image: boxes, five landmarks and YuNet's scores; `extract` for exactly one face: the image again as a PNG of its pixels, the aligned 112 x 112 face and SFace's 128 float32 values; images above 1920 pixels are scaled down first | H48, H51 |
 | `voice.py` | `extract` a WAV of 16 kHz, one channel and 16-bit PCM: its length, seconds of speech, levels and clipped share; for a second or more, the recording again as a WAV of its samples and ECAPA-TDNN's 192 float32 values. With `"file": true`, a WAV, OGG (Vorbis, Opus) or MP3 file: its header first (format, rate, channels, seconds), and only within 16 to 192 kHz, one or two channels and 3 seconds to two minutes is it decoded and converted to 16 kHz mono as SpeechBrain's `load_audio` converts it | H54, H57 |
 
@@ -38,6 +40,12 @@ the unchanged 32 x 32 window selector and description function, then stores
 and scores half-precision descriptors exactly as H10 does. Templates and
 all 435 second-set scores were reproduced exactly. No coordinate or capture
 file is created, and neither engine retains a finding between requests.
+
+H74's Dense CNN engine verifies the research pin and the model's hash and calls the research's unchanged
+matcher (`fpl3.dense.matcher`): a 64 x 64 window of the native capture, turned along the local ridges, at every
+point of an 8 px grid inside the print, described on the GPU. A template is about 2.4 MB for a 1000 x 1000
+capture. Its comparison counts only matches that agree with one similarity transform, so the counted pairs it
+returns with `view` are exactly its score, as for OpenCV SIFT and Pore SIFT.
 
 The OpenCV SIFT engine checks the pinned research link before it answers
 (`methods/research_link.py`). The research's extraction reads an image file,

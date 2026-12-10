@@ -172,6 +172,8 @@ const en = {
       speed: 'processing',
       speedIdentify: 'new template',
       qxj: (value: string) => `On QxJ pairs: ${value}%.`,
+      // H74: beside the threshold on a card, one word says what the result screens call a provisional threshold
+      provisional: 'provisional',
     },
     scan: {
       starting: 'Starting the scanner',
@@ -302,6 +304,7 @@ const en = {
       'sift-geometry': 'Uses OpenCV SIFT’s stored points. Keeps mutual matches, one per point, and counts those that fit a single turn and shift of the whole print.',
       'pore-sift': 'Detects sweat pores and stores 128 numbers around each pore. Counts mutual matches between their descriptions.',
       'learned-pore': 'Uses the shared sweat-pore detector. A small convolutional neural network (CNN), trained in this research, turns a 32 × 32 window around each pore into 128 numbers. The method then counts mutual matches.',
+      'dense-cnn': 'A convolutional neural network (CNN), trained in this research, describes the whole print: a small window every 8 pixels, turned along its ridges. It learned to ignore a firmer or lighter press, dry skin and the skin’s stretch. The method counts matches that fit a single turn and shift of the whole print.',
     },
     // Light Table's method card: the two figures people choose by, each with a short label, and one note under the cards.
     figureAccuracy: (qxj: string) => `true accepts (QxJ ${qxj}%)`,
@@ -313,6 +316,7 @@ const en = {
       'sift-geometry': 'SIFT + geometry compares the new capture with this finger’s three stored OpenCV SIFT templates. The highest number of pairs that fit the whole print decides.',
       'pore-sift': 'Pore SIFT compares the new capture with the three stored pore templates of this finger. The highest number of mutually matched pores decides.',
       'learned-pore': 'Pore CNN compares the new capture with this finger’s three stored Pore CNN templates. The highest number of mutually matched pores decides.',
+      'dense-cnn': 'Dense CNN compares the new capture with this finger’s three stored Dense CNN templates. The highest number of points that fit the whole print decides.',
     },
     judge: 'Enrolment uses SIFT + geometry to check that the three placements are the same finger for every comparison method.',
     provisional: 'provisional threshold',
@@ -348,6 +352,7 @@ const en = {
         'sift-geometry': 'for the new template, then 0.26 s per stored template',
         'pore-sift': 'for the new template, then 32 ms per stored template',
         'learned-pore': 'for the new template, then 0.5 ms per stored template on the GPU',
+        'dense-cnn': 'for the new template, then about 10 ms per stored template on the GPU',
       },
       figuresNote: 'True accepts: same-finger pairs accepted at a 0.1% false-accept target, in SD302 pair comparisons on other scanners (RxJ, with QxJ in brackets). Processing: H10 medians on this computer, single-thread for OpenCV SIFT and Pore SIFT, whose CPU comparisons run in parallel; Pore CNN detects pores first and compares on the GPU. The total search time grows with the gallery.',
       privacy: 'Other users appear anonymously. Only your own captured image and your own finger names are shown.',
@@ -495,7 +500,7 @@ const en = {
     placementTab: (placement: number) => `Placement ${placement}`,
     bytes: (count: number) => `${count.toLocaleString('en-GB')} bytes`,
     parts: { magic: 'MBS1 header', version: 'key version', salt: 'salt', nonce: 'nonce', ciphertext: 'ciphertext', tag: 'tag' } as Record<string, string>,
-    methodNames: { 'opencv-sift': 'OpenCV SIFT', 'sift-geometry': 'SIFT + geometry', 'pore-sift': 'Pore SIFT', 'learned-pore': 'Pore CNN' } as Record<string, string>,
+    methodNames: { 'opencv-sift': 'OpenCV SIFT', 'sift-geometry': 'SIFT + geometry', 'pore-sift': 'Pore SIFT', 'learned-pore': 'Pore CNN', 'dense-cnn': 'Dense CNN' } as Record<string, string>,
   },
   // The face (H48)
   // The face's and the voice's results share their words (flow 4, H22, 2026-12-01).
@@ -1117,6 +1122,7 @@ const en = {
       'sift-geometry': 'The highest score between different fingers in this scanner’s check of one person. On SD302, plain against plain: 0% false accepts in RxJ and 0.015% in QxJ.',
       'pore-sift': 'The highest score between different fingers in H10’s check of one person.',
       'learned-pore': 'The highest score between different fingers in H10’s check of one person.',
+      'dense-cnn': 'The highest score between different fingers in this scanner’s check of one person.',
       sface: 'OpenCV’s threshold for SFace.',
       'ecapa-voxceleb': 'SpeechBrain’s verification threshold.',
     },
@@ -1560,6 +1566,7 @@ const he: Texts = {
       speed: 'שניות עיבוד',
       speedIdentify: 'שניות לתבנית החדשה',
       qxj: (value) => `בזוגות QxJ: ‏${value}%.`,
+      provisional: 'זמני',
     },
     scan: {
       starting: 'מפעילים את הסורק',
@@ -1684,6 +1691,7 @@ const he: Texts = {
       'sift-geometry': 'משתמשת בנקודות השמורות של OpenCV SIFT. שומרת רק התאמות הדדיות, אחת לכל נקודה, וסופרת את אלה שמתאימות לסיבוב והזזה אחידים של הטביעה כולה.',
       'pore-sift': 'מאתרת נקבוביות זיעה ושומרת 128 מספרים סביב כל נקבובית. סופרת התאמות הדדיות בין התיאורים שלהן.',
       'learned-pore': 'משתמשת בגלאי נקבוביות הזיעה המשותף. רשת נוירונים קונבולוציונית (CNN) קטנה, שאומנה במחקר, הופכת חלון של 32 × 32 פיקסלים סביב כל נקבובית ל־128 מספרים, והשיטה סופרת התאמות הדדיות.',
+      'dense-cnn': 'רשת נוירונים קונבולוציונית (CNN), שאומנה במחקר, מתארת את הטביעה כולה: חלון קטן כל 8 פיקסלים, מסובב לכיוון הרכסים. היא למדה להתעלם מלחיצה חזקה או קלה, מעור יבש וממתיחה של העור. השיטה סופרת התאמות שמתאימות לסיבוב והזזה אחידים של הטביעה כולה.',
     },
     figureAccuracy: (qxj) => `קבלות נכונות (ב־QxJ ‏${qxj}%)`,
     figureSpeed: 'שניות עיבוד אחרי הסריקה',
@@ -1694,6 +1702,7 @@ const he: Texts = {
       'sift-geometry': 'SIFT + geometry משווה את הסריקה החדשה לשלוש תבניות OpenCV SIFT השמורות של האצבע הזו. המספר הגבוה ביותר של זוגות שמתאימים לטביעה כולה מכריע.',
       'pore-sift': 'Pore SIFT משווה את הסריקה החדשה לשלוש תבניות הנקבוביות השמורות של האצבע הזו. מספר הנקבוביות שהותאמו הדדית הגבוה ביותר מכריע.',
       'learned-pore': 'Pore CNN משווה את הסריקה החדשה לשלוש תבניות Pore CNN השמורות של האצבע הזו. מספר הנקבוביות שהותאמו הדדית הגבוה ביותר מכריע.',
+      'dense-cnn': 'Dense CNN משווה את הסריקה החדשה לשלוש תבניות Dense CNN השמורות של האצבע הזו. המספר הגבוה ביותר של נקודות שמתאימות לטביעה כולה מכריע.',
     },
     judge: 'ברישום, SIFT + geometry בודקת ששלוש ההנחות הן של אותה אצבע עבור כל שיטות ההשוואה.',
     provisional: 'סף זמני',
@@ -1727,6 +1736,7 @@ const he: Texts = {
         'sift-geometry': 'שניות לתבנית החדשה, ועוד 0.26 שניות לכל תבנית שמורה',
         'pore-sift': 'שניות לתבנית החדשה, ועוד 32 מילישניות לכל תבנית שמורה',
         'learned-pore': 'שניות לתבנית החדשה, ועוד 0.5 מילישניות לכל תבנית שמורה בכרטיס הגרפי',
+        'dense-cnn': 'שניות לתבנית החדשה, ועוד כ־10 מילישניות לכל תבנית שמורה בכרטיס הגרפי',
       },
       figuresNote: 'קבלות נכונות: זוגות של אותה אצבע שהתקבלו ביעד של 0.1% קבלות שגויות, בהשוואות זוגות ב־SD302 בסורקים אחרים (RxJ, ובסוגריים QxJ). זמן העיבוד: חציוני H10 במחשב הזה, בתהליכון יחיד ל־OpenCV SIFT ול־Pore SIFT, שההשוואות שלהן במעבד רצות במקביל; Pore CNN מאתרת קודם את הנקבוביות ומשווה בכרטיס הגרפי. זמן החיפוש הכולל גדל עם המאגר.',
       privacy: 'משתמשים אחרים מוצגים באופן אנונימי. מוצגים רק הצילום החדש שלך ושמות האצבעות הרשומות שלך.',
@@ -1871,7 +1881,7 @@ const he: Texts = {
     placementTab: (placement) => `הנחה ${placement}`,
     bytes: (count) => `${count.toLocaleString('he-IL')} בתים`,
     parts: { magic: 'כותרת MBS1', version: 'גרסת המפתח', salt: 'salt', nonce: 'nonce', ciphertext: 'הטקסט המוצפן', tag: 'tag' },
-    methodNames: { 'opencv-sift': 'OpenCV SIFT', 'sift-geometry': 'SIFT + geometry', 'pore-sift': 'Pore SIFT', 'learned-pore': 'Pore CNN' },
+    methodNames: { 'opencv-sift': 'OpenCV SIFT', 'sift-geometry': 'SIFT + geometry', 'pore-sift': 'Pore SIFT', 'learned-pore': 'Pore CNN', 'dense-cnn': 'Dense CNN' },
   },
   sampleResult: {
     similarity: 'דמיון',
@@ -2461,6 +2471,7 @@ const he: Texts = {
       'sift-geometry': 'הציון הגבוה ביותר בין אצבעות שונות בבדיקת הסורק הזה על אדם אחד. ב־SD302, שטוחה מול שטוחה: 0% קבלות שגויות ב־RxJ ו־0.015% ב־QxJ.',
       'pore-sift': 'הציון הגבוה ביותר בין אצבעות שונות בבדיקת H10 של אדם אחד.',
       'learned-pore': 'הציון הגבוה ביותר בין אצבעות שונות בבדיקת H10 של אדם אחד.',
+      'dense-cnn': 'הציון הגבוה ביותר בין אצבעות שונות בבדיקת הסורק הזה על אדם אחד.',
       sface: 'הסף של OpenCV ל־SFace.',
       'ecapa-voxceleb': 'סף האימות של SpeechBrain.',
     },

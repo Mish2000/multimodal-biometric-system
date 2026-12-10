@@ -1,7 +1,8 @@
 // H38, H42: one method catalog for verification and gallery identification. In Light Table 3 (flow 2, 2026-11-30) each
 // method is a card on the stage: its name, its threshold and the two figures people choose by, accuracy and speed; how
 // it works and where the figures come from are behind info controls. An ink frame slides to the chosen card (a 0.3 s
-// spring; from the keyboard at once).
+// spring; from the keyboard at once). H74: with five cards, a provisional threshold is tagged in one word, and an
+// unavailable method carries only its unavailable tag, so that the choice keeps to the words at rest.
 import { motion } from 'motion/react'
 import { useState } from 'react'
 import type { FingerprintAlgorithm, FingerprintMethod } from '../../../shared/bridge'
@@ -19,6 +20,9 @@ const FIGURES: Record<FingerprintAlgorithm, { rxj: string; qxj: string; verifica
   // H71: at its threshold (10) on SD302's test pairs; the same templates; its comparison takes 0.26 s (the median of
   // live002's 435 pairs, one thread)
   'sift-geometry': { rxj: '96.9', qxj: '93.9', verification: '1.0', identification: '0.25' },
+  // H74: the research's test pairs at FAR 0.1 % (its F7); through the engine, describing a capture takes 0.23 s on this
+  // computer's GPU and a comparison 10 ms (medians of 12 of live002's captures)
+  'dense-cnn': { rxj: '99.6', qxj: '96.9', verification: '0.3', identification: '0.2' },
   'pore-sift': { rxj: '77.9', qxj: '78.5', verification: '3.2', identification: '3.1' },
   'learned-pore': { rxj: '95.1', qxj: '93.4', verification: '3.2', identification: '3.2' },
 }
@@ -60,7 +64,7 @@ export function MethodChoices({ methods, algorithm, onChoose, error, onRetry, pu
                   <strong className="method-name latin" id={`method-${purpose}-${method.code}`}>{name}</strong>
                   <span className="method-threshold">
                     <span>{f.verification.threshold(method.threshold)}</span>
-                    {method.threshold_provisional && <Tag>{f.provisional}</Tag>}
+                    {method.threshold_provisional && method.available && <Tag>{m.provisional}</Tag>}
                     {compared.includes(method.code) && <Tag tone="ink">{f.capture.compared}</Tag>}
                     {!method.available && <Tag tone="alert">{f.methodUnavailableShort}</Tag>}
                   </span>

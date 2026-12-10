@@ -12,7 +12,7 @@
   <img alt=".NET Framework 4.8" src="https://img.shields.io/badge/.NET_Framework-4.8-512BD4?logo=dotnet&logoColor=white">
 </p>
 <p align="center">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-480%20server%20%C2%B7%20291%20client%20%C2%B7%2015%20scanner%20%C2%B7%2046%20engines-2EA44F">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-484%20server%20%C2%B7%20292%20client%20%C2%B7%2015%20scanner%20%C2%B7%2047%20engines-2EA44F">
   <img alt="Cryptography" src="https://img.shields.io/badge/crypto-AES--256--GCM%20%C2%B7%20Argon2id%20%C2%B7%20HMAC-7C3AED">
   <a href="https://github.com/Mish2000/multimodal-biometric-system/actions/workflows/checks.yml"><img alt="Checks" src="https://github.com/Mish2000/multimodal-biometric-system/actions/workflows/checks.yml/badge.svg?branch=main"></a>
 </p>
@@ -29,7 +29,9 @@ matching methods run inside the system, on native 1000 ppi captures.
 > did so from the PC's cameras and microphones and from files. Increment 6 added the combined test of every enrolled
 > modality, the administration's attempt history, reports, thresholds and policy versions, the deletion of attempts
 > and accounts, a client that starts and stops its own server, and the final design of every screen, each checked by
-> hand. The face's and the voice's thresholds stay provisional until they are calibrated with more people.
+> hand. The face's and the voice's thresholds stay provisional until they are calibrated with more people. Since
+> then (H71 to H74), SIFT + geometry and Dense CNN, the research's learned dense descriptor, keep a finger
+> recognisable across sittings on the HiScan PRO, where the earlier methods often failed.
 
 ## Screenshots
 
@@ -86,7 +88,8 @@ system's own engines' on them, and the administration's accounts and attempts ar
 <td width="33%" valign="top">
 
 **🔬 Fingerprint methods from the research**<br>
-Keypoints and sweat pores at a native 1000 ppi, matched by three methods from the research.
+Keypoints, sweat pores and a learned description of the whole print at a native 1000 ppi, matched by four methods
+from the research and the system's own SIFT + geometry.
 A combined test fuses the fingerprint with the face and the voice into one score out of 100.
 
 </td>
@@ -116,7 +119,7 @@ checked 1000 ppi images.
 <td valign="top">
 
 **📜 Every decision on record**<br>
-Each design choice is numbered (H1 to H73), dated, and cited in the code and the commits.
+Each design choice is numbered (H1 to H74), dated, and cited in the code and the commits.
 
 </td>
 <td valign="top">
@@ -133,7 +136,7 @@ have tests of their own.
 
 | | Capture | Method | Template | Decision |
 | --- | --- | --- | --- | --- |
-| 👆 **Fingerprint** | Biometrika HiScan PRO, native 1000 ppi | OpenCV SIFT · SIFT + geometry · Pore SIFT · Pore CNN | local descriptors, sealed | score above the method's threshold |
+| 👆 **Fingerprint** | Biometrika HiScan PRO, native 1000 ppi | Dense CNN · SIFT + geometry · OpenCV SIFT · Pore SIFT · Pore CNN | local descriptors, sealed | score above the method's threshold |
 | 🙂 **Face** | the built-in camera or a USB camera, chosen by the client | YuNet detection + SFace | 128-value embedding in pgvector | cosine similarity above 0.363 |
 | 🎙️ **Voice** | the PC's microphones, chosen by the client, or a WAV, MP3 or OGG file for 1:1 and 1:N, 16 kHz mono | SpeechBrain ECAPA-TDNN | 192-value embedding in pgvector | cosine similarity above 0.25 |
 

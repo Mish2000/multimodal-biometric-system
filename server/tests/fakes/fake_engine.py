@@ -4,13 +4,16 @@
 otherwise score 5. H71: OpenCV SIFT's engine also answers `compare_geometry`, SIFT + geometry's comparison of the
 same templates (40 for the same finger letter, otherwise 2). H73: the quality engine also measures the print's
 brightness, 128 unless the label sets it after the score (b"FAKEPNG:q64b200:A1"), and answers `brightness` alone.
+H74: Dense CNN's templates hold their points, so its comparison returns the pairs it counts (80 for the same finger
+letter, otherwise 4). Every research engine reports the pinned research version (methods/research-pin.toml).
 
-    python fake_engine.py quality|sift
+    python fake_engine.py quality|sift|pore|learned|dense
 """
 
 import struct
 import sys
 import time
+import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "engines"))
@@ -19,6 +22,9 @@ import protocol  # noqa: E402
 KEYPOINTS = 3
 PORE = sys.argv[1] == "pore"
 LEARNED = sys.argv[1] == "learned"
+DENSE = sys.argv[1] == "dense"
+with open(Path(__file__).resolve().parents[3] / "methods" / "research-pin.toml", "rb") as pinned:
+    VERSION = tomllib.load(pinned)["repository"]["commit"]
 
 
 def label(data: bytes) -> tuple[int, str]:
@@ -56,6 +62,9 @@ def extract(_header, parts):
     if LEARNED:
         assert parts[1] == b"PORE:" + name.encode(), "must use this capture's shared pores"
         return {}, b"LEARNED:" + name.encode()
+    if DENSE:
+        assert len(parts) == 1, "Dense CNN describes the capture alone"
+        return {}, b"DENSE:" + name.encode()
     points = struct.pack("<6f", 10, 20, 30, 40, 50, 60)
     descriptors = bytes(range(KEYPOINTS * 128 % 256)) + bytes(KEYPOINTS * 128 - KEYPOINTS * 128 % 256)
     return {"keypoints": KEYPOINTS}, [b"TEMPLATE:" + name.encode(), points, descriptors]
@@ -70,11 +79,13 @@ def compare(_header, parts):
         assert len(parts) == 2 and all(part.startswith(b"PORE:") for part in parts)
     if LEARNED:
         assert len(parts) == (4 if view else 2) and all(part.startswith(b"LEARNED:") for part in parts[:2])
+    if DENSE:
+        assert len(parts) == 2 and all(part.startswith(b"DENSE:") for part in parts)
     probe, reference = (p.decode().split(":", 1)[1] for p in parts[:2])
     if LEARNED and view:
         # H44: the pores each Pore CNN template was described from, the probe's first.
         assert parts[2:] == [b"PORE:" + probe.encode(), b"PORE:" + reference.encode()], parts[2:]
-    same, other = (30, 2) if LEARNED else (45, 3) if PORE else (90, 5)
+    same, other = (30, 2) if LEARNED else (45, 3) if PORE else (80, 4) if DENSE else (90, 5)
     score = same if probe[0] == reference[0] else other
     reply = {"status": "ok", "reason": "", "score": score, "good": 12}
     if view:
@@ -83,7 +94,7 @@ def compare(_header, parts):
 
 
 def compare_geometry(header, parts):
-    assert not PORE and not LEARNED and len(parts) == 2 and all(part.startswith(b"TEMPLATE:") for part in parts)
+    assert not PORE and not LEARNED and not DENSE and len(parts) == 2 and all(part.startswith(b"TEMPLATE:") for part in parts)
     probe, reference = (p.decode().split(":", 1)[1] for p in parts)
     score = 40 if probe[0] == reference[0] else 2
     reply = {"status": "ok", "score": score, "good": 50, "scale": 1.0, "rotation": 0.0}
@@ -95,6 +106,6 @@ def compare_geometry(header, parts):
 if sys.argv[1] == "quality":
     protocol.serve({"engine": "nfiq2", "version": "2.3.0", "model_hash": "fake"}, {"quality": quality, "brightness": press})
 else:
-    protocol.serve({"algorithm": "learned-pore" if LEARNED else "pore-sift" if PORE else "opencv-sift",
-                    "version": "606c8d33a7a27570b5bb55cca8248259b9b6ba8a"},
+    protocol.serve({"algorithm": "learned-pore" if LEARNED else "pore-sift" if PORE else "dense-cnn" if DENSE else "opencv-sift",
+                    "version": VERSION},
                    {"extract": extract, "detect": extract, "compare": compare, "compare_geometry": compare_geometry})

@@ -68,7 +68,7 @@ def _load(databases: Databases, keys: Keys, subject: uuid.UUID, finger: int,
                               changed_at=threshold_changed(algorithm))
         for sample, template in rows:
             if template is None:
-                if code not in (fp.PORE_SIFT, fp.LEARNED_PORE):
+                if code not in fp.EXTRA_METHODS:  # H38, H39, H74: made on first use
                     raise VerificationError("templates_unavailable")
                 png = keyring.open_sealed(keys, keyring.SAMPLE, sample.id.bytes + subject.bytes, sample.data)
                 reference.pending.append((sample.id, sample.placement, png))
@@ -245,8 +245,9 @@ async def _verify(service, databases, keys, subject, finger, run, algorithm,
     native = await run_in_threadpool(fp.extract_native, service, algorithm, png, probe_pores)
     comparisons = []
     # H43, H44: OpenCV SIFT and Pore SIFT templates hold their points, so each scoring comparison also
-    # returns the pairs it counts (H71: SIFT + geometry too). Pore CNN templates hold descriptors only (see below).
-    pairs_in_comparison = algorithm in (fp.OPENCV_SIFT, fp.SIFT_GEOMETRY, fp.PORE_SIFT)
+    # returns the pairs it counts (H71: SIFT + geometry too; H74: Dense CNN too). Pore CNN templates hold
+    # descriptors only (see below).
+    pairs_in_comparison = algorithm in (fp.OPENCV_SIFT, fp.SIFT_GEOMETRY, fp.PORE_SIFT, fp.DENSE_CNN)
     operation = fp.compare_operation(algorithm)
     best_score, best_placement, best_template, best_pairs = -1, None, b"", b""
     for placement, template in reference.templates:

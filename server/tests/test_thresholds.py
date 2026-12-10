@@ -102,8 +102,8 @@ def test_each_scale_keeps_its_bounds(client, world, code, value, stored):
 def test_an_unknown_method_has_no_threshold_to_set(client, world):
     assert error(preview(client, world["token"], "fusion", 50)) == (404, "unknown_method")
     assert error(change(client, world["token"], "fusion", 50, expected=75)) == (404, "unknown_method")
-    assert thresholds.SCALE_OF.keys() == {"opencv-sift", "sift-geometry", "pore-sift", "learned-pore", "sface",
-                                          "ecapa-voxceleb"}  # H71
+    assert thresholds.SCALE_OF.keys() == {"opencv-sift", "sift-geometry", "pore-sift", "learned-pore", "dense-cnn",
+                                          "sface", "ecapa-voxceleb"}  # H71, H74
 
 
 def test_a_change_needs_the_password_the_value_seen_and_a_difference(client, databases, world):

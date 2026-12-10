@@ -45,9 +45,13 @@ def test_the_real_engines_enrol_a_finger_of_the_second_set(databases, keys, outb
     assert learned_python is not None
     learned = Engine("learned-pore", [str(learned_python), "-I", "-B", str(engines / "learned_pore.py")],
                      conda_environment(learned_python))
+    # H74: Dense CNN in the same GPU research runtime, from the pinned research's matcher and model.
+    dense = Engine("dense-cnn", [str(learned_python), "-I", "-B", str(engines / "dense_cnn.py")],
+                   conda_environment(learned_python))
     if pore_at_enrolment:
         service.pore = pore
         service.learned = learned
+        service.dense = dense
     files = sorted(LIVE.glob("live002_f07_p*.png"))  # the left index: its three pairs all pass in H10
     steps = []
     for file in files:
@@ -98,6 +102,20 @@ def test_the_real_engines_enrol_a_finger_of_the_second_set(databases, keys, outb
                 learned_scores[f"A:live002_f07_p3|live002_f07_p{i}"] for i in (1, 2)]
             plan(script, {"wait": "finger", "file": str(other)})
             assert verify(client, token, algorithm="learned-pore")[-1]["accepted"] is False
+            service.dense = dense
+            plan(script, {"wait": "finger", "file": str(files[2])})
+            dense_events = verify(client, token, algorithm="dense-cnn")
+            dense_result = dense_events[-1]
+            assert dense_result["type"] == "verified" and dense_result["accepted"] is True
+            assert dense_result["threshold"] == 5 and dense_result["threshold_provisional"]
+            assert bool([e for e in dense_events if e["type"] == "preparing_templates"]) is not pore_at_enrolment
+            dense_view = dense_result["match_view"]
+            assert dense_view["count"] == dense_result["score"] and dense_view["placement"] == 3
+            dense_pairs = list(struct.iter_unpack("<4f", base64.b64decode(dense_view["pairs"])))
+            # The same capture against itself: every counted point lands where it was.
+            assert len(dense_pairs) == dense_result["score"] and all(pair[:2] == pair[2:] for pair in dense_pairs)
+            plan(script, {"wait": "finger", "file": str(other)})
+            assert verify(client, token, algorithm="dense-cnn")[-1]["accepted"] is False
     finally:
         service.close()
     saved = events[-1]
@@ -113,9 +131,11 @@ def test_the_real_engines_enrol_a_finger_of_the_second_set(databases, keys, outb
     assert [p["score"] for p in sift["pairs"]] == [601, 384, 562]
     if pore_at_enrolment:
         assert {m["algorithm"] for m in saved["method_comparisons"]} == {"sift-geometry", "opencv-sift", "pore-sift",
-                                                                         "learned-pore"}
+                                                                         "learned-pore", "dense-cnn"}
         for method in saved["method_comparisons"]:
-            if method["algorithm"] in ("sift-geometry", "opencv-sift"):
+            if method["algorithm"] == "dense-cnn":  # H74: no earlier count of these pairs; each is far above 5
+                assert all(p["score"] > 100 and p["accepted"] for p in method["pairs"]), method
+            if method["algorithm"] in ("sift-geometry", "opencv-sift", "dense-cnn"):
                 continue
             expected = expected_scores if method["algorithm"] == "pore-sift" else learned_scores
             assert [p["score"] for p in method["pairs"]] == [

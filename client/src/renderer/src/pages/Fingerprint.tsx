@@ -89,9 +89,12 @@ export function Fingerprint() {
     void call<{ methods: FingerprintMethod[] }>('fingerprintMethods').then((answer) => {
       if (answer.ok) {
         setMethods(answer.data.methods)
-        if (answer.data.methods.some((method) => method.code === 'sift-geometry' && method.available)) {
-          if (!chosenByHand.current.verify) setAlgorithm('sift-geometry')
-          if (!chosenByHand.current.identify) setSearchAlgorithm('sift-geometry')
+        // H74: Dense CNN is chosen first when it is available, then SIFT + geometry (H71), unless chosen by hand.
+        const preferred = (['dense-cnn', 'sift-geometry'] as const).find((code) =>
+          answer.data.methods.some((method) => method.code === code && method.available))
+        if (preferred) {
+          if (!chosenByHand.current.verify) setAlgorithm(preferred)
+          if (!chosenByHand.current.identify) setSearchAlgorithm(preferred)
         }
         setMethodError('')
       } else setMethodError(errorText(answer, t))

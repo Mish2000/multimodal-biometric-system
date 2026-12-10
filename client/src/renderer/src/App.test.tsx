@@ -110,6 +110,7 @@ class FakeServer implements MbsBridge {
   poreAvailable = true
   learnedAvailable = true
   geometryOffered = false // H71: SIFT + geometry, offered by a server that has its migration
+  denseOffered = false // H74: Dense CNN, offered by a server that has its migration and engine
   private verificationListeners = new Map<string, (event: VerificationEvent) => void>()
   identification: IdentificationEvent[] = []
   identifications: string[] = []
@@ -311,6 +312,9 @@ class FakeServer implements MbsBridge {
           { code: 'opencv-sift', threshold: 57, threshold_provisional: false, threshold_origin: 'SD302', available: true },
           ...(this.geometryOffered
             ? [{ code: 'sift-geometry', threshold: 10, threshold_provisional: false, threshold_origin: 'SD302', available: true }]
+            : []),
+          ...(this.denseOffered
+            ? [{ code: 'dense-cnn', threshold: 5, threshold_provisional: true, threshold_origin: 'H70', available: true }]
             : []),
           { code: 'learned-pore', threshold: 21, threshold_provisional: true, threshold_origin: 'H10', available: this.learnedAvailable },
           { code: 'pore-sift', threshold: 37, threshold_provisional: true, threshold_origin: 'H10', available: this.poreAvailable },
@@ -2910,6 +2914,25 @@ describe('the fingerprint’s verification and identification (Light Table 3)', 
     fireEvent.click(await screen.findByRole('radio', { name: 'OpenCV SIFT' }))
     fireEvent.click(screen.getByRole('button', { name: 'Start verification' }))
     await waitFor(() => expect(server.verifications.at(-1)?.algorithm).toBe('opencv-sift'))
+  })
+
+  it('chooses Dense CNN first once the server offers it, with its provisional tag (H74)', async () => {
+    server.fingers = [7]
+    server.geometryOffered = true
+    server.denseOffered = true
+    const taken = { attempt_id: '00000000-0000-4000-8000-000000000074', at: new Date(Date.now() - 11 * 60 * 1000).toISOString() }
+    server.verification = [{ type: 'captured', image: 'cG5n', checks: [] }, { ...VERIFIED, capture: { ...taken, reused: false } }]
+    await openFingerprint()
+    fireEvent.click(within(screen.getByRole('group', { name: 'Left hand' })).getByRole('button', { name: /Index/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Verify (1:1)' }))
+    const dense = await screen.findByRole('radio', { name: 'Dense CNN' })
+    expect(dense).toHaveProperty('checked', true)
+    expect(dense.closest('.method-option')!.textContent).toContain('99.6')
+    expect(dense.closest('.method-option')!.textContent).toContain('Match above 5')
+    expect(await about('How Dense CNN works')).toContain('turned along its ridges')
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: 'Start verification' }))
+    await waitFor(() => expect(server.verifications.at(-1)?.algorithm).toBe('dense-cnn'))
   })
 
   it('lights the gallery as the search reaches it, and reads its progress out', async () => {

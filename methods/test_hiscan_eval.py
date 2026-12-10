@@ -157,6 +157,20 @@ def test_pin_matches_report_and_rejects_changes(tmp_path):
         research_link.verify(research_link.load(pin, local))
 
 
+def test_dense_thresholds_come_from_their_own_report(tmp_path):
+    """H74: Dense CNN's pinned thresholds are checked against its own evaluation report."""
+    plain = {"scenarios": {"RxJ": {"methods": {"m": {"operational": {"0.1%": {"accept_if_score_above": 13.0}}}}}}}
+    dense = {"scenarios": {"RxJ": {"methods": {"dense-cnn": {"operational": {"0.1%": {"accept_if_score_above": 5.0}}}}}}}
+    (tmp_path / "plain.json").write_text(json.dumps(plain), encoding="utf-8")
+    (tmp_path / "dense.json").write_text(json.dumps(dense), encoding="utf-8")
+    files = {"plain_thresholds": (tmp_path / "plain.json", ""), "dense_report": (tmp_path / "dense.json", "")}
+    link = research_link.Link(tmp_path, "c", files, {"m": {"RxJ": 13.0}, "dense-cnn": {"RxJ": 5.0}}, Path("p"), Path("g"))
+    research_link.verify_thresholds(link)
+    with pytest.raises(research_link.LinkError):
+        research_link.verify_thresholds(research_link.Link(tmp_path, "c", files, {"dense-cnn": {"RxJ": 13.0}},
+                                                           Path("p"), Path("g")))
+
+
 def test_package_must_come_from_the_checkout(tmp_path):
     link = research_link.Link(tmp_path / "research", "c", {}, {}, Path("p"), Path("g"))
     research_link.verify_package(link, str(tmp_path / "research" / "src" / "fpl3" / "__init__.py"))
