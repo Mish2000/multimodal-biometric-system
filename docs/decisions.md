@@ -3658,3 +3658,45 @@ the framed tiles were approved as they are.
     the next step speeds the search up (H76, described separately).
   - Tests: the system's code is unchanged; the two tools pass the repository's lint (ruff). No manual check: nothing
     the researcher sees or uses changed.
+
+## 2026-12-11: a faster 1:N search
+
+- **H76** Approved on 2026-12-11: a 1:N search uses the computer it runs on, and Dense CNN's engine keeps the
+  gallery's templates between searches. H41's and H42's four CPU workers and H13's engines without data between
+  requests change as follows.
+  - Why: H75 measured a search at about 27 ms per stored template (58.7 s at 2,142 templates), of which a
+    comparison itself is about 4 ms: the rest is reading each template from the database, opening its seal and
+    passing it, with the probe, to the engine, which parses both. On 2026-12-10 the researcher proposed splitting a
+    search over every core and thread of the computer; measured on 150 SD302 templates kept in one process, a
+    Dense CNN comparison takes 3.3 ms in one thread and 2.5 ms in four, with no gain at eight, while its scores stay
+    exactly the research's.
+  - The CPU methods (OpenCV SIFT, SIFT + geometry, Pore SIFT): one search worker per logical processor of the
+    computer less two (the server, the database and the client), at least one (`fingerprint.machine_workers`; 22 on
+    the researcher's PC); the workers start together, and each takes the next stored template as soon as it is free
+    instead of waiting for a round of four. The tests keep four.
+  - Dense CNN: its engine keeps the templates of the 1:N gallery between searches, by the server's template id, on
+    the GPU while 2 GB stay free and in the processor's memory otherwise, never on disk; a search sends the probe
+    once with the ids to compare, the engine names those it lacks, and the server opens and hands over only those.
+    The engine compares in four threads, each on its own CUDA stream, with the research's own comparison, so every
+    score equals `compare`'s. A search marks the templates it uses and its end drops the rest (a replaced or deleted
+    enrolment's); a restarted engine is handed the gallery again. This amends H13 for this engine only. Pore CNN
+    keeps H39's search, its comparisons being 0.5 ms.
+  - Results, with H75's tool in the same full gallery (80 subjects, 714 fingers, 2,142 templates; 60 Dense CNN
+    searches, 40 of enrolled fingers and 20 of strangers, and 5 with SIFT + geometry): a Dense CNN search took 3.1 s
+    (median; at most 4.5 s) against H75's 58.7 s, after a first search of 28.7 s that handed the whole gallery to the
+    engine; all 60 scores equal H75's for the same probes, and 40 of 40 enrolled fingers were found first. SIFT +
+    geometry took 132 s (median) against 307 s, with 22 workers.
+  - Tests: 3 new server tests (a 1:N search hands Dense CNN's engine the gallery once and drops what a search no
+    longer uses; a restarted engine is handed it again; the workers follow the computer), the identification test's
+    progress after the new rounds, and 1 new engine test (the kept gallery's scores equal `compare`'s in one thread
+    and in four, and a search's end drops what it did not use). The engines' 48 tests, the server's 487 (the four
+    local checks with stored captures included), ruff and mypy passed; the client is unchanged.
+    The offscreen check with the fingerprint on synthetic prints passed (177 of 177), its 1:N with the computer's
+    workers.
+    The manual check passed on 2026-12-11 in the client, on the researcher's main account (39 templates): a 1:N
+    search with Dense CNN found his left ring finger first with 47 points in 1.4 s, the first search handing the
+    gallery to the engine, and with a new capture 97 points in 0.57 s. SIFT + geometry, comparing the same
+    captures again (H59), named none above its threshold of 10 (7 and 8 points); that finger's enrolment was made
+    with a very light press (H73).
+  - Since 2026-12-11, a change whose only visible effect is speed, checked end to end by a benchmark against the
+    system itself (as H75's tool does), needs no manual check, as tooling and documentation do (2026-11-15).

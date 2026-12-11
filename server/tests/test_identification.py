@@ -52,7 +52,8 @@ def test_identification_ranks_fingers_and_seals_the_probe_without_disclosing_oth
         assert result["candidates"][0]["own"] is own
     assert all(c["finger"] is None for c in result["candidates"] if not c["own"])
     assert all(set(c) == {"rank", "own", "finger", "score", "accepted"} for c in result["candidates"])
-    assert [e["completed"] for e in events if e["type"] == "searching"] == [0, 4, 6]
+    # H76: progress after every eight references per worker (here 32 of 4 workers), so a small gallery reports once
+    assert [e["completed"] for e in events if e["type"] == "searching"] == [0, 6]
     with Session(databases.biometric) as db:
         attempt = db.scalars(select(Attempt)).one()
         assert (attempt.mode, attempt.algorithm, attempt.subject_id, attempt.gallery_size) == ("identify", "opencv-sift", subject, 6)

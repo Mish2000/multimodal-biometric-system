@@ -1,4 +1,5 @@
-"""H74: Dense CNN's engine gives the research matcher's own templates and scores on synthetic images."""
+"""H74: Dense CNN's engine gives the research matcher's own templates and scores on synthetic images; H76: so does its
+1:N search over the templates it keeps."""
 
 import io
 import struct
@@ -57,6 +58,42 @@ for i, d in enumerate(described):
         assert reply["ok"] and reply["score"] == int((tmp_path / "other.txt").read_text())
         reply, _ = ask(engine, {"op": "extract"}, [png(np.full((500, 500), 200, np.uint8))])
         assert not reply["ok"]  # not a native 1000 by 1000 capture
+    finally:
+        engine.stdin.close()
+        engine.wait(timeout=30)
+
+
+@pytest.mark.skipif(not research_available(), reason="the pinned research checkout is unavailable")
+def test_the_kept_gallery_scores_as_compare_does_and_ends_without_what_a_search_did_not_use():
+    link = research_link.load()
+    if not link.gpu_python.exists() or "dense_model" not in link.files:
+        pytest.skip("Dense CNN's runtime or model is unavailable")
+    env = research_link.environment(link.gpu_python)
+    engine = subprocess.Popen([str(link.gpu_python), "-I", "-B", str(ENGINES / "dense_cnn.py")],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=None, env=env)
+    try:
+        ready, _ = protocol.read_message(engine.stdout)
+        assert ready["ok"]
+        templates = [ask(engine, {"op": "extract"}, [png(ridges(seed=seed, shift=shift))])[1][0]
+                     for seed, shift in ((1, (0, 0)), (1, (12, -8)), (2, (0, 0)), (3, (5, 5)))]
+        probe, references = templates[0], templates[1:]
+        expected = [ask(engine, {"op": "compare"}, [probe, reference])[0]["score"] for reference in references]
+        ids = ["a", "b", "c"]
+        assert ask(engine, {"op": "begin"})[0]["ok"]
+        reply, _ = ask(engine, {"op": "search", "ids": ids, "workers": 4}, [probe])
+        assert reply["ok"] and reply["missing"] == ids  # nothing is kept yet
+        reply, _ = ask(engine, {"op": "hold", "ids": ids}, references)
+        assert reply["ok"] and reply["kept"] == 3
+        for workers in (1, 4):
+            reply, _ = ask(engine, {"op": "search", "ids": ids, "workers": workers}, [probe])
+            assert reply["ok"] and reply["scores"] == expected
+        assert ask(engine, {"op": "end"})[0]["kept"] == 3
+        assert ask(engine, {"op": "begin"})[0]["ok"]
+        reply, _ = ask(engine, {"op": "search", "ids": ["a"], "workers": 2}, [probe])
+        assert reply["scores"] == expected[:1]
+        assert ask(engine, {"op": "end"})[0]["kept"] == 1  # b and c were not used
+        reply, _ = ask(engine, {"op": "hold", "ids": ["x", "y"]}, references[:1])
+        assert not reply["ok"]  # one id per template
     finally:
         engine.stdin.close()
         engine.wait(timeout=30)

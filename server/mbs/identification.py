@@ -45,6 +45,10 @@ from .models import (
 
 logger = logging.getLogger("mbs.identification")
 SHOWN_CANDIDATES = 5  # the leading enrolments an answer shows, for every modality (H41, H50, H56)
+QUEUE_PER_WORKER = 8  # H76: references per CPU worker between two progress events
+HELD_CHUNK = 400  # H76: references per search request to an engine that keeps the gallery (its header stays small)
+HOLD_BYTES = 48 << 20  # H76: templates per request that hands them to that engine, under its MAX_DATA
+OPENING = 8  # H76: templates opened at once from the database when that engine lacks them
 
 
 class IdentificationError(Exception):
@@ -244,33 +248,109 @@ async def _engine_call(engine: Engine, work: Callable):
                     await anyio.sleep(0.02)
 
 
+async def _start_all(engines: list[Engine]) -> list[dict]:
+    """H76: a search's engines start together; a computer with many workers would otherwise wait for each in turn."""
+    readies: list[dict | None] = [None] * len(engines)
+
+    async def start(index: int, engine: Engine) -> None:
+        readies[index] = await _engine_call(engine, engine.start)
+
+    async with anyio.create_task_group() as group:
+        for index, engine in enumerate(engines):
+            group.start_soon(start, index, engine)
+    return [ready for ready in readies if ready is not None]
+
+
 async def _compare_batch(engines: list[Engine], databases: Databases, keys: Keys,
                          candidates: dict[uuid.UUID, Candidate], references: list[Reference], probe: bytes,
                          algorithm: str = fp.OPENCV_SIFT) -> list[int]:
+    """H41, H76: each engine takes the next reference as soon as it is free, so that no comparison waits for a slower
+    one of the same round."""
     results: list[int | Exception | None] = [None] * len(references)
+    pending = iter(range(len(references)))  # shared by the engines' tasks, on one event loop
+    operation = fp.compare_operation(algorithm)
 
-    async def compare(index: int, engine: Engine, reference: Reference):
-        try:
-            native = await run_in_threadpool(_open_reference, databases, keys, candidates[reference.enrolment_id], reference, algorithm)
-            if len(probe) + len(native) > MAX_DATA:
-                raise EngineError("comparison exceeds the engine message limit")
-            operation = fp.compare_operation(algorithm)
-            result, _ = await _engine_call(engine, lambda: engine.request({"op": operation}, [probe, native]))
-            results[index] = fp.comparison_score(result)
-        except Exception as error:
-            results[index] = error
+    async def work(engine: Engine) -> None:
+        for index in pending:
+            reference = references[index]
+            try:
+                native = await run_in_threadpool(_open_reference, databases, keys, candidates[reference.enrolment_id],
+                                                 reference, algorithm)
+                if len(probe) + len(native) > MAX_DATA:
+                    raise EngineError("comparison exceeds the engine message limit")
+                result, _ = await _engine_call(
+                    engine, lambda native=native: engine.request({"op": operation}, [probe, native]))
+                results[index] = fp.comparison_score(result)
+            except Exception as error:
+                results[index] = error
+                return
 
     async with anyio.create_task_group() as group:
-        # The last batch of a search can hold fewer references than there are engines.
-        for index, (engine, reference) in enumerate(zip(engines, references, strict=False)):
-            group.start_soon(compare, index, engine, reference)
-    scores: list[int] = []
+        for engine in engines[:len(references)]:
+            group.start_soon(work, engine)
     for result in results:
         if isinstance(result, Exception):
             raise result
-        assert result is not None  # every reference of the batch was compared
+    scores: list[int] = []
+    for result in results:
+        assert isinstance(result, int)  # every reference was compared, or an error was raised above
         scores.append(result)
     return scores
+
+
+async def _open_all(databases: Databases, keys: Keys, candidates: dict[uuid.UUID, Candidate],
+                    references: list[Reference], algorithm: str) -> list[bytes]:
+    natives: list[bytes | None] = [None] * len(references)
+    limiter = anyio.CapacityLimiter(OPENING)
+
+    async def open_one(index: int, reference: Reference) -> None:
+        async with limiter:
+            natives[index] = await run_in_threadpool(_open_reference, databases, keys, candidates[reference.enrolment_id],
+                                                     reference, algorithm)
+
+    async with anyio.create_task_group() as group:
+        for index, reference in enumerate(references):
+            group.start_soon(open_one, index, reference)
+    return [native for native in natives if native is not None]
+
+
+async def _search_held(engine: Engine, databases: Databases, keys: Keys, candidates: dict[uuid.UUID, Candidate],
+                       references: list[Reference], probe: bytes, workers: int, algorithm: str) -> list[int]:
+    """H76: the engine compares the probe with the gallery's templates it keeps between searches (Dense CNN, on the
+    GPU); the server opens and hands over only those it lacks, then asks again."""
+    ids = [reference.template_id.hex for reference in references if reference.template_id is not None]
+    if len(ids) != len(references):
+        raise IdentificationError("gallery_templates_unavailable")
+    for _ in range(2):
+        reply, _ = await _engine_call(
+            engine, lambda: engine.request({"op": "search", "ids": ids, "workers": workers}, [probe]))
+        missing = reply.get("missing")
+        if not missing:
+            scores = reply.get("scores")
+            if not isinstance(scores, list) or len(scores) != len(ids):
+                raise EngineError("invalid search reply")
+            return [fp.comparison_score({"status": "ok", "score": value}) for value in scores]
+        lacking = set(missing)
+        absent = [reference for reference in references if reference.template_id is not None
+                  and reference.template_id.hex in lacking]
+        if len(absent) != len(lacking):
+            raise EngineError("invalid search reply")
+        natives = await _open_all(databases, keys, candidates, absent, algorithm)
+        group: list[tuple[str, bytes]] = []
+        for reference, native in zip(absent, natives, strict=True):
+            if group and sum(len(data) for _, data in group) + len(native) > HOLD_BYTES:
+                await _hold(engine, group)
+                group = []
+            assert reference.template_id is not None
+            group.append((reference.template_id.hex, native))
+        if group:
+            await _hold(engine, group)
+    raise EngineError("the engine did not keep the gallery's templates")
+
+
+async def _hold(engine: Engine, group: list[tuple[str, bytes]]) -> None:
+    await _engine_call(engine, lambda: engine.request({"op": "hold", "ids": [key for key, _ in group]},
+                                                      [data for _, data in group]))
 
 
 def _save(databases: Databases, keys: Keys, subject: uuid.UUID, gallery: Gallery,
@@ -417,8 +497,7 @@ async def _identify(service, databases, keys, subject, run, algorithm, capture_f
            "reused": reused is not None}
     engines = service.search_engines(algorithm)[:total]
     startup = [*engines, service.pore] if algorithm == fp.LEARNED_PORE else engines
-    for engine in startup:
-        ready = await _engine_call(engine, engine.start)
+    for ready in await _start_all(startup):
         if ready["version"] != gallery.version:
             raise IdentificationError("template_version_mismatch")
     if reused is None:
@@ -445,14 +524,26 @@ async def _identify(service, databases, keys, subject, run, algorithm, capture_f
     scores = dict.fromkeys(candidates, 0)
     winners: dict[uuid.UUID, Reference] = {}  # H45: each enrolment's earliest highest-scoring placement
     yield {"type": "searching", "completed": 0, "total": total}
-    for offset in range(0, total, len(engines)):
-        batch = gallery.references[offset:offset + len(engines)]
-        results = await _compare_batch(engines, databases, keys, candidates, batch, probe, algorithm)
+    # H76: Dense CNN's engine keeps the gallery's templates between searches; a search marks those it uses, and its
+    # end drops the rest (a replaced enrolment's, a deleted one's).
+    held = algorithm == fp.DENSE_CNN
+    if held:
+        await _engine_call(engines[0], lambda: engines[0].request({"op": "begin"}, []))
+    step = HELD_CHUNK if held else len(engines) * QUEUE_PER_WORKER
+    for offset in range(0, total, step):
+        batch = gallery.references[offset:offset + step]
+        if held:
+            results = await _search_held(engines[0], databases, keys, candidates, batch, probe, service.search_workers,
+                                         algorithm)
+        else:
+            results = await _compare_batch(engines, databases, keys, candidates, batch, probe, algorithm)
         for reference, value in zip(batch, results, strict=True):
             if reference.enrolment_id not in winners or value > scores[reference.enrolment_id]:
                 winners[reference.enrolment_id] = reference
             scores[reference.enrolment_id] = max(scores[reference.enrolment_id], value)
         yield {"type": "searching", "completed": offset + len(batch), "total": total}
+    if held:
+        await _engine_call(engines[0], lambda: engines[0].request({"op": "end"}, []))
     # UUID orders equal scores deterministically. The response reports ties explicitly.
     ranked = sorted(gallery.candidates, key=lambda candidate: (-scores[candidate.id], candidate.id))
     best, score = ranked[0], scores[ranked[0].id]

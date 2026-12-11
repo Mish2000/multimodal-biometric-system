@@ -1,8 +1,9 @@
 """H74: Dense CNN through the real API and database with the fake engine (fakes/fake_engine.py dense: 80 for the
 same finger letter, otherwise 4): its catalog entry at the pinned version, its templates at enrolment and on first use,
-1:1 with the matched points, and 1:N."""
+1:1 with the matched points, and 1:N. H76: in 1:N its engine keeps the gallery's templates between searches."""
 
 import json
+import os
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,9 +17,14 @@ from test_identification import identify, other_enrolled
 from test_verification import enrolled
 
 
-def add_dense(service):
-    service.dense = Engine("dense-cnn", [PYTHON, str(FAKES / "fake_engine.py"), "dense"])
+def add_dense(service, log=None):
+    service.dense = Engine("dense-cnn", [PYTHON, str(FAKES / "fake_engine.py"), "dense",
+                                         *(["--log", str(log)] if log else [])])
     return service.dense
+
+
+def logged(log):
+    return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
 
 
 def verify(client, token, algorithm="dense-cnn"):
@@ -89,3 +95,55 @@ def test_1_to_n_with_dense_cnn_ranks_the_own_finger_first(fp_client, script, ser
     with Session(databases.biometric) as db:
         attempt = db.scalars(select(Attempt)).one()
         assert (attempt.algorithm, attempt.threshold) == ("dense-cnn", 5)
+
+
+def test_1_to_n_hands_the_gallery_to_dense_cnn_once_and_drops_what_a_search_no_longer_uses(fp_client, script, service,
+                                                                                            databases, tmp_path):
+    log = tmp_path / "dense.log"
+    add_dense(service, log)
+    token = enrolled(fp_client, script)
+    other = other_enrolled(fp_client, script)
+    plan(script, finger("q60:A4"))
+    assert identify(fp_client, token, algorithm="dense-cnn")[-1]["candidates"][0]["score"] == 80
+    first = logged(log)
+    assert sum(line.startswith("hold ") for line in first) == 6 and first[-1] == "search 6"
+    plan(script, finger("q60:A5"))
+    result = identify(fp_client, token, algorithm="dense-cnn")[-1]
+    assert [c["score"] for c in result["candidates"]] == [80, 4]
+    assert logged(log)[len(first):] == ["search 6"]  # nothing handed over again
+    # The other user's finger is deleted: the next search uses three templates, and its end drops the other three.
+    assert fp_client.delete("/api/fingerprint/fingers/2", headers=auth(other)).status_code == 204
+    plan(script, finger("q60:A6"))
+    assert [c["score"] for c in identify(fp_client, token, algorithm="dense-cnn")[-1]["candidates"]] == [80]
+    third = logged(log)[len(first) + 1:]
+    assert third[0] == "search 3" and sorted(line.split()[0] for line in third[1:]) == ["drop"] * 3
+
+
+def test_a_restarted_dense_engine_is_handed_the_gallery_again(fp_client, script, service, tmp_path):
+    log = tmp_path / "dense.log"
+    engine = add_dense(service, log)
+    token = enrolled(fp_client, script)
+    plan(script, finger("q60:A4"))
+    assert identify(fp_client, token, algorithm="dense-cnn")[-1]["accepted"] is True
+    engine.close()  # its process ends, and with it the kept templates
+    plan(script, finger("q60:A5"))
+    assert identify(fp_client, token, algorithm="dense-cnn")[-1]["accepted"] is True
+    assert sum(line.startswith("hold ") for line in logged(log)) == 6
+
+
+def test_search_workers_follow_the_computer(monkeypatch, script):
+    from mbs import fingerprint as fp
+    from test_fingerprint import service_for
+    monkeypatch.setattr(os, "cpu_count", lambda: 24)
+    assert fp.machine_workers() == 22
+    monkeypatch.setattr(os, "cpu_count", lambda: 2)
+    assert fp.machine_workers() == 1
+    monkeypatch.setattr(os, "cpu_count", lambda: None)
+    assert fp.machine_workers() == 1
+    service = service_for(script)
+    service.search_workers = 6
+    try:
+        engines = service.search_engines()
+        assert len(engines) == 6 and service.search_engines("sift-geometry") == engines  # H71: shared processes
+    finally:
+        service.close()

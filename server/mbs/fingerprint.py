@@ -23,6 +23,7 @@ import itertools
 import json
 import logging
 import math
+import os
 import struct
 import threading
 import time
@@ -72,6 +73,13 @@ PORE_METHODS = (PORE_SIFT, LEARNED_PORE)  # templates an enrolment makes besides
 # H74: every template an enrolment makes besides OpenCV SIFT's, when set up; a missing one is made on first use.
 EXTRA_METHODS = (*PORE_METHODS, DENSE_CNN)
 CAPTURE_REUSE = timedelta(minutes=10)  # H59: how long, from the capture, it may be compared again
+SEARCH_RESERVE = 2  # H76: logical processors a search leaves to the server, the database and the client
+
+
+def machine_workers() -> int:
+    """H76: a 1:N search's CPU workers, one per logical processor of this computer less the reserve, at least one
+    (H41 and H42 had four on every computer)."""
+    return max(1, (os.cpu_count() or 1) - SEARCH_RESERVE)
 
 
 @dataclass
@@ -96,11 +104,13 @@ class FingerprintService:
     pore: Engine | None = None  # H38: the research's separate Pore SIFT runtime
     learned: Engine | None = None  # H39: Pore CNN, in its research runtime
     dense: Engine | None = None  # H74: Dense CNN, in the same GPU research runtime
+    search_workers: int = field(default_factory=machine_workers)  # H76: the CPU methods' processes in a 1:N search
     scanner_lock: threading.Lock = field(default_factory=threading.Lock)  # one capture at a time (H33, H35, H41)
     _search_peers: dict[str, list[Engine]] = field(default_factory=dict)
 
     def search_engines(self, algorithm: str = OPENCV_SIFT) -> list[Engine]:
-        """H41, H42: four CPU workers or one GPU runtime, under the shared capture lock."""
+        """H41, H42, H76: one CPU worker per search worker of this computer, or one GPU runtime, under the shared
+        capture lock."""
         engine = engine_for(self, algorithm)
         if engine is None:
             raise EngineError("method is unavailable")
@@ -108,7 +118,7 @@ class FingerprintService:
             return [engine]
         key = template_code(algorithm)  # H71: both SIFT comparisons share the OpenCV SIFT processes
         if key not in self._search_peers:
-            self._search_peers[key] = [engine.peer() for _ in range(3)]
+            self._search_peers[key] = [engine.peer() for _ in range(max(0, self.search_workers - 1))]
         return [engine, *self._search_peers[key]]
 
     def warm_up(self) -> None:

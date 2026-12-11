@@ -5,7 +5,9 @@ otherwise score 5. H71: OpenCV SIFT's engine also answers `compare_geometry`, SI
 same templates (40 for the same finger letter, otherwise 2). H73: the quality engine also measures the print's
 brightness, 128 unless the label sets it after the score (b"FAKEPNG:q64b200:A1"), and answers `brightness` alone.
 H74: Dense CNN's templates hold their points, so its comparison returns the pairs it counts (80 for the same finger
-letter, otherwise 4). Every research engine reports the pinned research version (methods/research-pin.toml).
+letter, otherwise 4). H76: Dense CNN's engine keeps a 1:N gallery's templates (begin, search, hold, end, as the real
+one); --log FILE appends a line per kept template and per search, so that a test can count what the server handed
+over. Every research engine reports the pinned research version (methods/research-pin.toml).
 
     python fake_engine.py quality|sift|pore|learned|dense
 """
@@ -93,6 +95,49 @@ def compare(_header, parts):
     return reply, b""
 
 
+KEPT: dict[str, bytes] = {}
+USED: set[str] = set()
+
+
+def log(line: str) -> None:
+    if "--log" in sys.argv:
+        with open(sys.argv[sys.argv.index("--log") + 1], "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+
+
+def begin(_header, _parts):
+    assert DENSE
+    USED.clear()
+    return {}, b""
+
+
+def hold(header, parts):
+    assert DENSE and len(header["ids"]) == len(parts) and all(part.startswith(b"DENSE:") for part in parts)
+    for key, part in zip(header["ids"], parts, strict=True):
+        KEPT[key] = part
+        USED.add(key)
+        log(f"hold {key}")
+    return {"kept": len(KEPT)}, b""
+
+
+def search(header, parts):
+    assert DENSE and len(parts) == 1 and parts[0].startswith(b"DENSE:") and header["workers"] >= 1
+    missing = [key for key in header["ids"] if key not in KEPT]
+    if missing:
+        return {"missing": missing}, b""
+    USED.update(header["ids"])
+    log(f"search {len(header['ids'])}")
+    return {"scores": [compare({}, [parts[0], KEPT[key]])[0]["score"] for key in header["ids"]]}, b""
+
+
+def end(_header, _parts):
+    assert DENSE
+    for key in [key for key in KEPT if key not in USED]:
+        del KEPT[key]
+        log(f"drop {key}")
+    return {"kept": len(KEPT)}, b""
+
+
 def compare_geometry(header, parts):
     assert not PORE and not LEARNED and not DENSE and len(parts) == 2 and all(part.startswith(b"TEMPLATE:") for part in parts)
     probe, reference = (p.decode().split(":", 1)[1] for p in parts)
@@ -108,4 +153,5 @@ if sys.argv[1] == "quality":
 else:
     protocol.serve({"algorithm": "learned-pore" if LEARNED else "pore-sift" if PORE else "dense-cnn" if DENSE else "opencv-sift",
                     "version": VERSION},
-                   {"extract": extract, "detect": extract, "compare": compare, "compare_geometry": compare_geometry})
+                   {"extract": extract, "detect": extract, "compare": compare, "compare_geometry": compare_geometry,
+                    "begin": begin, "search": search, "hold": hold, "end": end})

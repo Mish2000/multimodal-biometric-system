@@ -12,7 +12,7 @@
   <img alt=".NET Framework 4.8" src="https://img.shields.io/badge/.NET_Framework-4.8-512BD4?logo=dotnet&logoColor=white">
 </p>
 <p align="center">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-484%20server%20%C2%B7%20292%20client%20%C2%B7%2015%20scanner%20%C2%B7%2047%20engines-2EA44F">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-487%20server%20%C2%B7%20292%20client%20%C2%B7%2015%20scanner%20%C2%B7%2048%20engines-2EA44F">
   <img alt="Cryptography" src="https://img.shields.io/badge/crypto-AES--256--GCM%20%C2%B7%20Argon2id%20%C2%B7%20HMAC-7C3AED">
   <a href="https://github.com/Mish2000/multimodal-biometric-system/actions/workflows/checks.yml"><img alt="Checks" src="https://github.com/Mish2000/multimodal-biometric-system/actions/workflows/checks.yml/badge.svg?branch=main"></a>
 </p>
@@ -119,7 +119,7 @@ checked 1000 ppi images.
 <td valign="top">
 
 **📜 Every decision on record**<br>
-Each design choice is numbered (H1 to H75), dated, and cited in the code and the commits.
+Each design choice is numbered (H1 to H76), dated, and cited in the code and the commits.
 
 </td>
 <td valign="top">
@@ -143,8 +143,8 @@ have tests of their own.
 Run unchanged on the scanner's own captures, OpenCV SIFT accepted 28 of 30 same-finger pairs and
 none of 405 different-finger pairs within one session; across two sessions, results fell sharply
 ([evaluation](docs/hiscan-methods.md)). In 1:N among 714 fingers of NIST SD302, Dense CNN found the right finger
-first in 260 of 260 searches; a search compares the probe with every stored template and took about a minute there
-([1:N on SD302](docs/identification-benchmark.md)).
+first in 260 of 260 searches; a search took about a minute there, and about 3 seconds since its engine keeps the
+gallery between searches ([1:N on SD302](docs/identification-benchmark.md)).
 
 ## Architecture
 

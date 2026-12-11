@@ -36,6 +36,7 @@ def test_the_real_engines_enrol_a_finger_of_the_second_set(databases, keys, outb
         scanner=Scanner([PYTHON, str(FAKES / "fake_scanner.py"), "--script", str(script)]),
         quality=Engine("nfiq2", [str(python), "-I", str(engines / "nfiq2_quality.py"), str(config.nfiq2_bin)], env),
         sift=Engine("opencv-sift", [str(python), "-I", str(engines / "opencv_sift.py")], env),
+        search_workers=4,  # H76: H41's four, as the other tests
     )
     pore_python = settings.pore_python()
     assert pore_python is not None

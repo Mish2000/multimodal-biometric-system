@@ -67,6 +67,20 @@ Measured in one process on these images, a Dense CNN comparison takes about 4 ms
 passes it and the probe's template to the engine's process, which parses both before comparing. Most of a search is
 moving and parsing the same data again.
 
+## After H76
+
+H76 (2026-12-11) changed the search without changing a score: Dense CNN's engine keeps the gallery's templates
+between searches and compares them in four threads on the GPU, and the CPU methods use one worker per logical
+processor less two (22 here). Run again in the same full gallery with the same tools (60 Dense CNN searches of the
+same probes, 40 of enrolled fingers and 20 of strangers, and 5 with SIFT + geometry):
+
+| Method | Time per search, median (longest) | Before H76 |
+| --- | --- | --- |
+| Dense CNN | 3.1 s (4.5 s), after a first search of 28.7 s that hands the gallery to the engine | 58.7 s (67.0 s) |
+| SIFT + geometry | 132 s (168 s) | 307 s (476 s) |
+
+Every one of the 60 Dense CNN scores equals the score of the same probe before H76.
+
 ## Limits
 
 - SD302's subjects were captured on one day, so no search crosses sittings; H70 measures that on the HiScan PRO.

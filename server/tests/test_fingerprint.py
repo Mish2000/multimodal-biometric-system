@@ -37,6 +37,7 @@ def service_for(script: Path, sift: list[str] | None = None) -> FingerprintServi
         scanner=Scanner([PYTHON, str(FAKES / "fake_scanner.py"), "--script", str(script)]),
         quality=Engine("nfiq2", [PYTHON, str(FAKES / "fake_engine.py"), "quality"]),
         sift=Engine("opencv-sift", sift or [PYTHON, str(FAKES / "fake_engine.py"), "sift"]),
+        search_workers=4,  # H76: H41's four, so that the tests' counts do not depend on the computer
     )
 
 
