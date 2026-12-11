@@ -3625,3 +3625,36 @@ changes (H22's Light Table 3).
 The client's tests (292), the type checks, the lint and the build passed. The offscreen check without engines passed
 (118 of 118, 140 screenshots without a layout finding). The manual check passed on 2026-12-10: in the client,
 the framed tiles were approved as they are.
+
+## 2026-12-10: 1:N identification measured on SD302
+
+- **H75** Approved on 2026-12-10: a measurement of 1:N identification on SD302's test subjects, run against the
+  system itself in a separate benchmark instance (`tools/identification-benchmark/`,
+  `docs/identification-benchmark.md`). H6's default that SD302 images never enter the system is withdrawn (Approved
+  on 2026-12-10); its other defaults stand, and SD302 images still never enter git.
+  - Why: the supervisor asked on 2026-12-10 how long the system takes to find a finger among many, and how often it
+    finds the right one; the gallery on the HiScan PRO holds 13 enrolments.
+  - How: `prepare.py`, in the research's project environment, takes the research's 100 test subjects (the other 100
+    trained Dense CNN or chose its checkpoint), keeps 20 as strangers by the research's keyed hash, and cuts or pads
+    each image to 1000 x 1000 around the print's centre without resampling. `benchmark.py`, in the server's
+    environment, makes an instance as the offscreen check does (its own cluster, keys only in memory, removed at the
+    end), enrols each finger of the other 80 subjects with three impressions (U and V rolled, one plain, J where
+    present) through the system's own storage and engines, and sends every search through the server's API with a
+    stand-in scanner: an enrolled finger's second plain impression (R or Q) signed in as its owner, a stranger's
+    plain impressions signed in as another enrolled account. NFIQ 2's gate was off during the run and each probe's
+    score kept, so the gate's effect is reported beside the rest. The gallery grew in stages of 10, 40 and 80
+    subjects; fixed shares of the searches ran in the full gallery. Windows restarted the PC for an update during
+    the run; it resumed with the gallery enrolled anew and only the missing searches (`--resume`), since every
+    score is deterministic.
+  - Results (Dense CNN; 714 fingers and 2,142 templates in the full gallery): 260 of 260 enrolled fingers found
+    first (median score 523, lowest 25; 30 of 30 at 10 and at 40 subjects); strangers named at the threshold of 5:
+    17 of 154 (11.0 %), at 7: 5 (3.2 %), at 10: none (highest 10); with the quality gate, 113 of 414 probes refused
+    and 182 of 182 enrolled fingers found first among the rest. Time per search, median: 8.2 s at 276 templates,
+    29.4 s at 1,056, 58.7 s at 2,142, about 27 ms per stored template. SIFT + geometry, 5 searches in the full
+    gallery: 3 of 3 found first, the strangers' best 10 and 9 (not above 10), 307 s median.
+  - What follows: the threshold of 5 is set for one comparison, and a search compares the probe with every stored
+    template, so 1:N needs a threshold of its own set for the gallery's size; a later entry decides it. A search
+    moves and parses every stored template again (about 4 ms of a comparison's 27 ms is the comparison itself), so
+    the next step speeds the search up (H76, described separately).
+  - Tests: the system's code is unchanged; the two tools pass the repository's lint (ruff). No manual check: nothing
+    the researcher sees or uses changed.

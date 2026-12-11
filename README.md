@@ -119,7 +119,7 @@ checked 1000 ppi images.
 <td valign="top">
 
 **📜 Every decision on record**<br>
-Each design choice is numbered (H1 to H74), dated, and cited in the code and the commits.
+Each design choice is numbered (H1 to H75), dated, and cited in the code and the commits.
 
 </td>
 <td valign="top">
@@ -142,7 +142,9 @@ have tests of their own.
 
 Run unchanged on the scanner's own captures, OpenCV SIFT accepted 28 of 30 same-finger pairs and
 none of 405 different-finger pairs within one session; across two sessions, results fell sharply
-([evaluation](docs/hiscan-methods.md)).
+([evaluation](docs/hiscan-methods.md)). In 1:N among 714 fingers of NIST SD302, Dense CNN found the right finger
+first in 260 of 260 searches; a search compares the probe with every stored template and took about a minute there
+([1:N on SD302](docs/identification-benchmark.md)).
 
 ## Architecture
 
@@ -194,11 +196,11 @@ flowchart LR
 client/        Electron + React + TypeScript client
 server/        FastAPI server, accounts, keys and the local PostgreSQL cluster
 scanner/       ScannerCapture: native 1000 ppi capture (C#, .NET Framework 4.8, x86)
-engines/       engine processes: the three research fingerprint methods, NIST's NFIQ 2 quality score, face (YuNet and SFace) and voice (ECAPA-TDNN)
+engines/       engine processes: the research's fingerprint methods, NIST's NFIQ 2 quality score, face (YuNet and SFace) and voice (ECAPA-TDNN)
 methods/       pinned link to the research methods and their evaluation on the scanner
 docs/          specification, data model, decision record and validations
 environments/  locked conda environments of the server, the database and the face and voice engines
-tools/         the offscreen check of the built client against a throwaway server, with synthetic data
+tools/         the offscreen check of the built client against a throwaway server, with synthetic data, and the 1:N benchmark on SD302
 ```
 
 <details>
@@ -239,7 +241,8 @@ Details: [server](server/README.md) · [scanner](scanner/README.md) · [research
 ## Documentation
 
 [Specification](docs/specification.md) · [Data model](docs/data-model.md) · [Decision record](docs/decisions.md) ·
-[Native scanner capture](docs/scanner-native-capture.md) · [Methods on the scanner](docs/hiscan-methods.md)
+[Native scanner capture](docs/scanner-native-capture.md) · [Methods on the scanner](docs/hiscan-methods.md) ·
+[1:N on SD302](docs/identification-benchmark.md)
 
 ## License
 
