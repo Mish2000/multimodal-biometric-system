@@ -704,16 +704,25 @@ app.whenReady().then(async () => {
       // each scene, reached from the rail (a click from code counts as the keyboard's: at once)
       const scenes: string[] = []
       const fit: Array<{ scene: string; all: number; small: number; fits: boolean }> = []
+      // the stage's size on every animation frame through each change of scene: the sentences leaving and arriving
+      // once stood side by side for a moment and resized the stage twice at every change (2026-12-12)
+      const sizes = new Set<string>()
       const dots = await page(`return document.querySelectorAll('.story__rail button').length`) as number
       for (let i = 0; i < dots; i += 1) {
+        await page(`window.__sizes = new Set(); const box = document.querySelector('.story__stage'), t0 = performance.now()
+          const look = () => { const r = box.getBoundingClientRect(); window.__sizes.add(Math.round(r.width) + 'x' + Math.round(r.height))
+            if (performance.now() - t0 < 900) requestAnimationFrame(look) }
+          requestAnimationFrame(look)`)
         await page(`${dot(i)}.click()`)
-        await pause(700)
+        await pause(1000)
+        for (const size of await page(`return [...window.__sizes]`) as string[]) sizes.add(size)
         const scene = await sceneNow()
         scenes.push(scene)
         fit.push({ scene, ...await atSmallest() })
       }
       check('each of its scenes keeps to the words at rest and fits 1024 x 680 without scrolling', dots === 8 &&
         fit.every((f) => f.fits && f.all <= 60), fit)
+      check('the stage keeps one size through every scene and every change of scene', sizes.size === 1, [...sizes])
       const sweep = await frames(2000, `${dot(1)}.click()`)
       check('measured: the frames while the spots light up at every scale', sweep.n > 10, sweep)
       // a pause freezes the stage; a jump from a pointer fades from the picture, from the keyboard it changes at once

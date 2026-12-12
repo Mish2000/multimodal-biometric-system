@@ -3822,3 +3822,8 @@ the framed tiles were approved as they are.
     threshold of 57, Escape with the focus back on the card, and the sibling's story; 144 screenshots without a layout
     finding).
     The manual check passed on 2026-12-12 in the client: both stories, watched through after the review round.
+  - The order of the next stages (approved on 2026-12-13): the two pore methods (Pore SIFT and Pore CNN) come next and
+    Dense CNN after them, so that the stories follow the research's development: keypoints the image picks, then
+    sweat pores with SIFT's description and with a learned one, then a learned description at every point of a grid.
+    The offscreen check's story step adds one check, that the stage keeps one size through every scene and every
+    change of scene (the resize that the review round fixed); without engines it passed, 132 of 132.
