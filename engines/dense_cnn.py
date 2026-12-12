@@ -1,16 +1,18 @@
-"""Dense CNN, the research's learned dense descriptor, in the GPU research runtime (H10, H13, H74).
+"""Dense CNN, the research's learned dense descriptor, in the GPU research runtime (H10, H13, H74, H77).
 
 The research's matcher (fpl3.dense.matcher, pinned) describes a native 1000 by 1000 capture at every point of an
-8 px grid inside the print, from a 64 x 64 window turned along the local ridges, and compares two such templates:
-the probe's 16 px grid against the reference's full grid, mutual nearest descriptors with a spatial ratio test, then
-the inliers of one similarity transform. The native template is the research's NPZ of grid points and float16
-descriptors. No capture survives a request. H76 (amending H13 for this engine): the 1:N gallery's templates stay in
-the engine's memory between searches, on the GPU while it has room and in the processor's memory otherwise, never on
-disk; a search compares the probe with them in a few threads, each on its own CUDA stream, with the research's own
-comparison, so every score equals compare's.
+8 px grid inside the print, from a window turned along the local ridges (128 x 128 since H77, the research's F8; the
+matcher reads the side from the pinned model), and compares two such templates: the probe's 16 px grid against the
+reference's full grid, mutual nearest descriptors with a spatial ratio test, then the inliers of one similarity
+transform. The native template is the research's NPZ of grid points and float16 descriptors. H77: a probe is
+described at its 16 px grid points only, all that a comparison reads of it (a quarter of the windows, the same
+scores); an enrolment's references keep the full grid. No capture survives a request. H76 (amending H13 for this
+engine): the 1:N gallery's templates stay in the engine's memory between searches, on the GPU while it has room and
+in the processor's memory otherwise, never on disk; a search compares the probe with them in a few threads, each on
+its own CUDA stream, with the research's own comparison, so every score equals compare's.
 
 Operations (engines/protocol.py):
-  extract  data: a PNG capture -> the native template
+  extract  data: a PNG capture; header probe (bool, H77) -> the native template, a probe's with probe
   compare  data: the probe's and the reference's templates; header view (bool) -> score, and with view the
            counted pairs of points as float32 x1, y1, x2, y2 (probe, then reference; H43, H44)
   begin    a 1:N search starts: no kept template is marked as used yet (H76)
@@ -56,13 +58,13 @@ class DenseCnn:
         self.pool = ThreadPoolExecutor(GPU_THREADS)
         self.local = threading.local()
 
-    def extract(self, png: bytes) -> bytes:
+    def extract(self, png: bytes, probe: bool = False) -> bytes:
         import cv2
         import numpy as np
         pixels = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_GRAYSCALE)
         if pixels is None or pixels.shape != (1000, 1000):
             raise ValueError("expected a native 1000 by 1000 fingerprint")
-        return self.m.template_bytes(self.matcher.describe(pixels))
+        return self.m.template_bytes(self.matcher.describe(pixels, probe=probe))
 
     def compare(self, probe: bytes, reference: bytes) -> tuple[int, bytes]:
         score, pairs = self.matcher.matches(self.m.template_from(probe), self.m.template_from(reference))
@@ -125,10 +127,13 @@ def main() -> None:
     with redirect_stdout(sys.stderr):
         method = DenseCnn()
 
-    def extract(_header: dict, parts: list[bytes]):
+    def extract(header: dict, parts: list[bytes]):
+        probe = header.get("probe", False)
         if len(parts) != 1:
             raise ValueError("extract needs one capture")
-        return {}, method.extract(parts[0])
+        if not isinstance(probe, bool):
+            raise ValueError("invalid probe")
+        return {}, method.extract(parts[0], probe)
 
     def compare(header: dict, parts: list[bytes]):
         if len(parts) != 2:

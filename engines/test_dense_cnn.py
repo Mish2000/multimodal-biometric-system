@@ -1,5 +1,5 @@
 """H74: Dense CNN's engine gives the research matcher's own templates and scores on synthetic images; H76: so does its
-1:N search over the templates it keeps."""
+1:N search over the templates it keeps; H77: a probe described at its 16 px grid points scores as its whole grid."""
 
 import io
 import struct
@@ -56,6 +56,13 @@ for i, d in enumerate(described):
         assert reply["matches"] == reply["score"] == len(pairs) and all(p[:2] == p[2:] for p in pairs)
         reply, _ = ask(engine, {"op": "compare"}, [templates[1], templates[0]])
         assert reply["ok"] and reply["score"] == int((tmp_path / "other.txt").read_text())
+        reply, parts = ask(engine, {"op": "extract", "probe": True}, [images[1]])
+        assert reply["ok"]
+        with np.load(io.BytesIO(parts[0]), allow_pickle=False) as probe, np.load(tmp_path / "1.npz") as whole:
+            assert probe["coarse"].all() and np.array_equal(probe["points"], whole["points"][whole["coarse"]])
+        reply, _ = ask(engine, {"op": "compare"}, [parts[0], templates[0]])
+        assert reply["ok"] and reply["score"] == int((tmp_path / "other.txt").read_text())
+        assert not ask(engine, {"op": "extract", "probe": "yes"}, [images[1]])[0]["ok"]
         reply, _ = ask(engine, {"op": "extract"}, [png(np.full((500, 500), 200, np.uint8))])
         assert not reply["ok"]  # not a native 1000 by 1000 capture
     finally:

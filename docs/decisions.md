@@ -3700,3 +3700,70 @@ the framed tiles were approved as they are.
     with a very light press (H73).
   - Since 2026-12-11, a change whose only visible effect is speed, checked end to end by a benchmark against the
     system itself (as H75's tool does), needs no manual check, as tooling and documentation do (2026-11-15).
+
+## 2026-12-11: Dense CNN's window of 128
+
+- **H77** Approved on 2026-12-11: Dense CNN with the research's window of 128 (its decision F8, research commit
+  0e6a1d5), a probe described at the points a comparison reads, and one threshold for 1:1 and 1:N set by H75's
+  benchmark. The pinned research version moves from 7071229 to 0e6a1d5.
+  - Why: on 2026-12-10 the supervisor asked whether the window's size could be a parameter, to show that 64 x 64 is
+    the best or that a wider window does better. The research trained windows of 32, 64 and 128 with F7's recipe
+    (each doubling adds one stride-2 convolution, so that the native 1000 ppi is kept) and chose 128 on SD302's
+    validation subjects (top-1 94.7 %, FPR95 0.012 %, against 89.0 % and 0.259 % for 64). On SD302's test pairs it
+    equals 64: TAR at FAR 0.1 % 100.0 / 99.6 / 99.6 / 96.9 % for UxV / RxV / RxJ / QxJ, the paired intervals of the
+    difference containing 0. On H70's captures (one person on the HiScan PRO) it keeps more across sittings: all 180
+    whole pairs (178 with 64) and 100 / 99.4 / 96.3 / 66.7 % of the 10.2 / 8.1 / 6.1 / 4.1 mm fragments (96.5 /
+    94.1 / 84.3 / 59.3 %); its one loss is the smallest fragment within one sitting, 92.1 % against 98.6 %
+    (`docs/hiscan-methods.md`).
+  - The time: describing a capture takes about three times as long with 128 (653 against 207 ms on the second set's
+    captures). A comparison reads only the probe's points of the 16 px grid, so a probe is now described at those
+    points only (the research's F8): 204 ms with 128, with equal scores in all 3,600 comparisons of 60 R and 60 J
+    SD302 test images and all 870 of the second set's 30 captures. A comparison takes the same time (2.06 against
+    1.99 ms, the median of 552 pairs) and a template keeps its size, so 1:1 and 1:N take what they took with 64; an
+    enrolment's three full descriptions take about 1.3 s more. Wider windows (256, 512) and networks of whole
+    prints were set aside until more people are captured: SD302's misses at FAR 0.1 % are 16 for both windows, 14 of
+    them the same pairs and 11 two subjects' J prints that no method accepts, and every whole pair on the HiScan PRO
+    is accepted, so no data at hand could show a further gain.
+  - The threshold: different-finger scores run higher with the wider window (SD302's ordinary test impostors reach 26
+    with 128, against 9 with 64), so H74's threshold of 5 cannot stay; the research's operational thresholds from its
+    validation subjects are 10 (RxJ) and 11 (QxJ), and the highest of the 2,997 different-finger pairs of H70's
+    captures is 13. A search compares the probe with every stored template, and H75 found strangers named at a single
+    comparison's threshold, so one threshold serves both: 27, the highest score of the 308 strangers' searches of
+    H75's benchmark run again with 128 over 2,142 templates, provisional (13 would have named 83 of them). Above 27,
+    Dense CNN accepts 99.10 % of SD302's 2,109 same-finger test pairs (99.24 % above 13) and 2 of its 208,791
+    different-subject pairs, two QxJ pairs that very likely join one finger filed under two subjects; on H70's
+    captures all 180 whole pairs across sittings, all 72 within one sitting and the 50 verifications of days 1 and 3
+    (the lowest scoring 253), and 100 / 97.8 / 93.0 / 41.7 % of the fragments across sittings.
+  - Results of H75's benchmark with 128 (`docs/identification-benchmark.md`; the same plan and full gallery, 80
+    subjects, 714 fingers and 2,142 templates, and every search: 519 of enrolled fingers and 308 of strangers): 519
+    of 519 enrolled fingers found first, with no tie (median score 774, lowest 46); strangers named above 13 / 20 /
+    25 / 27: 83 / 11 / 1 / 0; with the quality gate, 208 of the 827 probes refused and 376 of 376 enrolled fingers
+    found first among the rest; a search took 3.06 s (median; 95th 4.25 s) after a first one of 29.8 s that handed
+    the gallery to the engine, as with 64 after H76.
+  - The system: the engine's `extract` takes `probe`, which 1:1, 1:N, the same capture again (H59) and the combined
+    test send for the capture they compare; enrolment and the templates made on first use keep the full grid, and a
+    probe's template is never stored. Migration `biometric_0012` moves the fingerprint rows and the templates of
+    OpenCV SIFT, Pore SIFT and Pore CNN to 0e6a1d5 (between the two commits the research changed only
+    `src/fpl3/dense` and its tests), deletes Dense CNN's templates, which the 64 window's network made, so that each
+    enrolment's are made again on first use (about 2 s at a finger's first verification), keeps the attempts Dense
+    CNN decided, and sets its threshold, 27, and its origin, provisional. The pin names the 128 window's model and
+    F8's report, whose operational thresholds it checks. The client's figures stay (the same test results and
+    times); the origin of the threshold follows, and a search's time per stored template, stale since H76, reads
+    about 1.5 ms. The benchmark's summary adds the thresholds 13, 25 and 40.
+  - Tests: 2 new server tests (only a capture compared as the probe is described as one, whether its
+    references were made at enrolment or on first use; `biometric_0012` down and up again: Dense CNN's templates
+    deleted and made again on first use, the other templates and rows moved, the threshold set), and the catalog's
+    and the local checks' thresholds; the engine's test extended (a probe's template holds the 16 px grid only and
+    scores as the whole one; a probe flag that is not a boolean is refused). The engines' 48 tests, the server's 489
+    (the four local checks with stored captures included), the research link's 8, the client's 292, ruff, mypy, the
+    type checks, the lint and the build passed; in the research repository its tests passed (59 in the project
+    environment, 10 in the GPU environment, 7 of them new since F7: each side's network, the side read back from saved
+    weights, and a probe that scores as its whole grid).
+    The offscreen check passed without engines (118 of 118, 140 screenshots without a layout finding) and
+    with the fingerprint on synthetic prints (177 of 177).
+    The manual check passed on 2026-12-12 in the client, on the scanner, on the researcher's main account. The
+    server's start moved the database to `biometric_0012` (183 fingerprint templates at 0e6a1d5), and Dense CNN's 39
+    templates of 13 enrolments were made again on first use. With its threshold of 27, Dense CNN accepted a
+    verification of the left little finger with 135 points and rejected two captures of another finger (0 and 2
+    points); eleven 1:N searches over the 39 templates each named his own finger first, all ten fingers among them,
+    with 50 to 1,486 points and 0.34 to 0.76 s of processing.

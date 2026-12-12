@@ -52,8 +52,8 @@ def test_method_catalog_uses_the_database_and_enforces_user_role(fp_client, data
     assert fp_client.get("/api/fingerprint/methods", headers=auth(admin)).status_code == 403
     methods = fp_client.get("/api/fingerprint/methods", headers=auth(token)).json()["methods"]
     assert [(m["code"], m["threshold"], m["threshold_provisional"], m["available"]) for m in methods] == [
-        ("opencv-sift", 57, False, True), ("sift-geometry", 10, False, True), ("dense-cnn", 5, True, False),
-        ("learned-pore", 21, True, False), ("pore-sift", 37, True, False)]  # H71: SIFT + geometry; H74: Dense CNN
+        ("opencv-sift", 57, False, True), ("sift-geometry", 10, False, True), ("dense-cnn", 27, True, False),
+        ("learned-pore", 21, True, False), ("pore-sift", 37, True, False)]  # H71: SIFT + geometry; H74, H77: Dense CNN
     add_pore(service)
     assert fp_client.get("/api/fingerprint/methods", headers=auth(token)).json()["methods"][4]["available"] is True
     assert fp_client.post("/api/fingerprint/verifications", json={"finger": 7, "algorithm": "fusion"}, headers=auth(token)).status_code == 422

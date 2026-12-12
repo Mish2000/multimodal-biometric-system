@@ -120,3 +120,30 @@ captures, and 8,991 fragment trials per size), so that no different finger is ac
 The two whole-capture pairs Dense CNN misses are the left ring finger's day-0 enrolment, made with a very light press,
 against the second set. One person's other fingers bound nothing about other people's prints: the threshold stays
 provisional until people other than the researcher are captured.
+
+## Dense CNN's window of 128 (H77, 2026-12-11)
+
+The research's F8 (commit `0e6a1d5`) trained Dense CNN's network for windows of 32, 64 and 128 with the same recipe
+and chose 128 on SD302's validation subjects; on SD302's test pairs it equals the 64 window (`docs/decisions.md`,
+H77). On the same captures and in the same way as above:
+
+| | Dense CNN, window 64 (H74) | Dense CNN, window 128 (H77) |
+| --- | --- | --- |
+| Highest different-finger score, whole captures | 5 | 13 |
+| Whole captures of one finger, other sittings (180 pairs) | 178 | 180 |
+| Whole captures of one finger, same sitting (72 pairs) | 72 | 72 |
+| Verifications of days 1 and 3 against day 0: 1:1, and first in 1:N among ten fingers (50) | 50 and 50 | 50 and 50 |
+| Fragments across sittings, 10.2 / 8.1 / 6.1 / 4.1 mm (540 trials each) | 96.5 / 94.1 / 84.3 / 59.3 % | 100 / 99.4 / 96.3 / 66.7 % |
+| Fragments within one sitting, 4.1 mm (216 trials) | 98.6 % | 92.1 % |
+
+Different-finger scores run higher with the wider window, and its gain holds at stricter thresholds: above 25 the
+128 window still accepts all 180 whole pairs across sittings and 100 / 98.1 / 93.3 / 46.9 % of the fragments across
+sittings, against 174 pairs and 92.6 / 88.9 / 73.1 / 39.1 % for the 64 window above 10, with no different finger
+above either. Its one loss is the smallest fragment within one sitting. A probe described at its 16 px grid points
+scored as its whole grid in all 870 comparisons of the second set's 30 captures, in a third of the time (215 against
+650 ms on the GPU).
+
+The system's threshold for the 128 window, 27, comes from H75's 1:N benchmark (`docs/identification-benchmark.md`).
+At it, all 180 whole pairs across sittings, all 72 within one sitting and the 50 verifications of days 1 and 3 (the
+lowest scoring 253) are accepted, and 100 / 97.8 / 93.0 / 41.7 % of the fragments across sittings (100 / 99.5 /
+98.1 / 71.3 % within one sitting).

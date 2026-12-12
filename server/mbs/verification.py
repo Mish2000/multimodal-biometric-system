@@ -242,7 +242,7 @@ async def _verify(service, databases, keys, subject, finger, run, algorithm,
     probe_pores = None
     if algorithm == fp.LEARNED_PORE:
         probe_pores = await run_in_threadpool(fp.detect_pores, service, png)
-    native = await run_in_threadpool(fp.extract_native, service, algorithm, png, probe_pores)
+    native = await run_in_threadpool(fp.extract_native, service, algorithm, png, probe_pores, probe=True)  # H77
     comparisons = []
     # H43, H44: OpenCV SIFT and Pore SIFT templates hold their points, so each scoring comparison also
     # returns the pairs it counts (H71: SIFT + geometry too; H74: Dense CNN too). Pore CNN templates hold

@@ -240,15 +240,18 @@ def detect_pores(service: FingerprintService, png: bytes) -> bytes:
     return detected[0]
 
 
-def extract_native(service: FingerprintService, code: str, png: bytes, pores: bytes | None = None) -> bytes:
-    """H39: reuse Pore SIFT's points when present, otherwise detect once without computing SIFT."""
-    return extract_native_with_points(service, code, png, pores)[0]
+def extract_native(service: FingerprintService, code: str, png: bytes, pores: bytes | None = None,
+                   probe: bool = False) -> bytes:
+    """H39: reuse Pore SIFT's points when present, otherwise detect once without computing SIFT. H77: `probe` for
+    a capture compared as the probe (1:1, 1:N, the combined test), never one kept as a reference."""
+    return extract_native_with_points(service, code, png, pores, probe)[0]
 
 
-def extract_native_with_points(service: FingerprintService, code: str, png: bytes,
-                               pores: bytes | None = None) -> tuple[bytes, bytes | None]:
+def extract_native_with_points(service: FingerprintService, code: str, png: bytes, pores: bytes | None = None,
+                               probe: bool = False) -> tuple[bytes, bytes | None]:
     """The native template, and for Pore SIFT also where it found the pores, as little-endian float32 x, y in
-    the capture's pixels (H22, flow 3: the template screen draws them); None when the engine sends none."""
+    the capture's pixels (H22, flow 3: the template screen draws them); None when the engine sends none.
+    H77: Dense CNN describes a probe at the 16 px grid points a comparison reads, a quarter of its windows."""
     engine = engine_for(service, code)
     if engine is None:
         raise EngineError("method is unavailable")
@@ -257,7 +260,8 @@ def extract_native_with_points(service: FingerprintService, code: str, png: byte
         if pores is None:
             pores = detect_pores(service, png)
         parts.append(pores)
-    _, native = engine.request({"op": "extract"}, parts)
+    _, native = engine.request({"op": "extract", "probe": True} if probe and code == DENSE_CNN else {"op": "extract"},
+                               parts)
     if not native or not native[0]:
         raise EngineError("missing native template")
     points = native[1] if code == PORE_SIFT and len(native) > 1 else None

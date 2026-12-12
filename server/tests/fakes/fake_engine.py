@@ -7,7 +7,9 @@ brightness, 128 unless the label sets it after the score (b"FAKEPNG:q64b200:A1")
 H74: Dense CNN's templates hold their points, so its comparison returns the pairs it counts (80 for the same finger
 letter, otherwise 4). H76: Dense CNN's engine keeps a 1:N gallery's templates (begin, search, hold, end, as the real
 one); --log FILE appends a line per kept template and per search, so that a test can count what the server handed
-over. Every research engine reports the pinned research version (methods/research-pin.toml).
+over. H77: only Dense CNN is told that a capture is a probe ("probe": true in extract's header), and with --log each
+of its extractions appends "extract probe" or "extract reference". Every research engine reports the pinned research
+version (methods/research-pin.toml).
 
     python fake_engine.py quality|sift|pore|learned|dense
 """
@@ -58,6 +60,7 @@ def extract(_header, parts):
         Path(sys.argv[sys.argv.index(hang) + 1]).write_text("extracting", encoding="utf-8")
         time.sleep(120)
     _, name = label(parts[0])
+    assert DENSE or "probe" not in _header, "only Dense CNN describes a probe apart (H77)"
     if PORE:
         # As the real engine: the template, then where its pores are, float32 x, y (H22, flow 3).
         return {"keypoints": KEYPOINTS}, [b"PORE:" + name.encode(), struct.pack("<6f", 11, 21, 31, 41, 51, 61)]
@@ -66,6 +69,9 @@ def extract(_header, parts):
         return {}, b"LEARNED:" + name.encode()
     if DENSE:
         assert len(parts) == 1, "Dense CNN describes the capture alone"
+        probe = _header.get("probe", False)
+        assert isinstance(probe, bool), "the probe flag is a boolean"
+        log(f"extract {'probe' if probe else 'reference'}")
         return {}, b"DENSE:" + name.encode()
     points = struct.pack("<6f", 10, 20, 30, 40, 50, 60)
     descriptors = bytes(range(KEYPOINTS * 128 % 256)) + bytes(KEYPOINTS * 128 - KEYPOINTS * 128 % 256)

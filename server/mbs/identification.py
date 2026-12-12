@@ -409,7 +409,8 @@ async def _quality(service: fp.FingerprintService, header: dict, png: bytes) -> 
     return await _engine_call(service.quality, partial(fp.capture_quality, service, header, png))
 
 
-async def _extract(service: fp.FingerprintService, algorithm: str, png: bytes, pores: bytes | None = None) -> bytes:
+async def _extract(service: fp.FingerprintService, algorithm: str, png: bytes, pores: bytes | None = None,
+                   probe: bool = False) -> bytes:
     engine = fp.engine_for(service, algorithm)
     assert engine is not None  # the search checks its method's engine before it starts
     if algorithm == fp.LEARNED_PORE and pores is None:
@@ -419,7 +420,7 @@ async def _extract(service: fp.FingerprintService, algorithm: str, png: bytes, p
         if not detected or not detected[0]:
             raise EngineError("missing pore coordinates")
         pores = detected[0]
-    return await _engine_call(engine, lambda: fp.extract_native(service, algorithm, png, pores))
+    return await _engine_call(engine, lambda: fp.extract_native(service, algorithm, png, pores, probe))
 
 
 async def _detect(service: fp.FingerprintService, png: bytes) -> bytes:
@@ -519,7 +520,7 @@ async def _identify(service, databases, keys, subject, run, algorithm, capture_f
         captured_at, capture_attempt_id = at, None
     yield {"type": "extracting"}
     probe_pores = await _detect(service, png) if algorithm == fp.LEARNED_PORE else None
-    probe = await _extract(service, algorithm, png, probe_pores)
+    probe = await _extract(service, algorithm, png, probe_pores, probe=True)  # H77
     candidates = {candidate.id: candidate for candidate in gallery.candidates}
     scores = dict.fromkeys(candidates, 0)
     winners: dict[uuid.UUID, Reference] = {}  # H45: each enrolment's earliest highest-scoring placement

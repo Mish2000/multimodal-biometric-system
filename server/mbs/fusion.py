@@ -294,7 +294,7 @@ async def _verify(fingerprints, services, databases, keys, subject, finger, samp
                                       lambda header, png: run_in_threadpool(fp.capture_quality, fingerprints, header, png)):
         yield event
     yield {"type": "comparing"}
-    native = await run_in_threadpool(fp.extract_native, fingerprints, code, capture.png)
+    native = await run_in_threadpool(fp.extract_native, fingerprints, code, capture.png, probe=True)  # H77
     scores = []
     for _, template in reference.templates:
         result, _ = await run_in_threadpool(engine.request, {"op": fp.compare_operation(code)}, [native, template])
@@ -406,7 +406,7 @@ async def _identify(fingerprints, services, databases, keys, subject, samples, r
                                       partial(identification._quality, fingerprints)):
         yield event
     yield {"type": "searching"}
-    probe = await identification._extract(fingerprints, code, capture.png)
+    probe = await identification._extract(fingerprints, code, capture.png, probe=True)  # H77
     candidates = {candidate.id: candidate for candidate in prints.candidates}
     best_print = dict.fromkeys(candidates, 0)
     for offset in range(0, len(prints.references), len(engines)):

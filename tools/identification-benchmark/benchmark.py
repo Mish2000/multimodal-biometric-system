@@ -56,7 +56,7 @@ from mbs.models import Algorithm  # noqa: E402
 from mbs.outbox import Outbox  # noqa: E402
 
 PASSWORD = "Benchmark password 1"
-THRESHOLDS = (5, 7, 10, 15, 20, 30)
+THRESHOLDS = (5, 7, 10, 13, 15, 20, 25, 30, 40)  # H77: Dense CNN's 128 window scores on a higher scale
 GATE = fp.QUALITY_MINIMUM  # the system's own NFIQ 2 gate (H33)
 
 

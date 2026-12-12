@@ -26,7 +26,7 @@ LOCAL = SYSTEM_ROOT / "local" / "research.toml"
 # H21: the research repository's documentation may change after the pinned commit without a new pin.
 DOCUMENTATION_FILES = frozenset({"AGENTS.md", "README.md"})
 DOCUMENTATION_FOLDERS = ("docs/",)
-# H74: Dense CNN's thresholds come from its own evaluation report (the research's runs/dense/eval/report.json).
+# H74, H77: Dense CNN's thresholds come from its own evaluation report (runs/dense-window/eval/report.json).
 THRESHOLD_REPORTS = {"dense-cnn": "dense_report"}
 
 

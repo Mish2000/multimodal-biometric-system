@@ -108,7 +108,7 @@ def test_the_real_engines_enrol_a_finger_of_the_second_set(databases, keys, outb
             dense_events = verify(client, token, algorithm="dense-cnn")
             dense_result = dense_events[-1]
             assert dense_result["type"] == "verified" and dense_result["accepted"] is True
-            assert dense_result["threshold"] == 5 and dense_result["threshold_provisional"]
+            assert dense_result["threshold"] == 27 and dense_result["threshold_provisional"]  # H77
             assert bool([e for e in dense_events if e["type"] == "preparing_templates"]) is not pore_at_enrolment
             dense_view = dense_result["match_view"]
             assert dense_view["count"] == dense_result["score"] and dense_view["placement"] == 3
@@ -134,7 +134,7 @@ def test_the_real_engines_enrol_a_finger_of_the_second_set(databases, keys, outb
         assert {m["algorithm"] for m in saved["method_comparisons"]} == {"sift-geometry", "opencv-sift", "pore-sift",
                                                                          "learned-pore", "dense-cnn"}
         for method in saved["method_comparisons"]:
-            if method["algorithm"] == "dense-cnn":  # H74: no earlier count of these pairs; each is far above 5
+            if method["algorithm"] == "dense-cnn":  # H74: no earlier count of these pairs; each is far above its threshold
                 assert all(p["score"] > 100 and p["accepted"] for p in method["pairs"]), method
             if method["algorithm"] in ("sift-geometry", "opencv-sift", "dense-cnn"):
                 continue

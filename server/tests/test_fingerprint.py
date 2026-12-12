@@ -416,7 +416,7 @@ def test_the_algorithms_hold_h16s_thresholds(databases):
         rows = {a.code: (a.modality, a.threshold, a.threshold_provisional) for a in db.scalars(select(Algorithm))}
     assert rows == {"opencv-sift": ("fingerprint", 57, False), "sift-geometry": ("fingerprint", 10, False),  # H71
                     "pore-sift": ("fingerprint", 37, True), "learned-pore": ("fingerprint", 21, True),
-                    "dense-cnn": ("fingerprint", 5, True),  # H74
+                    "dense-cnn": ("fingerprint", 27, True),  # H74, H77
                     "sface": ("face", 0.363, False), "ecapa-voxceleb": ("voice", 0.25, False)}  # H48, H54, H60
 
 

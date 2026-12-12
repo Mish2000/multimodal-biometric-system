@@ -1,7 +1,7 @@
 # 1:N identification on SD302 (H75)
 
 How long the system takes to find a finger among many, and how often it finds the right one, measured on NIST
-SD302 with the system's own server, storage and engines. Run on 2026-12-10 and 2026-12-11; aggregate numbers only.
+SD302 with the system's own server, storage and engines. Run on 2026-12-10 to 2026-12-12; aggregate numbers only.
 
 ## Setup
 
@@ -81,12 +81,39 @@ same probes, 40 of enrolled fingers and 20 of strangers, and 5 with SIFT + geome
 
 Every one of the 60 Dense CNN scores equals the score of the same probe before H76.
 
+## Dense CNN's window of 128 (H77)
+
+H77 (2026-12-11) gave Dense CNN the research's window of 128 (its F8, research version 0e6a1d5), a probe described at
+the 16 px grid points a comparison reads, and one threshold for 1:1 and 1:N set by this benchmark. Run on 2026-12-12
+with the same plan (`prepare.py` again for the new research version: the same subjects, gallery and probes) in the
+full gallery at once (80 subjects, 714 fingers, 2,142 templates), with every search of both kinds, Dense CNN only:
+
+| | Dense CNN, window 128 |
+| --- | --- |
+| Enrolled fingers found first | 519 of 519, no tie at the top (median score 774, lowest 46) |
+| Strangers named above 13 / 20 / 25 / 27 | 83 / 11 / 1 / 0 of 308 |
+| Highest stranger score | 27 |
+| Time per search, median (95th, longest) | 3.06 s (4.25 s, 6.16 s), after a first search of 29.8 s that hands the gallery to the engine |
+
+- **The threshold:** different-finger scores run higher with the 128 window (13 would name 27 % of the strangers),
+  and a search compares the probe with every stored template, so the system's threshold for Dense CNN, for 1:1 and
+  1:N alike, is 27: the highest stranger score here, provisional. With 308 strangers and none above it, the share
+  named is below about 1 % (95 %); the lowest enrolled finger, 46, stays well above it.
+- **One comparison at a time:** on the research's SD302 test pairs, above 27 the 128 window accepts 99.10 % of the
+  2,109 same-finger pairs (99.24 % above 13) and 2 of the 208,791 different-subject pairs, two QxJ pairs that very
+  likely join one finger filed under two subjects (the research's `docs/methods/dense-descriptor.md`).
+- **With the system's quality gate:** 208 of the 827 probes score below 35 (R 91, Q 94, J 23) and would be refused;
+  of the rest, 376 of 376 enrolled fingers were found first, and the strangers' best was again 27.
+- **Time:** a search takes what it took with the 64 window after H76 (3.1 s): the probe is described at its 16 px grid
+  only, and a comparison and a template cost as before.
+
 ## Limits
 
 - SD302's subjects were captured on one day, so no search crosses sittings; H70 measures that on the HiScan PRO.
 - The probes are plain impressions searched against rolled and plain ones, the usual setting of identification, from
   SD302's scanners, not the HiScan PRO.
-- One machine and one gallery size per stage; the fixed shares leave the other searches of each kind unrun.
+- One machine and one gallery size per stage; in H75 the fixed shares left the other searches of each kind unrun
+  (H77 ran every search in the full gallery).
 
 ## Reproduce
 
@@ -95,4 +122,7 @@ Every one of the 60 Dense CNN scores equals the score of the same probe before H
 python tools/identification-benchmark/prepare.py local/benchmark/h75
 # the server environment: the instance, the enrolments, the searches; --resume after an interruption
 python tools/identification-benchmark/benchmark.py local/benchmark/h75
+# H77: the same plan for the research version 0e6a1d5, and every Dense CNN search in the full gallery
+python tools/identification-benchmark/prepare.py local/benchmark/h77
+python tools/identification-benchmark/benchmark.py local/benchmark/h77 --stages 80 --full-sample 519,308 --sift-sample 0,0
 ```

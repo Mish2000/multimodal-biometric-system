@@ -12,7 +12,7 @@
   <img alt=".NET Framework 4.8" src="https://img.shields.io/badge/.NET_Framework-4.8-512BD4?logo=dotnet&logoColor=white">
 </p>
 <p align="center">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-487%20server%20%C2%B7%20292%20client%20%C2%B7%2015%20scanner%20%C2%B7%2048%20engines-2EA44F">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-489%20server%20%C2%B7%20292%20client%20%C2%B7%2015%20scanner%20%C2%B7%2048%20engines-2EA44F">
   <img alt="Cryptography" src="https://img.shields.io/badge/crypto-AES--256--GCM%20%C2%B7%20Argon2id%20%C2%B7%20HMAC-7C3AED">
   <a href="https://github.com/Mish2000/multimodal-biometric-system/actions/workflows/checks.yml"><img alt="Checks" src="https://github.com/Mish2000/multimodal-biometric-system/actions/workflows/checks.yml/badge.svg?branch=main"></a>
 </p>
@@ -30,8 +30,9 @@ matching methods run inside the system, on native 1000 ppi captures.
 > modality, the administration's attempt history, reports, thresholds and policy versions, the deletion of attempts
 > and accounts, a client that starts and stops its own server, and the final design of every screen, each checked by
 > hand. The face's and the voice's thresholds stay provisional until they are calibrated with more people. Since
-> then (H71 to H74), SIFT + geometry and Dense CNN, the research's learned dense descriptor, keep a finger
-> recognisable across sittings on the HiScan PRO, where the earlier methods often failed.
+> then (H71 to H77), SIFT + geometry and Dense CNN, the research's learned dense descriptor (with 128 x 128
+> windows since H77), keep a finger recognisable across sittings on the HiScan PRO, where the earlier methods often
+> failed.
 
 ## Screenshots
 
@@ -119,7 +120,7 @@ checked 1000 ppi images.
 <td valign="top">
 
 **📜 Every decision on record**<br>
-Each design choice is numbered (H1 to H76), dated, and cited in the code and the commits.
+Each design choice is numbered (H1 to H77), dated, and cited in the code and the commits.
 
 </td>
 <td valign="top">
@@ -143,8 +144,9 @@ have tests of their own.
 Run unchanged on the scanner's own captures, OpenCV SIFT accepted 28 of 30 same-finger pairs and
 none of 405 different-finger pairs within one session; across two sessions, results fell sharply
 ([evaluation](docs/hiscan-methods.md)). In 1:N among 714 fingers of NIST SD302, Dense CNN found the right finger
-first in 260 of 260 searches; a search took about a minute there, and about 3 seconds since its engine keeps the
-gallery between searches ([1:N on SD302](docs/identification-benchmark.md)).
+first in all 519 searches with its 128 window (H77), whose threshold of 27 is the highest score of 308 searches by
+people not enrolled; a search takes about 3 seconds since its engine keeps the gallery between searches
+([1:N on SD302](docs/identification-benchmark.md)).
 
 ## Architecture
 
@@ -216,7 +218,7 @@ conda activate multimodal-server
 cd server
 python -m mbs setup        # key file, local settings, cluster and databases
 python -m mbs serve        # optional: the API on its own; the client otherwise starts it (H67)
-python -m pytest           # 471 tests, including four local checks with MBS_LIVE_CAPTURES
+python -m pytest           # 489 tests, including four local checks with MBS_LIVE_CAPTURES
 python -m mypy             # type checks of the server and its tests
 ruff check ..              # lint of all the system's Python (ruff.toml)
 
@@ -224,7 +226,7 @@ ruff check ..              # lint of all the system's Python (ruff.toml)
 cd ../client
 npm ci
 npm run dev                # the app, which starts and stops the server itself
-npm test                   # 288 tests
+npm test                   # 292 tests
 npm run lint               # oxlint (.oxlintrc.json)
 npm run build && cd ..
 python tools/client-check/run.py first   # the built client against a throwaway server, offscreen

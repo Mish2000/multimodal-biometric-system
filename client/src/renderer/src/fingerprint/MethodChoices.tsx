@@ -21,7 +21,9 @@ const FIGURES: Record<FingerprintAlgorithm, { rxj: string; qxj: string; verifica
   // live002's 435 pairs, one thread)
   'sift-geometry': { rxj: '96.9', qxj: '93.9', verification: '1.0', identification: '0.25' },
   // H74: the research's test pairs at FAR 0.1 % (its F7); through the engine, describing a capture takes 0.23 s on this
-  // computer's GPU and a comparison 10 ms (medians of 12 of live002's captures)
+  // computer's GPU and a comparison 10 ms (medians of 12 of live002's captures). H77: the 128 window (F8) has the same
+  // test results, and in the research's matcher a probe described at its 16 px grid takes 0.22 s (mean of live002's 30
+  // captures)
   'dense-cnn': { rxj: '99.6', qxj: '96.9', verification: '0.3', identification: '0.2' },
   'pore-sift': { rxj: '77.9', qxj: '78.5', verification: '3.2', identification: '3.1' },
   'learned-pore': { rxj: '95.1', qxj: '93.4', verification: '3.2', identification: '3.2' },

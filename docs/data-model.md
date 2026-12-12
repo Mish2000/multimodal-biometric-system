@@ -20,7 +20,9 @@ commit together. Pore CNN templates preserve H10's native float16 NPY format;
 Pore SIFT uses integer coordinates and float32 descriptors in NPZ. Dense CNN
 (H74) keeps the research's NPZ of its grid points (int16 x, y), which of them
 lie on the 16 px grid, and their float16 descriptors: about 1.9 MB per
-finding (1.2 to 2.7 MB on the second set's 30 captures).
+finding (1.2 to 2.7 MB on the second set's 30 captures), the same for the
+128 window of H77. A probe's Dense CNN template, described at the 16 px
+grid only (H77), is never stored.
 
 ## Principles
 
@@ -281,13 +283,15 @@ erDiagram
 The first rows (the fingerprint ones exist since H33, SFace's since H48 and ECAPA-TDNN's since H54, migration `biometric_0006`;
 SIFT + geometry's since H71, migration `biometric_0009`, with the version of the OpenCV SIFT templates it compares;
 Dense CNN's since H74, migration `biometric_0011`, which also moved the fingerprint rows and every template from
-the research commit 606c8d3 to 7071229, since the research changed no file of the earlier methods between them):
+the research commit 606c8d3 to 7071229, since the research changed no file of the earlier methods between them;
+H77's migration `biometric_0012` moved them on to 0e6a1d5, Dense CNN's 128 window, for the same reason, deleted
+Dense CNN's templates of the 64 window, which are made again from their samples on first use, and set its threshold):
 
 | `code` | `threshold` | Provisional | Origin |
 | --- | --- | --- | --- |
 | `opencv-sift` | 57 | no | SD302 plain vs plain, FAR 0.1 % (RxJ) |
 | `sift-geometry` | 10 | no | the highest H70 different-finger score; SD302 development FAR 0 % (RxJ), 0.015 % (QxJ) |
-| `dense-cnn` | 5 | yes | the highest H70 different-finger score, one person on the HiScan PRO; SD302 RxJ 5, QxJ 4 |
+| `dense-cnn` | 27 | yes | the highest stranger score of SD302's 1:N test over 2,142 templates (H77); H70's highest different finger 13; SD302 RxJ 10, QxJ 11 |
 | `pore-sift` | 37 | yes | the highest H10 different-finger score |
 | `learned-pore` | 21 | yes | the highest H10 different-finger score |
 | `sface` | 0.363 | no | OpenCV's SFace sample, cosine similarity |

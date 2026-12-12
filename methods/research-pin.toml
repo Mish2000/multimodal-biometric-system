@@ -7,7 +7,7 @@
 
 [repository]
 url = "https://github.com/Mish2000/fingerprint-level3-recognition-research"
-commit = "7071229885115bb5f4976b714ce10fa7f9520828"  # H74: adds Dense CNN (F7); 606c8d3 before
+commit = "0e6a1d505cf842146e37d7d37eb3fdde06a72633"  # H77: Dense CNN's window of 128 (F8); 7071229 (H74) before
 
 # Paths are relative to the research checkout.
 [files.learned_descriptor_model]
@@ -16,14 +16,15 @@ path = "runs/method/repeat/model.pt"
 sha256 = "76d541d0017bfefd862334b7c489b9f7605e41a4cf0a569eb142b64c92b29e45"
 
 [files.dense_model]
-# Dense CNN (H74, the research's F7): its network, trained on SD302's training subjects only.
-path = "runs/dense/model.pt"
-sha256 = "1355993f7d3d008c71ecbc327a6a41c176ca0a24c7d7f002f348f69da5f97c05"
+# Dense CNN (H74, H77; the research's F7 and F8): its network with 128 x 128 windows, trained on SD302's training
+# subjects only; the matcher reads the window's side from it.
+path = "runs/dense-window/w128/model.pt"
+sha256 = "19008a1b245ab2a5e9ab6674745804b66a9cedf5e1f6a125cb6b3e4c6edcbd5b"
 
 [files.dense_report]
-# Dense CNN's evaluation (H74, the research's F7): its operational thresholds below come from it.
-path = "runs/dense/eval/report.json"
-sha256 = "2d12f382c6f532ca9519cdc5e53216b21acba68ab8e5d367b4fb679b64e0ee75"
+# Dense CNN's evaluation (H77, the research's F8): its operational thresholds below come from it.
+path = "runs/dense-window/eval/report.json"
+sha256 = "c3735155ec054b16c3a84bdf6c241e38e2787faeb866adc6897b0b2f8c5cf3dc"
 
 [files.plain_thresholds]
 # The plain vs plain evaluation that holds the thresholds below.
@@ -38,4 +39,4 @@ sha256 = "6d93566aeb498b8c519e9e1146291561b72859ff1341e08ad8f4311f4584b644"
 opencv-sift = { RxJ = 57, QxJ = 58 }
 pore-sift = { RxJ = 21, QxJ = 21 }
 learned-pore-repeat = { RxJ = 13, QxJ = 14 }
-dense-cnn = { RxJ = 5, QxJ = 4 }
+dense-cnn = { RxJ = 10, QxJ = 11 }
