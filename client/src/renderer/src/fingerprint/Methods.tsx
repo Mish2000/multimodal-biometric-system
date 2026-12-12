@@ -14,7 +14,7 @@ import { MethodChoices } from './MethodChoices'
 /** The finger's name, which flies between the fingers' headline and the methods' headline. */
 export const FINGER_TITLE = 'finger-title'
 
-export function Methods({ mode, finger, methods, methodError, onRetry, algorithm, onChoose, capture, blocked, onStart, onBack }: {
+export function Methods({ mode, finger, methods, methodError, onRetry, algorithm, onChoose, capture, blocked, onStart, onBack, onStory }: {
   mode: 'verify' | 'identify'
   /** Verification's finger, the headline. */
   finger: number | null
@@ -29,6 +29,8 @@ export function Methods({ mode, finger, methods, methodError, onRetry, algorithm
   blocked?: string | undefined
   onStart: (fromCapture: boolean) => void
   onBack: () => void
+  /** H78: opens a method's animated story (a development build, until its stage is approved). */
+  onStory?: ((method: FingerprintMethod) => void) | undefined
 }) {
   const { t } = useSession()
   const f = t.fingerprint
@@ -89,7 +91,7 @@ export function Methods({ mode, finger, methods, methodError, onRetry, algorithm
       </div>
       <div className="flow__stage">
         <MethodChoices methods={methods} algorithm={algorithm} onChoose={onChoose} error={methodError} onRetry={onRetry}
-          purpose={verify ? 'verification' : 'identification'} compared={capture?.compared} />
+          purpose={verify ? 'verification' : 'identification'} compared={capture?.compared} onStory={onStory} />
         {methods.length > 0 && (
           <div className="methods__foot">
             <InfoTip label={m.figuresAbout} align="end">

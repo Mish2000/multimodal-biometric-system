@@ -24,8 +24,10 @@ obj/
 *.webm
 *.npy
 *.npz
-# The one exception: the README's screenshots of the design prototypes, synthetic data only
+# The exceptions, synthetic data only: the README's screenshots of the design prototypes, and the images of the
+# client's method stories (H78), which tools/method-stories computes from synthetic prints
 !/docs/assets/screenshots/*.jpg
+!/client/src/renderer/src/stories/*/data/*.png
 
 # IDE settings (PyCharm, WebStorm, DataGrip): machine-specific paths, never committed
 .idea/

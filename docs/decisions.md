@@ -3767,3 +3767,58 @@ the framed tiles were approved as they are.
     verification of the left little finger with 135 points and rejected two captures of another finger (0 and 2
     points); eleven 1:N searches over the 39 templates each named his own finger first, all ten fingers among them,
     with 50 to 1,486 points and 0.34 to 0.76 s of processing.
+
+## 2026-12-12: animated stories of how the fingerprint methods work
+
+- **H78** Approved on 2026-12-12: an animated story of how each of the five fingerprint methods works, opened from the
+  method's card, with a chapter on training for the two learned methods (Pore CNN and Dense CNN), built one stage at a
+  time; each stage has its line below.
+  - Why: on 2026-12-10 the supervisor asked for animated explanations of the methods and their training, clear and
+    interesting for a curious first-time viewer; on 2026-12-12 the scope was widened to the five methods the client
+    offers.
+  - Rules: every element shown as data is computed with the pinned research code or the system's engines on synthetic
+    prints only (no SD302 image and no capture of a person enters a story, its data or git), at the native 1000 ppi;
+    the score a story ends on is the score the engine gives the same pair, which the builder asserts; each count is said
+    against its own method's threshold, the server's; what only illustrates (the camera, the moves between computed
+    states, the order of a wave) is named in each scene's details. Both languages and both themes are complete, and
+    reduced motion tells each scene in key moments changed by fades. A story plays by itself and pauses while its
+    details are open or the window is hidden; Space pauses, the arrows go to the scene before or after (mirrored in
+    Hebrew), the rail goes to any scene and Escape closes.
+  - The stages: OpenCV SIFT and SIFT + geometry, with the shared story engine; then Dense CNN and the two pore methods
+    (Pore SIFT and Pore CNN), in an order set before each stage; last, the comparison of the five on one pair. Each
+    stage passes a visual direction, a storyboard and a representative scene in the client before its full stories.
+    Further visual polish and the wording are kept for one pass once all five stories exist (2026-12-12).
+  - Stage 1, OpenCV SIFT and SIFT + geometry (approved on 2026-12-12): one story for each method, assembled from shared
+    scenes (approved on 2026-12-12 in place of the storyboard's single story for both), eight scenes each: the same
+    finger in two sittings; spots at every scale (7,040 in the stored print); one spot's direction (148 degrees, from
+    its vote on 36 directions) and its 128 numbers, equal to those the engine stored; which spots pair at all (the ratio
+    0.7, or 0.8 with each spot picking the other: 813 look-alikes, 534 chosen both ways); then each method's own way of
+    counting: OpenCV SIFT's one bend of the whole print (145 pairs within 5 pixels, above its threshold of 57) and,
+    against another finger, a bend that folds the print into a patch (6 pairs); SIFT + geometry's trials of one turn,
+    scale and shift (12 drawn with a fixed seed, then the engine's pose: 216 pairs within 20 pixels, above its threshold
+    of 10) and, against another finger, no pose that keeps a finger's size (0 pairs). The closing scene quotes H71's
+    counts on one person's captures from different days (12 and 149 of 180) and opens the other method's story at its
+    first scene of its own. The stories last 76.0 s (OpenCV SIFT) and 85.8 s (SIFT + geometry). The example follows a
+    rule fixed before any method's result: synthetic set C, finger 3 in two sittings and finger 5 as the other finger;
+    its scores lie at the 31st (OpenCV SIFT) and 35th (SIFT + geometry) percentile of 90 synthetic pairs across
+    sittings. The synthetic second sitting does not reproduce the drop across real sittings (OpenCV SIFT accepts 78 of
+    90 synthetic pairs, against 12 of 180 real ones), so the stories show each method's mechanism on the synthetic pair
+    and tell the lesson between sittings with H71's real counts, labelled as such.
+  - The system: the client's story engine (`client/src/renderer/src/stories/`: one clock for a story, each scene drawn
+    from its time on a Canvas 2D stage, an exact crossing between scenes, a jump from a control fading from the picture
+    shown, the data loaded when a story opens); the entry in the details of the OpenCV SIFT and SIFT + geometry cards;
+    the texts in both languages; and the builder `tools/method-stories/sift.py` with `sift_replica.py`, which replays
+    OpenCV 4.13's orientation vote and descriptor and is asserted equal to OpenCV's angle and all 128 values. The data
+    (`stories/sift/data/`, about 1.9 MB: `story.json` and 17 display images of the synthetic prints) enters git through
+    an exception in `.gitignore`.
+  - Review: before the stage was shown, both stories were reviewed scene by scene and change by change, with every frame
+    drawn at its exact time and the change between frames measured; that round fixed, among others, a resize of the
+    stage at every change of scene and lines clipped while the plates moved.
+  - Tests: 11 new client tests (the story clock, the scenes' bounds, the matching frames) and a new step of the offscreen
+    check. The client's 303 tests, the type checks, the lint, the build and ruff passed.
+    The offscreen check passed without engines (131 of 131, the 13 of the stories' step included: the data a chunk of
+    its own, loaded when a story opens; the first frame in 0.45 s; each scene within the words at rest and fitting
+    1024 x 680; a pause, jumps from the pointer and the keyboard, reduced motion, the count of 145 against the server's
+    threshold of 57, Escape with the focus back on the card, and the sibling's story; 144 screenshots without a layout
+    finding).
+    The manual check passed on 2026-12-12 in the client: both stories, watched through after the review round.

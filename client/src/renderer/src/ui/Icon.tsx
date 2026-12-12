@@ -4,7 +4,7 @@ import type { ReactElement } from 'react'
 
 export type IconName =
   | 'check' | 'ring' | 'info' | 'alert' | 'eye' | 'eye-off' | 'chevron' | 'close' | 'search' | 'edit' | 'minus' | 'plus' | 'grip'
-  | 'sign-out' | 'back' | 'trash' | 'play' | 'stop'
+  | 'sign-out' | 'back' | 'trash' | 'play' | 'stop' | 'pause' | 'previous' | 'next' | 'replay'
 
 const EYE = 'M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z'
 
@@ -30,6 +30,11 @@ const SHAPES: Record<IconName, ReactElement> = {
   trash: <><path d="M4.5 7h15" /><path d="M9.5 7V5.5A1.5 1.5 0 0 1 11 4h2a1.5 1.5 0 0 1 1.5 1.5V7" /><path d="M6.5 7l.8 11.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8L17.5 7" /><path d="M10 11v5.5M14 11v5.5" /></>,
   play: <path d="M8.5 6.2v11.6a.8.8 0 0 0 1.2.7l9-5.8a.8.8 0 0 0 0-1.4l-9-5.8a.8.8 0 0 0-1.2.7z" />, // flow 4: a recording plays
   stop: <rect x="7" y="7" width="10" height="10" rx="2" />,
+  // H78: a story's playback; previous and next point to the start and the end of the line (mirrored in Hebrew, icon--flip)
+  pause: <><path d="M9 6.5v11" /><path d="M15 6.5v11" /></>,
+  previous: <><path d="M14.5 6.5L9 12l5.5 5.5" /></>,
+  next: <><path d="M9.5 6.5L15 12l-5.5 5.5" /></>,
+  replay: <><path d="M5.5 12a6.5 6.5 0 1 0 2-4.7" /><path d="M5 4.5v3.5h3.5" /></>,
 }
 
 export function Icon({ name, className }: { name: IconName; className?: string }) {

@@ -4325,3 +4325,96 @@ button.seg__option:active .seg__label { transform: scale(0.97); transition-durat
 .admin-table td.account-actions { padding-inline: 4px; text-align: end; }
 .account-actions button.icon-btn { width: 30px; height: 30px; min-height: 30px; margin-block: -4px; }
 button.settings__delete { color: var(--alert); }
+
+/* H78: a method's animated story. The eyebrow over a stage that takes most of the window, one sentence at the bottom's
+   start with its info inline, and a quiet row of controls at its end (Light Table 3); nothing scrolls at 1024 x 680. The
+   stage keeps its own left and right in Hebrew, as prints, numbers and charts do (H43); the chrome mirrors. */
+.page:has(.story) { padding-block: var(--space-24); }
+.story {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--space-8);
+  height: calc(100vh - var(--bar-height) - 2 * var(--space-24));
+  min-height: 420px;
+  outline: none;
+}
+.story__top { display: flex; align-items: center; gap: var(--space-8); margin-inline-start: -8px; }
+.story__tag { margin-inline-start: auto; }
+.story__stage { position: relative; min-height: 0; }
+.story__stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.story__stage > .waiting, .story__missing { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--ink-2); }
+/* the count's block fades on the story's clock, not by a transition of its own, so a pause or a seek shows its frame */
+.story__result { position: absolute; pointer-events: none; }
+.story__count { display: flex; align-items: baseline; gap: var(--space-8); margin: 0; color: var(--ink-2); font-size: 14px; font-weight: 600; }
+.story__count strong { color: var(--mark-text); font-size: 36px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
+.story__result.below .story__count strong { color: var(--ink); }
+.story__result.below .match-groove i { background: var(--ink); }
+.story__verdict {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 300;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity calc(250ms * var(--slow)) var(--ease-out), transform calc(250ms * var(--slow)) var(--ease-out);
+}
+.story__verdict.shown { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .story__verdict { transform: none; transition-property: opacity; } }
+.story__result:not(.below) .story__verdict { color: var(--mark-text); }
+.story__result .match-rail { margin-top: var(--space-8); }
+/* the count's rail is a chart: left to right in Hebrew too (H43), its fill, tick and labels alike */
+.app[dir='rtl'] .story__result .match-groove i { transform-origin: left; }
+.app[dir='rtl'] .story__result .match-ends > span + span { translate: -50% 0; }
+.story__bottom { display: flex; align-items: center; justify-content: space-between; gap: var(--space-32); padding-bottom: var(--space-4); }
+/* the sentence's place keeps one height in every scene (two lines and the info control), so the stage never changes
+   size between scenes: a one-line sentence (some scenes in Hebrew) sits in its middle */
+.story__say { display: flex; align-items: center; min-width: 0; height: calc(2.4 * clamp(22px, 2.3vw, 30px) + 12px); }
+.story__sentence {
+  display: block;
+  max-width: 44rem;
+  margin: 0;
+  font-size: clamp(22px, 2.3vw, 30px);
+  font-weight: 300;
+  line-height: 1.2;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+:root[lang='he'] .story__sentence { letter-spacing: 0; }
+/* the words leaving lie over the words arriving instead of beside them (both pieces in the flow for the 120 ms of a
+   change had grown the footer by a line and resized the stage twice at every scene) */
+.story__sentence { position: relative; }
+.story__sentence .swap { position: static; display: inline; }
+.story__sentence .swap__text { display: inline; white-space: normal; }
+.story__sentence .swap__text[aria-hidden='true'] { position: absolute; inset-block-start: 0; inset-inline: 0; }
+.story__sentence .info { margin-inline-start: var(--space-4); vertical-align: -0.12em; }
+.story__controls { display: flex; align-items: center; gap: var(--space-4); flex: none; }
+button.icon-btn.story__play,
+button.icon-btn.story__play:hover:not(:disabled) { width: 44px; height: 44px; min-height: 44px; background: var(--ink); color: var(--on-ink); }
+button.icon-btn.story__play::before { display: none; }
+.app[dir='rtl'] .icon-btn--flip .icon { transform: scaleX(-1); }
+/* the rail: one dot per scene, each a real control (any scene at once); the current scene is one pill that slides from
+   dot to dot on a transform (a jump from the keyboard moves it at once) */
+.story__rail { position: relative; display: flex; align-items: center; margin-inline-start: var(--space-8); }
+.story__rail button { display: grid; place-items: center; width: 22px; height: 28px; min-height: 28px; padding: 0; border: 0; border-radius: 9999px; background: none; color: inherit; cursor: pointer; }
+.story__rail button i { display: block; width: 8px; height: 8px; border-radius: 9999px; background: var(--mist); transition: background-color calc(150ms * var(--slow)) ease; }
+@media (hover: hover) and (pointer: fine) { .story__rail button:hover:not(.is-current) i { background: var(--ink-2); } }
+.story__pill {
+  position: absolute;
+  top: calc(50% - 4px);
+  inset-inline-start: -3px;
+  width: 28px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--ink);
+  pointer-events: none;
+  transform: translateX(calc(var(--scene, 0) * 22px));
+  transition: transform calc(220ms * var(--slow)) var(--ease-out);
+}
+.app[dir='rtl'] .story__pill { transform: translateX(calc(var(--scene, 0) * -22px)); }
+.story__rail[data-instant] .story__pill { transition: none; }
+@media (prefers-reduced-motion: reduce) { .story__pill { transition: none; } }
+/* the closing scene's way into the sibling method's story, at the stage's end */
+.story__sibling { position: absolute; inset-inline-end: 0; bottom: var(--space-8); }
+.popover__action { margin: var(--space-12) 0 0; }

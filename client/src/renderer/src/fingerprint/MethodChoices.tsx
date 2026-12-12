@@ -29,7 +29,10 @@ const FIGURES: Record<FingerprintAlgorithm, { rxj: string; qxj: string; verifica
   'learned-pore': { rxj: '95.1', qxj: '93.4', verification: '3.2', identification: '3.2' },
 }
 
-export function MethodChoices({ methods, algorithm, onChoose, error, onRetry, purpose = 'verification', compared = [] }: {
+/** H78: the methods whose story exists (stage 1, approved on 2026-12-12: OpenCV SIFT and SIFT + geometry). */
+const STORIES = new Set<FingerprintAlgorithm>(['opencv-sift', 'sift-geometry'])
+
+export function MethodChoices({ methods, algorithm, onChoose, error, onRetry, purpose = 'verification', compared = [], onStory }: {
   methods: FingerprintMethod[]
   algorithm: FingerprintAlgorithm
   onChoose: (algorithm: FingerprintAlgorithm) => void
@@ -38,6 +41,8 @@ export function MethodChoices({ methods, algorithm, onChoose, error, onRetry, pu
   purpose?: 'verification' | 'identification'
   /** H59: the methods the shown capture was already compared with. */
   compared?: FingerprintAlgorithm[] | undefined
+  /** H78: opens a method's animated story, from its card's info. */
+  onStory?: ((method: FingerprintMethod) => void) | undefined
 }) {
   const { t } = useSession()
   const f = t.fingerprint
@@ -88,6 +93,11 @@ export function MethodChoices({ methods, algorithm, onChoose, error, onRetry, pu
                 <p className="popover__text">{f.methodDescriptions[method.code]}</p>
                 <p className="popover__text">{m.qxj(figures.qxj)}</p>
                 {identifying && <p className="popover__text">{f.identification.figureSpeed[method.code]}</p>}
+                {onStory && STORIES.has(method.code) && (
+                  <p className="popover__action">
+                    <button type="button" className="small" onClick={() => onStory(method)}>{m.watch}</button>
+                  </p>
+                )}
               </InfoTip>
             </div>
           )

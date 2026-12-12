@@ -18,6 +18,9 @@ import { Template } from '../fingerprint/Template'
 import { FINGER_TITLE, Methods } from '../fingerprint/Methods'
 import { Verification } from '../fingerprint/Verification'
 import { Identification } from '../fingerprint/Identification'
+import { StoryScreen, type ServerThreshold } from '../stories/StoryScreen'
+import { OWN_FROM } from '../stories/story'
+import type { MethodCode as StoryMethod } from '../stories/scene'
 import { Arriving, IconButton, InfoTip, TextSwap, Toast, useDismiss, useFloating } from '../motion/parts'
 import { D, ms, tween } from '../motion/time'
 import { errorText } from '../texts'
@@ -27,7 +30,7 @@ import { withRatios } from '../ui/ratios'
 
 // The views of the fingerprint screen: the fingers; verification's method and its scan and result; enrolment and its
 // template; identification's method and its search and result (flow 2, 2026-11-30).
-type View = 'fingers' | 'method' | 'verify' | 'enrol' | 'journey' | 'identify' | 'search'
+type View = 'fingers' | 'method' | 'verify' | 'enrol' | 'journey' | 'identify' | 'search' | 'story'
 
 export function Fingerprint() {
   const { account, call, t } = useSession()
@@ -67,6 +70,19 @@ export function Fingerprint() {
   const [searchLast, setSearchLast] = useState<LastCapture | null>(null)
   const [searchReuse, setSearchReuse] = useState(false)
   const searchFresh = useFreshCapture(searchLast)
+  // H78: a method's story opens from its card's info and returns to the view it came from, the focus on that card's
+  // info control again.
+  const [storyFrom, setStoryFrom] = useState<View | null>(null)
+  const storyReturn = useRef<StoryMethod | null>(null)
+  const [story, setStory] = useState<{ method: StoryMethod; start: number } | null>(null)
+  const openStory = (from: View) => (method: FingerprintMethod) => {
+    if (method.code !== 'opencv-sift' && method.code !== 'sift-geometry') return
+    const code: StoryMethod = method.code
+    go('story', 'forward', () => {
+      setStoryFrom(from)
+      setStory({ method: code, start: 0 })
+    })
+  }
   const go = (to: View, direction: Move, also?: () => void) => move(direction, () => {
     also?.()
     setView(to)
@@ -110,6 +126,14 @@ export function Fingerprint() {
     const timer = window.setTimeout(() => setToast(null), ms(D.toastStay))
     return () => window.clearTimeout(timer)
   }, [toast])
+  // H78: back from a story, the focus returns to the info control of the method's card (the screen has settled by now:
+  // React runs this after the view transition)
+  useEffect(() => {
+    const code = storyReturn.current
+    if (view === 'story' || code === null) return
+    storyReturn.current = null
+    document.querySelector<HTMLButtonElement>(`.method-option:has(input[value="${code}"]) .method-info button`)?.focus({ preventScroll: true })
+  }, [view])
 
   function choose(position: number, how: 'pointer' | 'keyboard') {
     setVia(how)
@@ -133,7 +157,7 @@ export function Fingerprint() {
       <Methods mode="identify" finger={null} methods={methods} methodError={methodError} onRetry={loadMethods}
         algorithm={searchAlgorithm} onChoose={chooseSearchAlgorithm} capture={searchFresh ? searchLast : null}
         blocked={enrolled !== null && enrolled.length === 0 ? f.identification.enrolFirst : undefined}
-        onStart={(fromCapture) => go('search', 'forward', () => setSearchReuse(fromCapture))}
+        onStart={(fromCapture) => go('search', 'forward', () => setSearchReuse(fromCapture))} onStory={openStory('identify')}
         onBack={() => go('fingers', 'back', () => {
           setSearchLast(null)
           load()
@@ -156,12 +180,26 @@ export function Fingerprint() {
           loadMethods()
         }} />
     )
-  else if (view === 'method' && chosen !== null)
+  else if (view === 'story' && storyFrom !== null && story !== null) {
+    // each count in a story is said against its method's current threshold (H63: the administrator may change it)
+    const thresholds: Partial<Record<StoryMethod, ServerThreshold>> = {}
+    for (const method of methods) {
+      if (method.code === 'opencv-sift' || method.code === 'sift-geometry') thresholds[method.code] = { value: method.threshold, provisional: method.threshold_provisional }
+    }
+    screen = (
+      <StoryScreen key={`${story.method}-${story.start}`} method={story.method} startScene={story.start} thresholds={thresholds}
+        onClose={() => {
+          storyReturn.current = story.method
+          go(storyFrom, 'back')
+        }}
+        onSibling={() => go('story', 'forward', () => setStory({ method: story.method === 'opencv-sift' ? 'sift-geometry' : 'opencv-sift', start: OWN_FROM }))} />
+    )
+  } else if (view === 'method' && chosen !== null)
     screen = (
       <Methods mode="verify" finger={chosen} methods={methods} methodError={methodError} onRetry={loadMethods}
         algorithm={algorithm} onChoose={chooseAlgorithm} capture={fresh && last?.finger === chosen ? last.capture : null}
         onStart={(fromCapture) => go('verify', 'forward', () => setReuse(fromCapture))}
-        onBack={() => go('fingers', 'back', () => setLast(null))} />
+        onBack={() => go('fingers', 'back', () => setLast(null))} onStory={openStory('method')} />
     )
   else if (view === 'verify' && chosen !== null)
     screen = (

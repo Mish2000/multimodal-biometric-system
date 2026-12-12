@@ -656,6 +656,129 @@ app.whenReady().then(async () => {
     const toHome = (await recorded())[0]
     check('and fly back to the tile', ran(toHome, 'old hand', '-ua-view-transition-fade-out') && ran(toHome, 'new hand', '-ua-view-transition-fade-in'), toHome)
 
+    // H78, stage 1 (2026-12-12): the stories of OpenCV SIFT and SIFT + geometry, opened from a method card's info in
+    // identification's choice of method, which lists the methods without the engines too. The story's data loads only
+    // when it opens and it plays by itself; each scene keeps to the words at rest and fits the smallest window; a pause
+    // freezes the stage; a jump from a pointer fades from the picture on the stage and one from the keyboard changes at
+    // once; with reduced motion only opacity animates; the count ends on the data file's score, said against the
+    // server's threshold; Escape closes the story with the focus back on the card's info control; the closing scene's
+    // control opens the sibling's story at its first scene of its own.
+    {
+      const data = JSON.parse(fs.readFileSync(path.join(client, 'src/renderer/src/stories/sift/data/story.json'), 'utf8')) as
+        { plain: { same: { score: number } } }
+      const card = (code: string) => `document.querySelector('.method-option:has(input[value="${code}"])')`
+      const dot = (i: number) => `document.querySelectorAll('.story__rail button')[${i}]`
+      const openStory = async (code: string) => {
+        await page(`${card(code)}.querySelector('.method-info button').click()`)
+        await click('Watch how it works')
+      }
+      const stageBox = async () => {
+        const r = await page(`const r = document.querySelector('.story__stage').getBoundingClientRect()
+          return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }`) as Electron.Rectangle
+        return r
+      }
+      const picture = async () => (await win.webContents.capturePage(await stageBox())).toBitmap()
+      const sceneNow = () => page(`return document.querySelector('.story__stage')?.dataset.scene ?? ''`) as Promise<string>
+      const storyMessages = messages.length
+      await openFingers()
+      await click('Identify (1:N)')
+      await until(() => page(`return Boolean(${card('opencv-sift')}) && Boolean(${card('sift-geometry')})`), "identification's methods")
+      const threshold = Number(await page(`return ${card('opencv-sift')}.querySelector('.method-threshold').textContent.match(/\\d+/)?.[0]`))
+      // the data is a chunk of its own in the build, which the page imports only when a story opens (a file's loads are
+      // not listed among the page's resources, so the build is read instead)
+      const assets = path.join(client, 'out/renderer/assets')
+      const scripts = fs.readdirSync(assets).filter((file) => file.endsWith('.js'))
+      const holding = scripts.filter((file) => /\bstory:\s*"sift"/.test(fs.readFileSync(path.join(assets, file), 'utf8')))
+      const entries = scripts.filter((file) => /^index-.*\.js$/.test(file))
+      check("a story's data is a chunk of its own, which the page imports only when the story opens", holding.length === 1 &&
+        !entries.includes(holding[0]!) && entries.some((file) => fs.readFileSync(path.join(assets, file), 'utf8').includes(`import("./${holding[0]}")`)),
+        { holding })
+      const opened = Date.now()
+      await openStory('opencv-sift')
+      await until(() => page(`return Boolean(document.querySelector('.story__stage[data-time]'))`), "the story's first frame")
+      const firstFrame = Date.now() - opened
+      check("OpenCV SIFT's story opens from its card's info and draws its first frame within 3 s", firstFrame < 3000, { firstFrame })
+      await until(() => page(`return Number(document.querySelector('.story__stage').dataset.time) > 400`), 'the story to play by itself')
+      const meeting = await frames(1600, '')
+      check('the story plays by itself and keeps its frames as its first scene moves', smooth(meeting), meeting)
+      // each scene, reached from the rail (a click from code counts as the keyboard's: at once)
+      const scenes: string[] = []
+      const fit: Array<{ scene: string; all: number; small: number; fits: boolean }> = []
+      const dots = await page(`return document.querySelectorAll('.story__rail button').length`) as number
+      for (let i = 0; i < dots; i += 1) {
+        await page(`${dot(i)}.click()`)
+        await pause(700)
+        const scene = await sceneNow()
+        scenes.push(scene)
+        fit.push({ scene, ...await atSmallest() })
+      }
+      check('each of its scenes keeps to the words at rest and fits 1024 x 680 without scrolling', dots === 8 &&
+        fit.every((f) => f.fits && f.all <= 60), fit)
+      const sweep = await frames(2000, `${dot(1)}.click()`)
+      check('measured: the frames while the spots light up at every scale', sweep.n > 10, sweep)
+      // a pause freezes the stage; a jump from a pointer fades from the picture, from the keyboard it changes at once
+      await page(`${dot(2)}.click()`)
+      await pause(3000)
+      await page(`document.querySelector('.story__play').click()`)
+      await pause(700)
+      const still = await picture()
+      await pause(500)
+      check('a pause freezes the stage', still.equals(await picture()))
+      await press(`document.querySelectorAll('.story__controls .icon-btn-wrap button')[2]`)
+      await pause(70)
+      const midway = await picture()
+      await pause(700)
+      const landed = await picture()
+      check('a jump from the pointer fades from the picture on the stage', !midway.equals(still) && !midway.equals(landed) && !landed.equals(still))
+      await page(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))`)
+      await pause(70)
+      const keyed = await picture()
+      await pause(700)
+      check('a jump from the keyboard changes at once', keyed.equals(await picture()) && !keyed.equals(landed))
+      // reduced motion: a change of scene animates only opacity
+      await reduce(true)
+      await page(`window.__animated = new Set(); const t0 = performance.now(); const story = document.querySelector('.story')
+        const look = () => { for (const a of document.getAnimations()) { const target = a.effect?.target; if (!target || !story.contains(target)) continue
+          for (const k of a.effect.getKeyframes?.() ?? []) for (const p of Object.keys(k)) if (!['offset', 'computedOffset', 'easing', 'composite'].includes(p)) window.__animated.add(p) }
+        if (performance.now() - t0 < 900) requestAnimationFrame(look) }; requestAnimationFrame(look)`)
+      await page(`${dot(4)}.click()`)
+      await pause(1000)
+      const animated = await page(`return [...window.__animated]`) as string[]
+      check('with reduced motion only opacity animates in a story', animated.every((p) => p === 'opacity'), animated)
+      await reduce(false)
+      // the count ends on the data file's score, said against the server's threshold
+      const counting = scenes.indexOf('count-plain')
+      await page(`${dot(counting)}.click()`)
+      const score = String(data.plain.same.score)
+      await until(() => page(`return document.querySelector('.story__count strong')?.textContent === ${JSON.stringify(score)} &&
+        document.querySelector('.story__verdict')?.classList.contains('shown')`), "the count to end on the engine's score", 15_000)
+      const said = await page(`return [document.querySelector('.story__verdict').textContent, document.querySelector('.story__result .match-ends > span + span').textContent]`) as string[]
+      check("OpenCV SIFT's count ends on the data file's score, against the server's threshold", said[0] === 'Match' && said[1]?.includes(String(threshold)),
+        { score, threshold, said })
+      await shot('03s-story')
+      // Escape closes the story and gives the focus back to the card's info control
+      await page(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
+      await until(() => page(`return !document.querySelector('.story') && Boolean(${card('opencv-sift')})`), 'the story to close')
+      await pause(900)
+      check("Escape closes the story and gives the focus back to its card's info control",
+        await page(`return document.activeElement === ${card('opencv-sift')}.querySelector('.method-info button')`))
+      // the closing scene's control opens the sibling's story at its first scene of its own
+      await openStory('opencv-sift')
+      await until(() => page(`return Boolean(document.querySelector('.story__stage[data-time]'))`), "the story's first frame")
+      await page(`${dot(dots - 1)}.click()`)
+      await until(() => page(`const b = document.querySelector('.story__sibling'); return b !== null && Number(getComputedStyle(b).opacity) > 0.9`),
+        "the sibling's control", 10_000)
+      await click('See how SIFT + geometry works')
+      await until(() => page(`return document.querySelector('.story .eyebrow')?.textContent === 'How SIFT + geometry works' &&
+        document.querySelector('.story__stage')?.dataset.scene === 'alike-mutual'`), "the sibling's story")
+      check("the closing scene opens SIFT + geometry's story at its first scene of its own", true)
+      await page(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
+      await until(() => page(`return !document.querySelector('.story') && Boolean(${card('sift-geometry')})`), 'the story to close')
+      check('the stories wrote nothing to the console', messages.length === storyMessages, messages.slice(storyMessages))
+      await pause(600)
+      await home()
+    }
+
     // 3b. Fingerprint enrolment (H33), when the throwaway server has the real engines and stored captures
     // (MBS_CHECK_CAPTURES): only the scanner is replaced, by one that hands over three placements of a finger.
     if (server.fingerprint) {
