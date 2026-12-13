@@ -33,7 +33,8 @@ is cut. The captures may be synthetic prints, named as ScannerCapture names them
 
 Everything the check writes goes to the git-ignored `local/client-check/`: `NAME-server.log`, `NAME-check.log`,
 `shots-NAME/` and `run-NAME/`, whose throwaway cluster is removed at the end. The check without options also runs on
-GitHub's runners with every push (`.github/workflows/checks.yml`).
+GitHub's runners with every push that changes the client, the server, their environments or this check
+(`.github/workflows/checks.yml`, H79).
 
 | File | What it does |
 | --- | --- |

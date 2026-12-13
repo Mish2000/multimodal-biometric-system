@@ -3887,3 +3887,25 @@ the framed tiles were approved as they are.
     is), as the research's semi-hard loss does; the story's details said "the nearest stranger". The details of the
     other finger quoted the research on SD302 without a source; they now say that on one person's real captures a
     different finger reached 37, where the threshold sits (H10).
+
+## 2026-12-14: checks that run for what changed
+
+- **H79** Approved on 2026-12-14: each check on GitHub's runners runs only when a file it covers has changed since
+  the last run on `main` that passed, so a push that changes only the client no longer waits for the server's tests.
+  H23's workflow changes as follows.
+  - Why: the run of the pore stories' push (3ef650a) took 25 minutes, nearly all of them the server's 489 tests, each
+    with a throwaway PostgreSQL cluster (its two locked environments, ruff and mypy take about a minute), although
+    that push changed no file of the server; the client's job took about a minute, the offscreen check four and the
+    scanner's half a minute.
+  - How: a first job lists the files changed since the commit of the last run on `main` that passed, so a cancelled
+    or failed run's changes are checked again; with no such commit, an unknown one, a change of the workflow itself,
+    or a run started by hand, every check runs. The client's checks run for `client/` and `tools/client-check/`;
+    ruff, now in its own job, for any Python file, `ruff.toml` and the server's lock; the server's mypy and tests for
+    `server/`, `engines/`, `methods/` and `environments/`; the offscreen check for the client, the server, `methods/`,
+    `environments/` and `tools/client-check/`; the scanner's for `scanner/`. A skipped job counts as passed, so the
+    Checks badge keeps its meaning, and a push that changes only documentation still starts nothing.
+  - Checked: the first job's script, run locally over seven ranges of this repository's history. The pore stories'
+    push would run the client's, ruff's and the offscreen checks, without the server and the scanner; its correction
+    (6ccc93e) the client's and the offscreen checks; H76's server change ruff's, the server's and the offscreen
+    checks; and a change of the workflow, no passing run, an unknown commit or a run by hand all of them.
+  - A change of the continuous integration, without a manual check (2026-11-15).

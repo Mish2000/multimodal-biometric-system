@@ -16,14 +16,78 @@ on:
 
 permissions:
   contents: read
+  actions: read  # the changes job reads which commit the last passing run checked
 
 concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # H79: each check runs only when a file it covers changed since the last run that passed (so a cancelled or failed
+  # run's changes are checked again), and all of them when this file changes, by hand, or when that commit is unknown.
+  changes:
+    name: Changes
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 5
+    outputs:
+      client: ${{ steps.changed.outputs.client }}
+      lint: ${{ steps.changed.outputs.lint }}
+      server: ${{ steps.changed.outputs.server }}
+      offscreen: ${{ steps.changed.outputs.offscreen }}
+      scanner: ${{ steps.changed.outputs.scanner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: What changed since the last run that passed
+        id: changed
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          $all = $env:EVENT -eq 'workflow_dispatch'
+          $from = ''
+          if ($env:EVENT -eq 'pull_request') { $from = $env:PR_BASE }
+          elseif (-not $all) {
+            $from = gh run list --repo $env:GITHUB_REPOSITORY --workflow checks.yml --branch main --event push --status success `
+              --limit 1 --json headSha --jq '.[0].headSha'
+          }
+          if (-not $all) {
+            if (-not $from) { $all = $true }
+            else {
+              git cat-file -e "$from^{commit}" 2>$null
+              if ($LASTEXITCODE -ne 0) { $all = $true }
+            }
+          }
+          $files = @()
+          if (-not $all) { $files = @(git diff --name-only $from $env:GITHUB_SHA) }
+          if ($files | Where-Object { $_ -like '.github/*' }) { $all = $true }
+          function Touches([string[]] $patterns) {
+            if ($all) { return $true }
+            foreach ($file in $files) { foreach ($pattern in $patterns) { if ($file -like $pattern) { return $true } } }
+            return $false
+          }
+          $runs = [ordered]@{
+            client    = Touches @('client/*', 'tools/client-check/*')
+            lint      = Touches @('*.py', 'ruff.toml', 'environments/server-*')
+            server    = Touches @('server/*', 'engines/*', 'methods/*', 'environments/*')
+            offscreen = Touches @('client/*', 'server/*', 'methods/*', 'environments/*', 'tools/client-check/*')
+            scanner   = Touches @('scanner/*')
+          }
+          $since = if ($all) { 'everything' } else { "$from..$env:GITHUB_SHA, $($files.Count) files" }
+          "Changes: $since" | Add-Content $env:GITHUB_STEP_SUMMARY
+          foreach ($job in $runs.Keys) {
+            "$job=$($runs[$job].ToString().ToLower())" | Add-Content $env:GITHUB_OUTPUT
+            "- ${job}: $(if ($runs[$job]) { 'runs' } else { 'skipped' })" | Add-Content $env:GITHUB_STEP_SUMMARY
+          }
+
   client:
     name: Client
+    needs: changes
+    if: needs.changes.outputs.client == 'true'
     runs-on: windows-2025-vs2026
     timeout-minutes: 20
     defaults:
@@ -44,8 +108,34 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # Ruff over every Python file of the repository, from the server's locked environment (its own job, so a change to a
+  # tool's Python does not run the server's tests).
+  lint:
+    name: Lint
+    needs: changes
+    if: needs.changes.outputs.lint == 'true'
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Server environment
+        run: >-
+          & "$env:CONDA\Scripts\conda.exe" create --yes --quiet --override-channels -c conda-forge
+          -n multimodal-server --file environments/server-win-64.lock
+      - name: Use the server environment
+        run: |
+          $environment = "$env:CONDA\envs\multimodal-server"
+          foreach ($folder in "bin", "Scripts", "Library\bin", "Library\usr\bin", "Library\mingw-w64\bin", "") {
+            Join-Path $environment $folder | Add-Content $env:GITHUB_PATH
+          }
+      - run: ruff check
+
   server:
     name: Server
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
     runs-on: windows-2025-vs2026
     timeout-minutes: 45
     steps:
@@ -67,7 +157,6 @@ jobs:
           foreach ($folder in "bin", "Scripts", "Library\bin", "Library\usr\bin", "Library\mingw-w64\bin", "") {
             Join-Path $environment $folder | Add-Content $env:GITHUB_PATH
           }
-      - run: ruff check
       - run: python -m mypy
         working-directory: server
       - run: python -m pytest
@@ -75,6 +164,8 @@ jobs:
 
   offscreen:
     name: Offscreen
+    needs: changes
+    if: needs.changes.outputs.offscreen == 'true'
     runs-on: windows-2025-vs2026
     timeout-minutes: 30
     steps:
@@ -107,6 +198,8 @@ jobs:
 
   scanner:
     name: Scanner
+    needs: changes
+    if: needs.changes.outputs.scanner == 'true'
     runs-on: windows-2025-vs2026
     timeout-minutes: 20
     steps:
