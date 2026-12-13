@@ -788,6 +788,106 @@ app.whenReady().then(async () => {
       await home()
     }
 
+    // H78, stage 2 (2026-12-13): the stories of Pore SIFT and Pore CNN, from the same choice of method. Their data is a
+    // chunk of its own; Pore CNN's story opens from its card's info and draws its first frame in time; each scene of both
+    // stories keeps to the words at rest and fits the smallest window, and the stage keeps one size through every scene and
+    // change of scene; each count ends on the data file's score (the engine's), said against the server's threshold; the
+    // closing scene opens the sibling's story at its first scene of its own; Escape closes it; nothing reaches the
+    // console.
+    {
+      const data = JSON.parse(fs.readFileSync(path.join(client, 'src/renderer/src/stories/pores/data/story.json'), 'utf8')) as
+        { counted: Record<string, { score: number }> }
+      const card = (code: string) => `document.querySelector('.method-option:has(input[value="${code}"])')`
+      const dot = (i: number) => `document.querySelectorAll('.story__rail button')[${i}]`
+      const sceneNow = () => page(`return document.querySelector('.story__stage')?.dataset.scene ?? ''`) as Promise<string>
+      const thresholdOf = async (code: string) =>
+        Number(await page(`return ${card(code)}.querySelector('.method-threshold').textContent.match(/\\d+/)?.[0]`))
+      const storyMessages = messages.length
+      await openFingers()
+      await click('Identify (1:N)')
+      await until(() => page(`return Boolean(${card('pore-sift')}) && Boolean(${card('learned-pore')})`), "the pore methods' cards")
+      const thresholds = { 'pore-sift': await thresholdOf('pore-sift'), 'learned-pore': await thresholdOf('learned-pore') }
+      const assets = path.join(client, 'out/renderer/assets')
+      const scripts = fs.readdirSync(assets).filter((file) => file.endsWith('.js'))
+      const holding = scripts.filter((file) => /\bstory:\s*"pores"/.test(fs.readFileSync(path.join(assets, file), 'utf8')))
+      const entries = scripts.filter((file) => /^index-.*\.js$/.test(file))
+      check("the pore stories' data is a chunk of its own, which the page imports only when a story opens", holding.length === 1 &&
+        !entries.includes(holding[0]!) && entries.some((file) => fs.readFileSync(path.join(assets, file), 'utf8').includes(`import("./${holding[0]}")`)),
+        { holding })
+      const opened = Date.now()
+      await page(`${card('learned-pore')}.querySelector('.method-info button').click()`)
+      await click('Watch how it works')
+      await until(() => page(`return Boolean(document.querySelector('.story__stage[data-time]'))`), "the story's first frame")
+      const firstFrame = Date.now() - opened
+      check("Pore CNN's story opens from its card's info and draws its first frame within 3 s", firstFrame < 3000, { firstFrame })
+      // every scene of a story, from the rail: its words and fit, and the stage's size through every change
+      const sweep = async () => {
+        const fit: Array<{ scene: string; all: number; small: number; fits: boolean }> = []
+        const sizes = new Set<string>()
+        const dots = await page(`return document.querySelectorAll('.story__rail button').length`) as number
+        for (let i = 0; i < dots; i += 1) {
+          await page(`window.__sizes = new Set(); const box = document.querySelector('.story__stage'), t0 = performance.now()
+            const look = () => { const r = box.getBoundingClientRect(); window.__sizes.add(Math.round(r.width) + 'x' + Math.round(r.height))
+              if (performance.now() - t0 < 900) requestAnimationFrame(look) }
+            requestAnimationFrame(look)`)
+          await until(async () => {
+            if (await page(`return ${dot(i)}.getAttribute('aria-current') === 'step'`)) return true
+            await page(`${dot(i)}.click()`)
+            return false
+          }, `the story's scene ${i + 1}`)
+          await pause(1000)
+          for (const size of await page(`return [...window.__sizes]`) as string[]) sizes.add(size)
+          fit.push({ scene: await sceneNow(), ...await atSmallest() })
+        }
+        return { dots, fit, sizes: [...sizes] }
+      }
+      const cnn = await sweep()
+      check("each of Pore CNN's ten scenes keeps to the words at rest and fits 1024 x 680 without scrolling", cnn.dots === 10 &&
+        cnn.fit.every((f) => f.fits && f.all <= 60), cnn.fit)
+      check("Pore CNN's stage keeps one size through every scene and every change of scene", cnn.sizes.length === 1, cnn.sizes)
+      const counting = cnn.fit.findIndex((f) => f.scene === 'count-cnn')
+      const cnnScore = String(data.counted['learned-pore/same']!.score)
+      // the count's block keeps its last words while another scene shows, so the count is read once it has started again
+      await page(`${dot(counting)}.click()`)
+      await until(() => page(`return ${dot(counting)}.getAttribute('aria-current') === 'step' &&
+        document.querySelector('.story__count strong')?.textContent !== ${JSON.stringify(cnnScore)}`), "Pore CNN's count to start")
+      await until(() => page(`return document.querySelector('.story__count strong')?.textContent === ${JSON.stringify(cnnScore)} &&
+        document.querySelector('.story__verdict')?.classList.contains('shown')`), "Pore CNN's count to end on the engine's score", 15_000)
+      const cnnSaid = await page(`return [document.querySelector('.story__verdict').textContent, document.querySelector('.story__result .match-ends > span + span').textContent]`) as string[]
+      check("Pore CNN's count ends on the data file's score, against the server's threshold",
+        cnnSaid[0] === 'Match' && cnnSaid[1]?.includes(String(thresholds['learned-pore'])), { cnnScore, thresholds, cnnSaid })
+      await shot('03t-story-pores')
+      // the closing scene's control opens Pore SIFT's story at its first scene of its own
+      await page(`${dot(cnn.dots - 1)}.click()`)
+      await until(() => page(`const b = document.querySelector('.story__sibling'); return b !== null && Number(getComputedStyle(b).opacity) > 0.9`),
+        "the sibling's control", 10_000)
+      await click('See how Pore SIFT works')
+      await until(() => page(`return document.querySelector('.story .eyebrow')?.textContent === 'How Pore SIFT works' &&
+        document.querySelector('.story__stage')?.dataset.scene === 'sift-pore'`), "Pore SIFT's story")
+      check("Pore CNN's closing scene opens Pore SIFT's story at its first scene of its own", true)
+      await pause(800)
+      const sift = await sweep()
+      check("each of Pore SIFT's seven scenes keeps to the words at rest and fits 1024 x 680 without scrolling", sift.dots === 7 &&
+        sift.fit.every((f) => f.fits && f.all <= 60), sift.fit)
+      check("Pore SIFT's stage keeps one size through every scene and every change of scene", sift.sizes.length === 1, sift.sizes)
+      const siftCounting = sift.fit.findIndex((f) => f.scene === 'count-sift')
+      const siftScore = String(data.counted['pore-sift/same']!.score)
+      await page(`${dot(siftCounting)}.click()`)
+      await until(() => page(`return ${dot(siftCounting)}.getAttribute('aria-current') === 'step' &&
+        document.querySelector('.story__count strong')?.textContent !== ${JSON.stringify(siftScore)}`), "Pore SIFT's count to start")
+      await until(() => page(`return document.querySelector('.story__count strong')?.textContent === ${JSON.stringify(siftScore)} &&
+        document.querySelector('.story__verdict')?.classList.contains('shown')`), "Pore SIFT's count to end on the engine's score", 15_000)
+      const siftSaid = await page(`return [document.querySelector('.story__verdict').textContent, document.querySelector('.story__result .match-ends > span + span').textContent]`) as string[]
+      check("Pore SIFT's count ends on the data file's score, against the server's threshold",
+        siftSaid[0] === 'Match' && siftSaid[1]?.includes(String(thresholds['pore-sift'])), { siftScore, thresholds, siftSaid })
+      await page(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
+      await until(() => page(`return !document.querySelector('.story') && Boolean(${card('pore-sift')})`), 'the story to close')
+      check("Escape closes the sibling's story back to the choice of method", true)
+      check('the pore stories wrote nothing to the console', messages.length === storyMessages, messages.slice(storyMessages))
+      await pause(600)
+      await home()
+    }
+
     // 3b. Fingerprint enrolment (H33), when the throwaway server has the real engines and stored captures
     // (MBS_CHECK_CAPTURES): only the scanner is replaced, by one that hands over three placements of a finger.
     if (server.fingerprint) {

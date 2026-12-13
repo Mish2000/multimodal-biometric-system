@@ -30,7 +30,11 @@ export function isDark(colours: Colours): boolean {
 }
 
 /** A print in the theme: its darkness as `ridge` over `base`, or over nothing (an overlay). */
-function tint(image: HTMLImageElement, ridge: string, base: string | null): HTMLCanvasElement {
+/** The pore detector's probability is drawn from this up: over the whole image, the background included, it stays near
+ * 5 % (the median), and a floor keeps that from washing the plate (stage 2). */
+export const HEAT_FLOOR = 0.1
+
+function tint(image: HTMLImageElement, ridge: string, base: string | null, floor = 0): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.width = image.naturalWidth
   canvas.height = image.naturalHeight
@@ -42,7 +46,7 @@ function tint(image: HTMLImageElement, ridge: string, base: string | null): HTML
   const [r, gr, b] = rgb(ridge)
   const back = base === null ? null : rgb(base)
   for (let index = 0; index < pixels.length; index += 4) {
-    const a = 1 - pixels[index]! / 255
+    const a = Math.max(0, (1 - pixels[index]! / 255 - floor) / (1 - floor))
     if (back) {
       pixels[index] = back[0] + (r - back[0]) * a
       pixels[index + 1] = back[1] + (gr - back[1]) * a
@@ -98,13 +102,13 @@ export class Stage {
   }
 
   /** A print or picture in the theme: `name` is an image of the story, its darkness drawn as `ridge` over `base`. */
-  tint(name: string, ridge: string, base: string | null): HTMLCanvasElement | null {
+  tint(name: string, ridge: string, base: string | null, floor = 0): HTMLCanvasElement | null {
     const image = this.images[name]
     if (!image) return null
-    const key = `${name}|${ridge}|${base ?? ''}`
+    const key = `${name}|${ridge}|${base ?? ''}|${floor}`
     let canvas = this.tinted.get(key)
     if (!canvas) {
-      canvas = tint(image, ridge, base)
+      canvas = tint(image, ridge, base, floor)
       this.tinted.set(key, canvas)
     }
     return canvas
@@ -115,6 +119,8 @@ export class Stage {
     this.retheme(colours)
     for (const name of Object.keys(this.images)) {
       if (name.startsWith('warp-')) this.tint(name, colours.ink2, null)
+      // the pore detector's probability, stored as darkness, in the mark over nothing (stage 2)
+      else if (name === 'heat') this.tint(name, colours.mark, null, HEAT_FLOOR)
       else if (name.startsWith('native-') || name.startsWith('octave-') || name.startsWith('blur')) this.tint(name, colours.ink, colours.surface)
       else {
         this.tint(name, colours.ink, colours.surface)

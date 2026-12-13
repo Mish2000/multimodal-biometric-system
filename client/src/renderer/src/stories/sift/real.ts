@@ -2,9 +2,9 @@
 // counts, not samples), each method accepted how many of 180 pairs of one finger, each at its own threshold. The story's
 // own method comes first; the other follows, and a control opens its story.
 import { beat, clamp, easeOut } from '../motion'
-import type { MethodCode, Scene } from '../scene'
+import type { Scene, SiftMethod } from '../scene'
 
-const NAMES: Record<MethodCode, string> = { 'opencv-sift': 'OpenCV SIFT', 'sift-geometry': 'SIFT + geometry' }
+const NAMES: Record<SiftMethod, string> = { 'opencv-sift': 'OpenCV SIFT', 'sift-geometry': 'SIFT + geometry' }
 const FILL = [1200, 3400] as const
 const SECOND = 500
 
@@ -14,7 +14,7 @@ export const real: Scene = {
   beats: [FILL[1], FILL[1] + SECOND, 9000],
   keys: [[0, 9000]],
   draw: (stage, t, c) => {
-    const order: MethodCode[] = c.method === 'opencv-sift' ? ['opencv-sift', 'sift-geometry'] : ['sift-geometry', 'opencv-sift']
+    const order: SiftMethod[] = c.method === 'opencv-sift' ? ['opencv-sift', 'sift-geometry'] : ['sift-geometry', 'opencv-sift']
     const cols = 30
     const gap = 3
     const sq = Math.max(6, Math.min(14, Math.floor((c.W * 0.58) / cols) - gap))

@@ -3827,3 +3827,56 @@ the framed tiles were approved as they are.
     sweat pores with SIFT's description and with a learned one, then a learned description at every point of a grid.
     The offscreen check's story step adds one check, that the stage keeps one size through every scene and every
     change of scene (the resize that the review round fixed); without engines it passed, 132 of 132.
+  - Stage 2, Pore SIFT and Pore CNN (the visual direction and the storyboard approved on 2026-12-13, with the decisions
+    below): one story for each method from shared scenes, on the same synthetic pair as stage 1. Shared: the stored print
+    down to its native pixels, where a lens shows the same skin at 500 ppi; the survey detector's probability (drawn
+    from 10 % up; a network of eight convolutional layers published trained with the survey of pore detection, which
+    the research did not train) and its spots (1,333 in the stored print, 1,309 in the new capture). Pore SIFT's own scenes: SIFT's
+    tally of edge directions around one pore in 16 squares of 0.15 mm, not turned, and its 128 numbers, equal to those
+    the engine stored (on 326 pores of this print the 3 pixels around the pore carry a median of 5.22 % of the tally,
+    about what a disc of that size carries anywhere, 5.07 %: the description is mostly the ridge around the pore); the
+    rule that a pair counts only when each side picks the other under 0.7 (the pore the story follows is let go at
+    0.713 although its nearest is its twin); its count (121 pairs: 81 at the same spot of skin, 21 of them real pores
+    of the generator found twice) and another finger (44, above the provisional threshold of 37). Pore CNN's own scenes:
+    a window of 0.81 mm through the network's layers to 128 numbers; the model before its training (143 of 480 spots
+    pick out their twin); its examples, from the research's registration of the pair (1,281 window pairs, 1,276 at the
+    right spot by the generator); one training round on eight of those windows, linked to their places on the prints,
+    shown through saved states of a repeat of the training (an 8 x 8 grid of likeness and a ruler of one row's twin and
+    nearest stranger), with the model the system uses last; the pairs it counts on the example through the same states
+    (53 at the same spot of skin before the training, 149 with the system's model, their share staying about 84 %); the
+    research's training record (validation EER from 3.0 % at round 1,000 to 0.50 % at round 7,000, the state kept); its
+    count (177 pairs: 149 at the same spot of skin, 38 of them real pores) and another finger (35, above the provisional
+    threshold of 21). Both stories close on one comparison (the same pores and the same rule, two descriptions, with
+    the research's true accepts on SD302 plain vs plain test pairs at FAR 0.1 %, RxJ: 77.9 % and 95.1 %) and open the
+    other's story. The example's counts lie at the 81.7th (Pore SIFT) and 78.9th (Pore CNN) percentile of 90 synthetic
+    pairs across sittings. Pore SIFT's story lasts 71.0 s, Pore CNN's 105.0 s, longer than the stories' guideline for
+    its chapter on training.
+  - The decisions of 2026-12-13: another finger is shown as it is, passing both thresholds; the generator's pores,
+    replayed through each placement, are drawn as computed, so that a real pore found twice is told apart from the same
+    spot of skin and from a chance look-alike (the methods never see them); results on HiScan PRO captures only as
+    already published; and a repeat of the research's second training of Pore CNN with its states saved, in a separate
+    folder outside both repositories, the model the system uses unchanged. The repeat's start rebuilds bit for bit; its
+    path does not repeat on this GPU (two runs of 100 rounds from the same start end at losses of 0.7713 and 0.7787),
+    and its best validation error, 0.50 %, came at round 9,000 instead of 7,000; the story names its states a repeat of
+    the training, round 0 the model before its training, and draws the repeat's record beside the original's.
+  - The system: the story engine takes a second kind of data (`client/src/renderer/src/stories/pores/`), the texts in
+    both languages, the entry in the Pore SIFT and Pore CNN cards' details, and the builder
+    `tools/method-stories/pores.py` with `pores_sift.py` and `pores_cnn.py`, which run the engines' own code and assert
+    every count equal to the engine's score (data about 1.1 MB, under the same `.gitignore` exception).
+  - Review: before the stage was shown, both stories were measured frame by frame in both languages and themes, at
+    1280 x 820 and 1024 x 680 and with reduced motion, until only designed events remained (counters stepping by one,
+    and the plates' edges crossing a pixel row as they rise); that round fixed, among others, values appearing in one
+    frame, labels and figures swapping between network states within a few frames, crisp windows that flickered as they
+    slid, hundreds of overlapping links stepping together as they faded, and changes of scene that dissolved one picture
+    into an unrelated one (a window now returns to its print, the pore's close view hands its window and its numbers to
+    the next scene, and a scene with nothing to pass on clears the stage first). Both stories then played in real time
+    without a frame slower than 34 ms.
+  - Tests: 5 new client tests (the scenes shared and their own, the clock, the counts equal to the engines' with their
+    pairs, every scene's sentence and details in both languages). The client's 308 tests, the type checks, the lint,
+    the build and ruff passed. The builder, run again, wrote the same data, file for file.
+    The offscreen check passed without engines (143 of 143, the 11 of the pore stories' step included: their data a
+    chunk of its own; Pore CNN's first frame in 0.46 s; each scene of both stories within the words at rest and fitting
+    1024 x 680; one size of the stage through every scene and change of scene; the counts of 177 and 121 against the
+    server's thresholds of 21 and 37; the sibling's story; nothing on the console).
+    The manual check passed on 2026-12-13 in the client: both stories, watched through; the animations, the
+    demonstrations and the changes of scene ran smoothly.

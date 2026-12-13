@@ -22,7 +22,8 @@ registration with the mobile phone and the password meter, sign-in, sign-out, pa
 disabling an account and a new administrator, and the stories of OpenCV SIFT and SIFT + geometry (H78: opened from a
 method card, each scene's words and fit, one size of the stage through every change of scene, a pause, jumps from
 the pointer and the keyboard, reduced motion, the count against the server's threshold, Escape and the sibling's
-story). The options add the engines, each found as the server finds it
+story) and of Pore SIFT and Pore CNN (their data's own chunk, the first frame, each scene's words and fit, one size of
+the stage, each count against the server's threshold, the sibling's story and Escape). The options add the engines, each found as the server finds it
 (`local/server.toml`): `--captures DIR` with `--identify`, `--pore`, `--learned`, `--match-view` and
 `--identify-methods` for the fingerprint methods, and `--face` and `--voice` for the other modalities; `--page URL`
 checks the development server's page (`dev_server.mts`) instead of the built one. `--shots`, for the review of a

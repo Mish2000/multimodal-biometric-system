@@ -162,3 +162,99 @@ export interface SiftStory {
 /** The story's images by name (reference, probe, other, blur0..7, octave-*, native-*, warp-*), decoded before the first
  * frame. */
 export type StoryImages = Record<string, HTMLImageElement>
+
+// ---- H78 stage 2: the stories of Pore SIFT and Pore CNN (tools/method-stories/pores.py) ----
+
+export type XY = [number, number]
+
+/** A method's counted pairs on one comparison: probe x, y, reference x, y, and whether each joins the same spot of skin
+ * (the generator's truth; always false for another finger). */
+export interface PoreCounted { score: number; pairs: Pair[]; same: boolean[]; /** Both ends on the same real pore of the generator. */ pore: boolean[] }
+
+/** One network state on the example: the look-alike question's answers (reference rows of the CNN template) and how many
+ * are right, the method's count with its same-spot pairs, another finger's count, and the training round's grid. */
+export interface PoreProgress {
+  state: string
+  right: number
+  answers: number[]
+  score: number
+  same_spot: number
+  pore_pairs: number
+  other: number
+  loss: number
+  cross: number[][]
+  /** The pairs the method counts on the example in this state: probe row, reference row (the CNN template's rows), same
+   * spot (1 or 0), a real pore (1 or 0). */
+  counted: Array<[number, number, number, number]>
+}
+
+export interface PoreSampleScores { across_median: number; different_median: number; different_max: number; example_percentile: number; other_percentile: number }
+
+export interface PoreStory {
+  schema: 1
+  story: 'pores'
+  display_side: number
+  native_side: number
+  images: Record<'reference' | 'probe' | 'other', { file: string; sha256: string; stem: string; centre: XY }>
+  /** Every display image by name: reference, probe, other, heat, ppi1000, ppi500, dive, follow-probe, near-0..7,
+   * round-raw-0..15, round-aug-0..15, layer-0..5. */
+  files: Record<string, string>
+  thresholds: Record<'pore-sift' | 'learned-pore', StoryThreshold>
+  example: {
+    rule: string | null
+    stems: Record<'reference' | 'probe' | 'other', string>
+    sample: { pairs: Record<'across' | 'different', number>; scores: Record<'pore-sift' | 'learned-pore', PoreSampleScores>;
+      accepted: Record<'pore-sift' | 'learned-pore', Record<'across' | 'different', number>> } | null
+  }
+  /** The detector's spots on each print (native pixels). */
+  spots: Record<'reference' | 'probe' | 'other', XY[]>
+  detector: Record<string, { spots: number; on_pore: number; chance_on_pore: number; visible_pores: number; visible_found: number }>
+  spot_px: number
+  on_pore_px: number
+  /** SIFT + geometry's similarity for the example pair (2 x 3, probe to reference): how the new capture is laid on the stored one. */
+  pose: number[][]
+  follow: { probe: number; twin: number; xy: XY; twin_xy: XY; rule: string }
+  /** The followed pore's eight most alike stored descriptions by Pore SIFT: [spot index, squared distance]. */
+  rival: { probe: number; twin: number; nearest: Array<[number, number]>; ratio: number; median: number; back_nearest_is_probe: boolean; back_ratio: number }
+  /** SIFT's descriptor at the followed pore, replayed: x, y (px from the pore), direction (degrees), weighted magnitude. */
+  dive: {
+    hist_width: number
+    radius: number
+    samples: Array<[number, number, number, number]>
+    raw: number[]
+    threshold: number
+    final: number[]
+    centre_share: { pores: number; replica_equal: number; median: number; q1: number; q3: number; weight_alone: number }
+  }
+  question: {
+    sift: { rows: number[]; partner: number[]; answer: number[]; right: number }
+    /** The CNN template's rows are the spots whose window fits: rows of `probe_rows` and `reference_rows` index the spots. */
+    cnn: { probe_rows: number[]; reference_rows: number[]; rows: number[]; partner: number[] }
+  }
+  counted: Record<'pore-sift/same' | 'pore-sift/other' | 'learned-pore/same' | 'learned-pore/other', PoreCounted>
+  labels: { reference: XY[]; probe: XY[]; right: boolean[]; stats: Record<string, number | boolean> }
+  round: { chosen: number[]; augmentation: Array<{ contrast: number; brightness: number; dx: number; dy: number; theta: number }>; seed: number }
+  /** 'untrained' (a fresh initialisation), then the rerun's states by round: 0 is its start, the last the state it kept. */
+  progression: PoreProgress[]
+  states: number[]
+  layers: number[][]
+  follow_numbers: number[]
+  record: { loss: Array<[number, number]>; validation: Array<[number, number]>; best: number; kept: number }
+  /** The approved repeat of the training: how it compares with the original run (validation EERs by round, the loss at
+   * round 100, the determinism probe: two runs of 100 rounds from the same start). */
+  rerun: {
+    probe: { loss_100: { run1: number; run2: number; rerun: number; original: number }; runs_agree: boolean; same_start_in_all_three: boolean } | null
+    loss_100: [number, number]
+    loss_max_abs_diff: number | null
+    eer_identical: boolean
+    eer: Array<[number, number]>
+    best: number
+    kept: number | null
+    state_7000_vs_model_max_abs_diff: number
+    loss: Array<[number, number]>
+  }
+  published: { source: string; rxj: Record<'pore-sift' | 'learned-pore', number>; qxj: Record<'pore-sift' | 'learned-pore', number>;
+    rxj_pairs: [number, number]; training: { windows: number; pores: number; subjects: number; validation_subjects: number } }
+  sources: Record<string, string>
+  provenance: { research_commit: string; learned_model_sha256: string; opencv: string; numpy: string; builder: string; commit: string | null; built: string }
+}

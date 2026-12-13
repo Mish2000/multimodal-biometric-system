@@ -6,6 +6,7 @@ prints only. The client draws the stories from these files and computes nothing 
 | Builder | Story | Writes |
 | --- | --- | --- |
 | `sift.py` | OpenCV SIFT and SIFT + geometry (stage 1) | `client/src/renderer/src/stories/sift/data/`: `story.json` and the display images |
+| `pores.py` | Pore SIFT and Pore CNN (stage 2) | `client/src/renderer/src/stories/pores/data/`: `story.json` and the display images |
 
 `sift.py` runs in the research project environment (`methods/research-pin.toml` names the pinned research commit):
 
@@ -23,3 +24,24 @@ python -I tools/method-stories/sift.py --set SET_DIR --example EXAMPLE_JSON [--s
 - `story.json` names the source of every part (`sources`), the synthetic inputs by their SHA-256, the thresholds with
   their origin, the example's rule and percentiles, and the research commit, the libraries and the build
   (`provenance`). The real-capture counts it quotes are H71's published aggregates, not samples.
+
+`pores.py` runs in the research project environment as well, and runs two helpers in the research's own method
+environments: `pores_sift.py` in Pore SIFT's (OpenCV 3.4.18, as the engine) and `pores_cnn.py` in the GPU one (PyTorch):
+
+```
+python -I tools/method-stories/pores.py --set SET_DIR --example EXAMPLE_JSON --truth TRUTH_DIR --states STATES_DIR --probe PROBE_JSON [--sample]
+```
+
+- `TRUTH_DIR` holds, for each synthetic image, where the generator's pores of that finger lie in it (each placement
+  replayed exactly). The story uses it to tell a real pore found twice from the same spot of skin and from a chance
+  look-alike; the methods never see it.
+- `STATES_DIR` holds the saved states of a repeat of Pore CNN's training (approved on 2026-12-13), kept apart from the
+  model the system uses, which stays the pinned one. Its start is rebuilt by the training's own code and seed;
+  `PROBE_JSON` is the check that the start rebuilds identically and how far two short runs from it differ on the same
+  GPU. The story names these states as a repeat of the training, never as the run that made the model.
+- Every count the stories draw is the engines' own pairs and is asserted equal to their score; Pore SIFT's
+  description of the pore the story follows is replayed with `sift_replica.py` and asserted equal to OpenCV's own
+  values; the pose that lays one print on the other is SIFT + geometry's for the same pair, asserted equal to its
+  score.
+- No SD302 image, window, description or per-sample value enters the data: the training record (loss and validation
+  errors by round) and the results on SD302 are the research's aggregates, quoted with their set and size.

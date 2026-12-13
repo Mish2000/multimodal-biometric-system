@@ -29,8 +29,9 @@ const FIGURES: Record<FingerprintAlgorithm, { rxj: string; qxj: string; verifica
   'learned-pore': { rxj: '95.1', qxj: '93.4', verification: '3.2', identification: '3.2' },
 }
 
-/** H78: the methods whose story exists (stage 1, approved on 2026-12-12: OpenCV SIFT and SIFT + geometry). */
-const STORIES = new Set<FingerprintAlgorithm>(['opencv-sift', 'sift-geometry'])
+/** H78: the methods whose story exists (stage 1, approved on 2026-12-12: OpenCV SIFT and SIFT + geometry; stage 2, approved
+ * on 2026-12-13: Pore SIFT and Pore CNN). */
+const STORIES = new Set<FingerprintAlgorithm>(['opencv-sift', 'sift-geometry', 'pore-sift', 'learned-pore'])
 
 export function MethodChoices({ methods, algorithm, onChoose, error, onRetry, purpose = 'verification', compared = [], onStory }: {
   methods: FingerprintMethod[]

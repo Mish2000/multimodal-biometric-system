@@ -13,13 +13,15 @@ import { D, slow, useReduced } from '../motion/time'
 import { viewTransitionDone } from '../fingerprint/flow'
 import { useSession } from '../session'
 import { Tag } from '../ui/Tag'
-import { loadSift } from './load'
+import { loadPores, loadSift } from './load'
 import { beat, clamp, easeOut } from './motion'
-import type { CountState, MethodCode, SceneContext, SceneOut } from './scene'
+import { type CountState, familyOf, type MethodCode, type SceneContext, type SceneOut } from './scene'
 import { readColours, Stage, type Colours } from './stage'
 import { layout } from './sift/layout'
-import { CHANGE, facts, sceneAt, STORIES, timeline } from './story'
-import type { SiftStory, StoryImages } from './types'
+import { CHANGE, facts, poreFacts, sceneAt, STORIES, timeline } from './story'
+import type { PoreStory, SiftStory, StoryImages, StoryThreshold } from './types'
+
+type Loaded = { data: SiftStory; images: StoryImages } | { data: PoreStory; images: StoryImages }
 
 export interface ServerThreshold { value: number; provisional: boolean }
 
@@ -54,12 +56,13 @@ export function StoryScreen({ method, thresholds, onClose, onSibling, startScene
   const reduced = useReduced()
   const scenes = STORIES[method]
   const line = useMemo(() => timeline(scenes), [scenes])
-  const [story, setStory] = useState<{ data: SiftStory; images: StoryImages } | null | 'missing'>(null)
+  const family = familyOf(method)
+  const [story, setStory] = useState<Loaded | null | 'missing'>(null)
   const [waiting, setWaiting] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [ended, setEnded] = useState(false)
   const [sceneIndex, setSceneIndex] = useState(startScene)
-  const [tag, setTag] = useState<'synthetic' | 'real'>('synthetic')
+  const [tag, setTag] = useState<'synthetic' | 'real' | 'research'>('synthetic')
   const [stageBox, box] = useBox<HTMLDivElement>()
   const canvas = useRef<HTMLCanvasElement>(null)
   const stage = useRef<Stage | null>(null)
@@ -68,7 +71,7 @@ export function StoryScreen({ method, thresholds, onClose, onSibling, startScene
   const dirty = useRef(true)
   const colours = useRef<Colours | null>(null)
   const shownScene = useRef(startScene)
-  const shownTag = useRef<'synthetic' | 'real'>('synthetic')
+  const shownTag = useRef<'synthetic' | 'real' | 'research'>('synthetic')
   const said = useRef<HTMLDivElement>(null)
   const result = useRef<HTMLDivElement>(null)
   const counter = useRef<HTMLElement>(null)
@@ -94,7 +97,8 @@ export function StoryScreen({ method, thresholds, onClose, onSibling, startScene
     const timer = window.setTimeout(() => live && setWaiting(true), D.busyAfter)
     const fonts = ['300 40px "IBM Plex Sans"', '400 13px "IBM Plex Sans"', '600 13px "IBM Plex Sans"',
       '300 40px "IBM Plex Sans Hebrew"', '400 13px "IBM Plex Sans Hebrew"', '600 13px "IBM Plex Sans Hebrew"']
-    void Promise.all([loadSift(), ...fonts.map((font) => document.fonts?.load(font).catch(() => []))]).then(([loaded]) => {
+    const load: Promise<Loaded | null> = family === 'pores' ? loadPores() : loadSift()
+    void Promise.all([load, ...fonts.map((font) => document.fonts?.load(font).catch(() => []))]).then(([loaded]) => {
       if (!live) return
       window.clearTimeout(timer)
       setStory(loaded ?? 'missing')
@@ -103,11 +107,13 @@ export function StoryScreen({ method, thresholds, onClose, onSibling, startScene
       live = false
       window.clearTimeout(timer)
     }
-  }, [])
+  }, [family])
 
   const data = story !== null && story !== 'missing' ? story.data : null
-  const thresholdOf = useCallback((code: MethodCode): ServerThreshold => thresholds[code]
-    ?? (data ? { value: data.thresholds[code].value, provisional: data.thresholds[code].provisional } : { value: 0, provisional: false }), [thresholds, data])
+  const thresholdOf = useCallback((code: MethodCode): ServerThreshold => {
+    const own = data ? (data.thresholds as Partial<Record<MethodCode, StoryThreshold>>)[code] : undefined
+    return thresholds[code] ?? (own ? { value: own.value, provisional: own.provisional } : { value: 0, provisional: false })
+  }, [thresholds, data])
 
   const setRun = useCallback((value: boolean) => {
     running.current = value
@@ -159,7 +165,7 @@ export function StoryScreen({ method, thresholds, onClose, onSibling, startScene
     }
     if (!p.begin(c, { rtl, locale: rtl ? 'he-IL' : 'en-US',
       font: rtl ? "'IBM Plex Sans Hebrew', 'IBM Plex Sans', sans-serif" : "'IBM Plex Sans', 'IBM Plex Sans Hebrew', sans-serif" })) return
-    const ctx: SceneContext = { data, W: box.width, H: box.height, method, labels: s.stage }
+    const ctx = { data, W: box.width, H: box.height, method, labels: s.stage } as unknown as SceneContext<never>
     const { index, local } = sceneAt(scenes, line, at)
     const scene = scenes[index]!
     if (skipEntry.current !== null && (skipEntry.current !== index || local >= (scene.enter ?? CHANGE) + 180)) skipEntry.current = null
@@ -413,7 +419,11 @@ export function StoryScreen({ method, thresholds, onClose, onSibling, startScene
   const heading = useRef<HTMLElement>(null)
   useEffect(() => heading.current?.focus(), [])
   const scene = scenes[sceneIndex] ?? scenes[0]!
-  const rows = useMemo(() => (data === null ? null : (s.info[scene.id]?.(facts(data)) ?? null)), [data, s, scene.id])
+  const rows = useMemo(() => {
+    if (data === null) return null
+    if (data.story === 'pores') return s.poreInfo[scene.id]?.(poreFacts(data), method) ?? null
+    return s.info[scene.id]?.(facts(data)) ?? null
+  }, [data, s, scene.id, method])
   const L = box.width > 0 ? layout(box.width, box.height) : null
 
   return (
@@ -421,7 +431,7 @@ export function StoryScreen({ method, thresholds, onClose, onSibling, startScene
       <header className="story__top">
         <IconButton icon="back" label={s.close} className="icon-btn--back" onClick={onClose} />
         <p className="eyebrow">{s.eyebrow[method]}</p>
-        <span className="story__tag"><Tag>{tag === 'real' ? s.real : s.synthetic}</Tag></span>
+        <span className="story__tag"><Tag>{tag === 'real' ? s.real : tag === 'research' ? s.research : s.synthetic}</Tag></span>
       </header>
       <div className="story__stage" ref={stageBox} data-scene={scene.id} onPointerDown={(event) => {
         if (event.button === 0 && data !== null && !(event.target as HTMLElement).closest('button')) completeBeat()

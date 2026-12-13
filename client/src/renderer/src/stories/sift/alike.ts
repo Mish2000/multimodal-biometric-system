@@ -6,7 +6,7 @@
 // SIFT's scene ends there (its ratio is 0.7); SIFT + geometry's (0.8) goes on to the look-alikes chosen both ways, drawn
 // by sift/scene7.ts and ending on the frame its next scene starts from.
 import { beat, clamp, easeInOut, easeOut, lerp } from '../motion'
-import type { MethodCode, Scene, SceneContext } from '../scene'
+import type { MethodCode, Scene, SceneContext, SiftMethod } from '../scene'
 import type { Plate, Stage } from '../stage'
 import type { RatioExample } from '../types'
 import { camera, diveImage, focusOf, NUMBERS_VEIL } from './dive'
@@ -74,7 +74,7 @@ export function drawExamples(stage: Stage, t: number, c: SceneContext, method: M
     const t0 = EXAMPLES[n]!
     const ask = easeOut(beat(t, t0, t0 + ASK))
     if (ask <= 0) continue
-    const m = e.methods[method]
+    const m = e.methods[method as SiftMethod]
     const kept = m.ratio < ratio
     const cand = easeOut(beat(t, t0 + CANDIDATES[0], t0 + CANDIDATES[1]))
     const judge = easeInOut(beat(t, t0 + JUDGE[0], t0 + JUDGE[1]))
@@ -103,7 +103,7 @@ export function drawExamples(stage: Stage, t: number, c: SceneContext, method: M
     // under the plates: the three descriptions, and how different the two candidates are from the new spot's; the
     // method's ratio of the second's difference is the line the first must stay under
     const { e, cand, judge, kept, alpha } = panel
-    const m = e.methods[method]
+    const m = e.methods[method as SiftMethod]
     const x = P.x + 112
     const y = L.y + L.s + 26
     const w = Math.round(L.s * 0.95) - 112

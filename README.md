@@ -12,7 +12,7 @@
   <img alt=".NET Framework 4.8" src="https://img.shields.io/badge/.NET_Framework-4.8-512BD4?logo=dotnet&logoColor=white">
 </p>
 <p align="center">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-489%20server%20%C2%B7%20303%20client%20%C2%B7%2015%20scanner%20%C2%B7%2048%20engines-2EA44F">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-489%20server%20%C2%B7%20308%20client%20%C2%B7%2015%20scanner%20%C2%B7%2048%20engines-2EA44F">
   <img alt="Cryptography" src="https://img.shields.io/badge/crypto-AES--256--GCM%20%C2%B7%20Argon2id%20%C2%B7%20HMAC-7C3AED">
   <a href="https://github.com/Mish2000/multimodal-biometric-system/actions/workflows/checks.yml"><img alt="Checks" src="https://github.com/Mish2000/multimodal-biometric-system/actions/workflows/checks.yml/badge.svg?branch=main"></a>
 </p>
@@ -91,7 +91,7 @@ system's own engines' on them, and the administration's accounts and attempts ar
 **🔬 Fingerprint methods from the research**<br>
 Keypoints, sweat pores and a learned description of the whole print at a native 1000 ppi, matched by four methods
 from the research and the system's own SIFT + geometry. Animated stories, computed from synthetic prints, show how
-OpenCV SIFT and SIFT + geometry work (H78).
+OpenCV SIFT, SIFT + geometry, Pore SIFT and Pore CNN work (H78), with how Pore CNN was trained.
 A combined test fuses the fingerprint with the face and the voice into one score out of 100.
 
 </td>
@@ -227,7 +227,7 @@ ruff check ..              # lint of all the system's Python (ruff.toml)
 cd ../client
 npm ci
 npm run dev                # the app, which starts and stops the server itself
-npm test                   # 303 tests
+npm test                   # 308 tests
 npm run lint               # oxlint (.oxlintrc.json)
 npm run build && cd ..
 python tools/client-check/run.py first   # the built client against a throwaway server, offscreen

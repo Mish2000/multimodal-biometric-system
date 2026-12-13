@@ -1,6 +1,7 @@
 // H78: each method's story as a list of scenes (approved on 2026-12-12: one story per method, the shared scenes reused,
 // each ending on the comparison of real sittings with a way into the sibling's story), and the one clock over them.
-import type { MethodCode, Scene } from './scene'
+import { type AnyScene, familyOf, type MethodCode, type StoryFamily } from './scene'
+import { PORE_STORIES, poreFacts } from './pores/stories'
 import { alikeMutual, alikePlain } from './sift/alike'
 import { direction, numbers } from './sift/dive'
 import { lock } from './sift/lock'
@@ -11,20 +12,30 @@ import { scales } from './sift/scales'
 import { sittings } from './sift/sittings'
 import type { SiftStory } from './types'
 
-export const STORIES: Record<MethodCode, Scene[]> = {
+export { poreFacts }
+export type { PoreFacts } from './pores/stories'
+
+export const STORIES: Record<MethodCode, AnyScene[]> = {
   'opencv-sift': [sittings, scales, direction, numbers, alikePlain, countPlain, otherPlain, real],
   'sift-geometry': [sittings, scales, direction, numbers, alikeMutual, lock, otherGeometry, real],
+  'pore-sift': PORE_STORIES['pore-sift'],
+  'learned-pore': PORE_STORIES['learned-pore'],
 }
 
 /** The first scene of a story that its sibling does not share: where the sibling's control opens it. */
 export const OWN_FROM = 4
+const OWN: Record<StoryFamily, number> = { sift: OWN_FROM, pores: 2 }
+export const ownFrom = (method: MethodCode): number => OWN[familyOf(method)]
+/** The sibling of a method's story (the closing scene's control opens it). */
+export const SIBLING: Record<MethodCode, MethodCode> = { 'opencv-sift': 'sift-geometry', 'sift-geometry': 'opencv-sift',
+  'pore-sift': 'learned-pore', 'learned-pore': 'pore-sift' }
 
 /** A scene's change is drawn over this time: the last frame of the scene before fades over the new one's first. */
 export const CHANGE = 360
 
 export interface Timeline { starts: number[]; total: number }
 
-export function timeline(scenes: Scene[]): Timeline {
+export function timeline(scenes: Array<{ duration: number }>): Timeline {
   const starts: number[] = []
   let at = 0
   for (const scene of scenes) {
@@ -35,7 +46,7 @@ export function timeline(scenes: Scene[]): Timeline {
 }
 
 /** The scene at story time `t` and the time within it. */
-export function sceneAt(scenes: Scene[], line: Timeline, t: number): { index: number; local: number } {
+export function sceneAt(scenes: Array<{ duration: number }>, line: Timeline, t: number): { index: number; local: number } {
   let index = 0
   while (index + 1 < scenes.length && t >= line.starts[index + 1]!) index += 1
   return { index, local: Math.min(scenes[index]!.duration, Math.max(0, t - line.starts[index]!)) }

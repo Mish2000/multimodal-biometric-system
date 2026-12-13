@@ -19,7 +19,7 @@ import { FINGER_TITLE, Methods } from '../fingerprint/Methods'
 import { Verification } from '../fingerprint/Verification'
 import { Identification } from '../fingerprint/Identification'
 import { StoryScreen, type ServerThreshold } from '../stories/StoryScreen'
-import { OWN_FROM } from '../stories/story'
+import { ownFrom, SIBLING } from '../stories/story'
 import type { MethodCode as StoryMethod } from '../stories/scene'
 import { Arriving, IconButton, InfoTip, TextSwap, Toast, useDismiss, useFloating } from '../motion/parts'
 import { D, ms, tween } from '../motion/time'
@@ -31,6 +31,10 @@ import { withRatios } from '../ui/ratios'
 // The views of the fingerprint screen: the fingers; verification's method and its scan and result; enrolment and its
 // template; identification's method and its search and result (flow 2, 2026-11-30).
 type View = 'fingers' | 'method' | 'verify' | 'enrol' | 'journey' | 'identify' | 'search' | 'story'
+
+/** H78: the methods whose story opens from their card (stage 1: OpenCV SIFT and SIFT + geometry; stage 2: the pore
+ * methods). */
+const STORY_CODES = new Set<string>(['opencv-sift', 'sift-geometry', 'pore-sift', 'learned-pore'])
 
 export function Fingerprint() {
   const { account, call, t } = useSession()
@@ -76,8 +80,8 @@ export function Fingerprint() {
   const storyReturn = useRef<StoryMethod | null>(null)
   const [story, setStory] = useState<{ method: StoryMethod; start: number } | null>(null)
   const openStory = (from: View) => (method: FingerprintMethod) => {
-    if (method.code !== 'opencv-sift' && method.code !== 'sift-geometry') return
-    const code: StoryMethod = method.code
+    if (!STORY_CODES.has(method.code)) return
+    const code = method.code as StoryMethod
     go('story', 'forward', () => {
       setStoryFrom(from)
       setStory({ method: code, start: 0 })
@@ -184,7 +188,7 @@ export function Fingerprint() {
     // each count in a story is said against its method's current threshold (H63: the administrator may change it)
     const thresholds: Partial<Record<StoryMethod, ServerThreshold>> = {}
     for (const method of methods) {
-      if (method.code === 'opencv-sift' || method.code === 'sift-geometry') thresholds[method.code] = { value: method.threshold, provisional: method.threshold_provisional }
+      if (STORY_CODES.has(method.code)) thresholds[method.code as StoryMethod] = { value: method.threshold, provisional: method.threshold_provisional }
     }
     screen = (
       <StoryScreen key={`${story.method}-${story.start}`} method={story.method} startScene={story.start} thresholds={thresholds}
@@ -192,7 +196,7 @@ export function Fingerprint() {
           storyReturn.current = story.method
           go(storyFrom, 'back')
         }}
-        onSibling={() => go('story', 'forward', () => setStory({ method: story.method === 'opencv-sift' ? 'sift-geometry' : 'opencv-sift', start: OWN_FROM }))} />
+        onSibling={() => go('story', 'forward', () => setStory({ method: SIBLING[story.method], start: ownFrom(SIBLING[story.method]) }))} />
     )
   } else if (view === 'method' && chosen !== null)
     screen = (
