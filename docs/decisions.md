@@ -3909,3 +3909,5 @@ the framed tiles were approved as they are.
     (6ccc93e) the client's and the offscreen checks; H76's server change ruff's, the server's and the offscreen
     checks; and a change of the workflow, no passing run, an unknown commit or a run by hand all of them.
   - A change of the continuous integration, without a manual check (2026-11-15).
+  - A correction (2026-12-14): the server's tests share one throwaway PostgreSQL cluster for the whole run, and each
+    test that needs the databases gets both made afresh from their templates; there is no cluster for each test.
