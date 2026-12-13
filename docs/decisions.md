@@ -3880,3 +3880,10 @@ the framed tiles were approved as they are.
     server's thresholds of 21 and 37; the sibling's story; nothing on the console).
     The manual check passed on 2026-12-13 in the client: both stories, watched through; the animations, the
     demonstrations and the changes of scene ran smoothly.
+  - Stage 2, corrections (2026-12-13), checked against the research's code and records after the stage was published:
+    the share of the 3 pixels around a pore in Pore SIFT's tally (5.22 %) is about the share that SIFT's weighting
+    alone gives them (5.07 %), not what a disc of that size carries anywhere: the pore itself does not stand out. The
+    training's loss takes, for each twin, the nearest stranger still farther than the twin (or the farthest, when none
+    is), as the research's semi-hard loss does; the story's details said "the nearest stranger". The details of the
+    other finger quoted the research on SD302 without a source; they now say that on one person's real captures a
+    different finger reached 37, where the threshold sits (H10).

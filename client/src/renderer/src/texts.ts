@@ -1568,7 +1568,7 @@ const en = {
       ],
       'sift-pore': (f: PoreFacts) => [
         ['Window', '4 x 4 squares of 6 pixels (0.15 mm). Dahia and Pamplona Segundo\'s code gives a pore no direction, so the window is not turned.'],
-        ['What it sees', `On ${f.centrePores} pores of this print, the 3 pixels around the pore carry ${f.centre} % of the tally, as much as any 3 pixel disc there would (${f.weightAlone} %). About ${f.ridge} % is the ridge around it.`],
+        ['What it sees', `On ${f.centrePores} pores of this print, the 3 pixels around the pore carry ${f.centre} % of the tally, about the share SIFT's weighting alone gives them (${f.weightAlone} %): the pore itself does not stand out. About ${f.ridge} % comes from farther out, mostly the ridge's edges.`],
         ['Checked', 'Every arrow is OpenCV\'s own value, and the 128 numbers drawn equal the stored ones (OpenCV 3.4.18, after a median blur and CLAHE). The arrows\' flight is an illustration.'],
       ],
       rival: (f: PoreFacts) => [
@@ -1585,7 +1585,7 @@ const en = {
       'other-sift': (f: PoreFacts) => [
         ['Another finger', 'Another finger of the same set, chosen by the same rule: a right loop like the stored one.'],
         ['Count', `${f.sift.other} pairs, above ${f.sift.threshold}.${f.sift.differentAccepted === null ? '' : ` On these synthetic prints ${f.sift.differentAccepted} of ${f.differentPairs} different-finger pairs pass, and this one is at their ${f.sift.otherPercentile}th percentile.`}`],
-        ['Why', 'The count never asks where the pairs lie. The research reports the same on real captures at the SD302 thresholds.'],
+        ['Why', `The count never asks where the pairs lie. On one person's real captures a different finger reached ${f.sift.threshold} as well: that is where the threshold sits (H10).`],
       ],
       network: () => [
         ['Design', 'Six 3 x 3 convolutions (32, 32, 64, 64, 128 and 128 filters) and one 8 x 8, as Dahia and Pamplona Segundo designed it, trained from scratch.'],
@@ -1604,7 +1604,7 @@ const en = {
       ],
       round: (f: PoreFacts) => [
         ['A round', 'In each round the training takes 128 pores of its own set, two views of each, changes each window a little (contrast, brightness, a shift and a turn) and moves the network\'s weights one small step. These eight windows are not from its training: they come from the research\'s alignment of the synthetic pair, changed the same way (its augment(), replayed with a fixed seed).'],
-        ['The rule', 'A triplet loss with a margin of 1: each window\'s twin must be nearer than its nearest stranger by the margin, and the loss is what is missing, on average. The arrows on the ruler show what the rule asks; its dots are computed.'],
+        ['The rule', 'A triplet loss with a margin of 1, on squared distances: each window\'s twin must be nearer than a stranger by the margin. For each twin the training takes the nearest stranger that is still farther than the twin (or the farthest, when none is), and the loss is what is missing, on average. The ruler shows one row\'s twin and its most alike stranger; its arrows show what the rule asks, its dots are computed.'],
         ['Two states', `Each grid is how one saved state of the network sees the same eight windows. Between round 0 and round 1 lies a single training step, taken on the training's own batch: on these eight windows the loss went from ${f.lossStart} to ${f.lossOne}, a small change and not always for the better.`],
         ['States', `Round 0 is the model before its training. The rounds after it are saved states of a repeat of the training (same data, recipe and seed); its path differs a little, and its validation error reached ${f.repeatBest} % at round ${f.repeatKept.toLocaleString('en-US')}. The last grid is the model the system uses (${f.best} % at round ${f.keptRound.toLocaleString('en-US')}).`],
       ],
@@ -3175,7 +3175,7 @@ const he: Texts = {
       ],
       'sift-pore': (f) => [
         ['חלון', '4 על 4 ריבועים של 6 פיקסלים (0.15 מ"מ). הקוד של Dahia ו-Pamplona Segundo לא נותן לנקבובית כיוון, ולכן החלון לא מסתובב.'],
-        ['מה היא רואה', `ב-${f.centrePores} נקבוביות של הטביעה הזאת, 3 הפיקסלים שסביב הנקבובית תורמים ${f.centre}% מהספירה, כמו כל עיגול כזה במקום אחר (${f.weightAlone}%). כ-${f.ridge}% הם הרכס שסביבה.`],
+        ['מה היא רואה', `ב-${f.centrePores} נקבוביות של הטביעה הזאת, 3 הפיקסלים שסביב הנקבובית תורמים ${f.centre}% מהספירה, בערך החלק שהשקלול של SIFT לבדו נותן להם (${f.weightAlone}%): הנקבובית עצמה לא בולטת. כ-${f.ridge}% באים מרחוק יותר, בעיקר משולי הרכס.`],
         ['נבדק', 'כל חץ הוא הערך של OpenCV עצמו, ו-128 המספרים שמצוירים זהים לשמורים (OpenCV 3.4.18, אחרי טשטוש חציון ו-CLAHE). מעוף החצים הוא המחשה.'],
       ],
       rival: (f) => [
@@ -3192,7 +3192,7 @@ const he: Texts = {
       'other-sift': (f) => [
         ['אצבע אחרת', 'אצבע אחרת מאותו סט, שנבחרה לפי אותו כלל: לולאה ימנית כמו השמורה.'],
         ['ספירה', `${f.sift.other} זוגות, מעל ${f.sift.threshold}.${f.sift.differentAccepted === null ? '' : ` בטביעות הסינתטיות ${f.sift.differentAccepted} מתוך ${f.differentPairs} זוגות של אצבעות שונות עוברים, והזוג הזה באחוזון ${f.sift.otherPercentile} שלהם.`}`],
-        ['למה', 'הספירה לא שואלת איפה הזוגות נמצאים. המחקר מדווח על אותו דבר בסריקות אמיתיות בספים של SD302.'],
+        ['למה', `הספירה לא שואלת איפה הזוגות נמצאים. בסריקות אמיתיות של אדם אחד גם אצבע אחרת הגיעה ל-${f.sift.threshold}: שם נקבע הסף (H10).`],
       ],
       network: () => [
         ['מבנה', 'שש קונבולוציות של 3 על 3 (32, 32, 64, 64, 128 ו-128 מסננים) ואחת של 8 על 8, כפי ש-Dahia ו-Pamplona Segundo תכננו, ואומנה מאפס.'],
@@ -3211,7 +3211,7 @@ const he: Texts = {
       ],
       round: (f) => [
         ['סבב', 'בכל סבב האימון לוקח 128 נקבוביות מהסט שלו, שני מבטים של כל אחת, משנה מעט כל חלון (ניגודיות, בהירות, הזזה וסיבוב) ומזיז את משקלי הרשת צעד קטן אחד. שמונת החלונות האלה אינם מהאימון: הם באים מהיישור של המחקר לזוג הסינתטי, ושונו באותו אופן (augment() שלו, בזרע קבוע).'],
-        ['הכלל', 'פונקציית הפסד שלשתית עם שוליים של 1: התאומה של כל חלון צריכה להיות קרובה יותר מהזרה הקרובה ביותר בשיעור השוליים, וההפסד הוא מה שחסר, בממוצע. החצים על הסרגל מראים מה הכלל מבקש, והנקודות מחושבות.'],
+        ['הכלל', 'פונקציית הפסד שלשתית עם שוליים של 1, על מרחקים בריבוע: התאומה של כל חלון צריכה להיות קרובה יותר מזרה בשיעור השוליים. לכל תאומה האימון לוקח את הזרה הקרובה ביותר מבין אלה שרחוקות יותר מהתאומה (ואם אין כזו, את הרחוקה ביותר), וההפסד הוא מה שחסר, בממוצע. הסרגל מראה את התאומה של שורה אחת ואת הזרה הדומה לה ביותר; החצים מראים מה הכלל מבקש, והנקודות מחושבות.'],
         ['שני מצבים', `כל טבלה מראה איך מצב שמור אחד של הרשת רואה את אותם שמונה חלונות. בין סבב 0 לסבב 1 עובר צעד אימון אחד, על אצוות האימון עצמה: על שמונת החלונות האלה ההפסד עבר מ-${f.lossStart} ל-${f.lossOne}, שינוי קטן ולא תמיד לטובה.`],
         ['מצבים', `סבב 0 הוא המודל לפני האימון. הסבבים שאחריו הם מצבים שנשמרו בחזרה על האימון (אותם נתונים, אותו מתכון ואותו זרע). המסלול שלה שונה מעט, והטעות שלה באימות הגיעה ל-${f.repeatBest}% בסבב ${f.repeatKept.toLocaleString('he-IL')}. הטבלה האחרונה היא המודל שהמערכת משתמשת בו (${f.best}% בסבב ${f.keptRound.toLocaleString('he-IL')}).`],
       ],
