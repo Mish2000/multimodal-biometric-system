@@ -3934,3 +3934,5 @@ the framed tiles were approved as they are.
     than the offscreen check (about 4.5 minutes), which runs whenever the server changes; a run then uses at most 13
     of the free plan's 20 concurrent jobs. mypy moved to the Lint job.
   - A change of the continuous integration and its tests' setup, without a manual check (2026-11-15).
+  - Result: its first run (5597350, every job, the workflow having changed) took 4 minutes 16 seconds against 30
+    before; the eight server parts took 1.9 to 3.4 minutes each, all ending before the offscreen check (3.9 minutes).
