@@ -26,7 +26,8 @@ $python = '<conda envs>\multimodal-server\python.exe'
 & $python -m mbs serve        # the API on 127.0.0.1; starts and stops PostgreSQL with it
                               # the client starts it itself: serve --stop-when-stdin-closes (H67)
 & $python -m mbs db status    # or start / stop
-& $python -m pytest           # 466 tests against a throwaway cluster (four need MBS_LIVE_CAPTURES)
+& $python -m pytest           # 489 tests against a throwaway cluster (four need MBS_LIVE_CAPTURES); MBS_SHARD=k/N
+                              # runs the k-th of N balanced parts, MBS_TEST_ORDER=reverse the reverse order (H80)
 & $python -m mypy             # type checks of mbs/ and tests/ (pyproject.toml)
 & '<conda envs>\multimodal-server\Library\bin\ruff.exe' check ..   # lint of all the system's Python (../ruff.toml)
 ```

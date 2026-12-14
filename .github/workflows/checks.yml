@@ -72,7 +72,7 @@ jobs:
           }
           $runs = [ordered]@{
             client    = Touches @('client/*', 'tools/client-check/*')
-            lint      = Touches @('*.py', 'ruff.toml', 'environments/server-*')
+            lint      = Touches @('*.py', 'ruff.toml', 'server/pyproject.toml', 'environments/server-*')
             server    = Touches @('server/*', 'engines/*', 'methods/*', 'environments/*')
             offscreen = Touches @('client/*', 'server/*', 'methods/*', 'environments/*', 'tools/client-check/*')
             scanner   = Touches @('scanner/*')
@@ -108,8 +108,8 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  # Ruff over every Python file of the repository, from the server's locked environment (its own job, so a change to a
-  # tool's Python does not run the server's tests).
+  # Ruff over every Python file of the repository and mypy over the server and its tests, from the server's locked
+  # environment (their own job, so a change to a tool's Python does not run the server's tests).
   lint:
     name: Lint
     needs: changes
@@ -131,13 +131,24 @@ jobs:
             Join-Path $environment $folder | Add-Content $env:GITHUB_PATH
           }
       - run: ruff check
+      - run: python -m mypy
+        working-directory: server
 
+  # H80: the server's tests in balanced parts on parallel runners (server/tests/conftest.py splits them by their measured
+  # seconds in server/tests/durations.json); each part prints its tests' times, from which that file is refreshed.
   server:
-    name: Server
+    name: Server (${{ matrix.part }} of ${{ matrix.parts }})
     needs: changes
     if: needs.changes.outputs.server == 'true'
     runs-on: windows-2025-vs2026
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        parts: [8]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      MBS_SHARD: ${{ matrix.part }}/${{ matrix.parts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -157,9 +168,7 @@ jobs:
           foreach ($folder in "bin", "Scripts", "Library\bin", "Library\usr\bin", "Library\mingw-w64\bin", "") {
             Join-Path $environment $folder | Add-Content $env:GITHUB_PATH
           }
-      - run: python -m mypy
-        working-directory: server
-      - run: python -m pytest
+      - run: python -m pytest --durations=0 --durations-min=0
         working-directory: server
 
   offscreen:

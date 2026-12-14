@@ -3911,3 +3911,26 @@ the framed tiles were approved as they are.
   - A change of the continuous integration, without a manual check (2026-11-15).
   - A correction (2026-12-14): the server's tests share one throwaway PostgreSQL cluster for the whole run, and each
     test that needs the databases gets both made afresh from their templates; there is no cluster for each test.
+
+## 2026-12-14: the server's tests in parallel parts
+
+- **H80** Approved on 2026-12-14: the server's tests run on GitHub's runners in eight balanced parts at once, and
+  their throwaway cluster no longer waits for the disk. H79's server job changes as follows.
+  - Why: the server's job took 25 to 30 minutes, nearly all of it the 489 tests one after another on one runner.
+  - Measured first, on the project's PC: the whole suite took 650 s, and 429 s of it was the tests' setup, a fresh
+    copy of both databases for each test, flushed to disk each time; the tests themselves took 215 s, and no test took
+    more than 3.4 s. The throwaway cluster now runs without fsync, synchronous commit and full page writes, and copies
+    its template databases by plain file copy (PostgreSQL 16's FILE_COPY): the suite takes 412 s (a 66-test sample,
+    101 s before, 79 s without fsync, 66 s with both). Nothing in that cluster outlives the run, and the server's own
+    code is unchanged.
+  - Independence, checked before splitting: no fixture is shared between tests but the session's cluster (one per
+    process, so one per part), no test writes an environment variable, and the server keeps no module-level cache;
+    the whole suite passed in reverse order (`MBS_TEST_ORDER=reverse`), and each of the eight parts passed alone.
+  - The split (`server/tests/conftest.py`, `MBS_SHARD=k/N`): each test weighs its measured seconds
+    (`server/tests/durations.json`), the heaviest are placed first, each on the lightest part so far, ties by name, so
+    every part computes the same split; together the parts hold each of the 489 tests exactly once (checked). Each
+    part prints its tests' times, from which that file is refreshed. Eight parts, because a part's fixed cost on the
+    runner is about two minutes (its environments and its cluster) and beyond eight the server's parts end no sooner
+    than the offscreen check (about 4.5 minutes), which runs whenever the server changes; a run then uses at most 13
+    of the free plan's 20 concurrent jobs. mypy moved to the Lint job.
+  - A change of the continuous integration and its tests' setup, without a manual check (2026-11-15).
