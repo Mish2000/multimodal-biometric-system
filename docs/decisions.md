@@ -3941,3 +3941,6 @@ the framed tiles were approved as they are.
     fewest whose longest part, about 3.5 minutes even with the slowest environments seen, still ends before the
     offscreen check; five would leave it seconds, and eight only add runners. A run now uses at most 11 concurrent
     jobs; each of the six parts passed alone on the project's PC (73 to 76 s).
+  - Result with six parts (10c7f0a, every job, the workflow having changed): all 11 jobs passed in 5 minutes 11
+    seconds; the six server parts took 2.4 to 3.7 minutes each and all ended before the offscreen check, the last job
+    (4 minutes 48 seconds this time).
