@@ -234,9 +234,10 @@ python tools/client-check/run.py first   # the built client against a throwaway 
 ```
 
 Every push to `main` runs, on GitHub's Windows runners, the checks its files can affect (H79): the client's, ruff's,
-the server's and the scanner's, and the built client's [offscreen check](tools/client-check/README.md) against a
-throwaway server ([workflow](.github/workflows/checks.yml)); the engines, the research methods and the local checks
-need models, captures and the scanner, so they run on the project's PC.
+the server's (in six parallel parts, H80) and the scanner's, and the built client's
+[offscreen check](tools/client-check/README.md) against a throwaway server ([workflow](.github/workflows/checks.yml)),
+in about four minutes; the engines, the research methods and the local checks need models, captures and the scanner,
+so they run on the project's PC.
 
 Details: [server](server/README.md) · [scanner](scanner/README.md) · [research methods](methods/README.md)
 </details>

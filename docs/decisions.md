@@ -3936,3 +3936,8 @@ the framed tiles were approved as they are.
   - A change of the continuous integration and its tests' setup, without a manual check (2026-11-15).
   - Result: its first run (5597350, every job, the workflow having changed) took 4 minutes 16 seconds against 30
     before; the eight server parts took 1.9 to 3.4 minutes each, all ending before the offscreen check (3.9 minutes).
+  - Six parts since that run (2026-12-14): by the runners' own times (519 s of tests in all, which
+    `server/tests/durations.json` now holds, and a part's two environments taking 50 to 96 s), six parts are the
+    fewest whose longest part, about 3.5 minutes even with the slowest environments seen, still ends before the
+    offscreen check; five would leave it seconds, and eight only add runners. A run now uses at most 11 concurrent
+    jobs; each of the six parts passed alone on the project's PC (73 to 76 s).
